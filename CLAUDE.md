@@ -905,3 +905,13 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 
 
 
+
+### Beamer Brawlers (`beamer-brawlers/`, eigenes Node-Projekt, Kategorie Spiele)
+- Lokaler Platform-Fighter: Laptop = Server + Beamer-Seite (`/display`), Handys = Controller (`/play`). Läuft **nicht** auf GitHub Pages,
+  eigenes `package.json`, Start mit `npm run dev` im Ordner (Port 5190, 5180 belegt der Hitzkopf-Dev-Server). Anleitung: `beamer-brawlers/README.md`.
+- Design nach Design-Canvas „Projection Brawler“ (Pixelify Sans/Chakra Petch, Schwarz = kein Licht, Spielerfarben Blau/Orange/Gelb/Cyan mit Symbol).
+- TypeScript + Vite (Middleware im eigenen Node-Server) + socket.io. Beamer simuliert (eigene Physik, 60 Hz, Welt 480 × 270, gezeichnet ×4),
+  Handys schicken nur Inputs. Balancing zentral in `shared/config.ts`, Tests `npm test` (Vitest) und `npm run typecheck`.
+- Figuren datengetrieben in `public/assets/characters/<id>/character.json` (+ optional `sprites.png`/`sprites.json`), 8 Platzhalter aus dem Design.
+- Maps als JSON in `beamer-brawlers/maps/`, Koordinaten normalisiert (0..1). Linien > 45° = Wand.
+- Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.

@@ -1,0 +1,245 @@
+import { NET, RULES } from '../shared/config';
+import { demoMap, sanitizeMap, type MapData } from '../shared/map';
+import type { HostCommand, Phase, PlayerInfo, ResultRow, RoomState, Settings } from '../shared/protocol';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const MAX_PLAYERS = 4;
+
+export function randomCode(): string {
+  let s = '';
+  for (let i = 0; i < 4; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return s;
+}
+
+export function randomId(): string {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+}
+
+export type JoinResult = { ok: true; player: PlayerInfo } | { ok: false; error: string };
+
+/**
+ * Zustand eines Raums (ein Beamer + bis zu 4 Handys). Rein logisch, ohne Sockets –
+ * damit testbar. Änderungen meldet der Raum über `onChange`.
+ */
+export class Room {
+  phase: Phase = 'lobby';
+  hostId: string | null = null;
+  players: PlayerInfo[] = [];
+  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false };
+  map: MapData = demoMap();
+  results: ResultRow[] | null = null;
+  displayConnected = false;
+  paused = false;
+  joinUrl = '';
+  lanUrls: string[] = [];
+  private removeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private hostTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(
+    public code: string,
+    private onChange: () => void,
+    private figures: () => string[],
+  ) {}
+
+  state(): RoomState {
+    return {
+      code: this.code,
+      phase: this.phase,
+      hostId: this.hostId,
+      players: this.players,
+      settings: this.settings,
+      map: this.map,
+      results: this.results,
+      displayConnected: this.displayConnected,
+      joinUrl: this.joinUrl,
+      lanUrls: this.lanUrls,
+      paused: this.paused,
+    };
+  }
+
+  get(id: string) {
+    return this.players.find((p) => p.id === id);
+  }
+
+  freeSlot(): number {
+    for (let s = 0; s < MAX_PLAYERS; s++) if (!this.players.some((p) => p.slot === s)) return s;
+    return -1;
+  }
+
+  join(id: string | undefined, name: string): JoinResult {
+    const clean = cleanName(name);
+    const existing = id ? this.get(id) : undefined;
+    if (existing) {
+      existing.connected = true;
+      if (clean) existing.name = clean;
+      const t = this.removeTimers.get(existing.id);
+      if (t) clearTimeout(t);
+      this.removeTimers.delete(existing.id);
+      if (!this.hostId || !this.get(this.hostId)) this.hostId = existing.id;
+      this.onChange();
+      return { ok: true, player: existing };
+    }
+    const slot = this.freeSlot();
+    if (slot < 0) return { ok: false, error: 'Der Raum ist voll (4 Spieler).' };
+    const figs = this.figures();
+    const used = new Set(this.players.map((p) => p.figure));
+    const figure = figs.find((f) => !used.has(f)) ?? figs[0] ?? 'niklas';
+    const player: PlayerInfo = {
+      id: id && /^[a-z0-9]{6,20}$/.test(id) ? id : randomId(),
+      name: clean || 'Spieler ' + (slot + 1),
+      slot,
+      figure,
+      ready: false,
+      connected: true,
+    };
+    this.players.push(player);
+    this.players.sort((a, b) => a.slot - b.slot);
+    if (!this.hostId) this.hostId = player.id;
+    this.onChange();
+    return { ok: true, player };
+  }
+
+  disconnect(id: string) {
+    const p = this.get(id);
+    if (!p) return;
+    p.connected = false;
+    if (this.phase === 'lobby' || this.phase === 'editor') {
+      const t = setTimeout(() => this.remove(id), NET.disconnectGraceMs);
+      this.removeTimers.set(id, t);
+    }
+    if (this.hostId === id) {
+      if (this.hostTimer) clearTimeout(this.hostTimer);
+      this.hostTimer = setTimeout(() => this.reassignHost(), 10_000);
+    }
+    this.onChange();
+  }
+
+  remove(id: string) {
+    this.players = this.players.filter((p) => p.id !== id);
+    this.removeTimers.delete(id);
+    if (this.hostId === id) this.reassignHost();
+    this.onChange();
+  }
+
+  reassignHost() {
+    const host = this.hostId ? this.get(this.hostId) : undefined;
+    if (host?.connected) return;
+    const next = this.players.find((p) => p.connected);
+    this.hostId = next?.id ?? host?.id ?? null;
+    if (this.phase === 'editor' || this.phase === 'test') this.phase = 'lobby';
+    this.onChange();
+  }
+
+  isHost(id: string) {
+    return this.hostId === id;
+  }
+
+  profile(id: string, data: Partial<Pick<PlayerInfo, 'name' | 'slot' | 'figure' | 'ready'>>) {
+    const p = this.get(id);
+    if (!p) return;
+    if (typeof data.name === 'string') {
+      const n = cleanName(data.name);
+      if (n) p.name = n;
+    }
+    if (typeof data.slot === 'number' && data.slot >= 0 && data.slot < MAX_PLAYERS) {
+      const other = this.players.find((q) => q.slot === data.slot && q.id !== id);
+      if (!other) p.slot = data.slot;
+      this.players.sort((a, b) => a.slot - b.slot);
+    }
+    if (typeof data.figure === 'string' && this.figures().includes(data.figure)) p.figure = data.figure;
+    if (typeof data.ready === 'boolean') p.ready = data.ready;
+    this.onChange();
+  }
+
+  updateSettings(data: Partial<Settings>) {
+    const s = this.settings;
+    if (typeof data.lives === 'number') s.lives = Math.max(RULES.minLives, Math.min(RULES.maxLives, Math.round(data.lives)));
+    if (typeof data.timeLimit === 'number' && (RULES.timeLimits as readonly number[]).includes(data.timeLimit)) s.timeLimit = data.timeLimit;
+    if (typeof data.showPlatforms === 'boolean') s.showPlatforms = data.showPlatforms;
+    if (typeof data.calibration === 'boolean') s.calibration = data.calibration;
+    this.onChange();
+  }
+
+  setMap(raw: unknown, notify = true): boolean {
+    const m = sanitizeMap(raw);
+    if (!m) return false;
+    this.map = m;
+    if (notify) this.onChange();
+    return true;
+  }
+
+  activePlayers() {
+    return this.players.filter((p) => p.connected);
+  }
+
+  canStart(): { ok: boolean; reason?: string } {
+    const act = this.activePlayers();
+    if (!this.displayConnected) return { ok: false, reason: 'Beamer-Seite ist nicht verbunden.' };
+    if (act.length < 1) return { ok: false, reason: 'Keine Spieler.' };
+    const notReady = act.filter((p) => !p.ready);
+    if (notReady.length) return { ok: false, reason: `Warte auf ${notReady.map((p) => p.name).join(', ')}` };
+    return { ok: true };
+  }
+
+  /** Gibt zurück, ob der Befehl an den Beamer weitergereicht werden soll. */
+  command(cmd: HostCommand): boolean {
+    switch (cmd.type) {
+      case 'editor':
+        if (cmd.open && (this.phase === 'lobby' || this.phase === 'results')) this.phase = 'editor';
+        else if (!cmd.open && (this.phase === 'editor' || this.phase === 'test')) this.phase = 'lobby';
+        else return false;
+        break;
+      case 'test':
+        if (this.phase !== 'editor') return false;
+        this.phase = 'test';
+        break;
+      case 'testEnd':
+        if (this.phase !== 'test') return false;
+        this.phase = 'editor';
+        break;
+      case 'start':
+      case 'again':
+        if (!['lobby', 'results', 'editor'].includes(this.phase)) return false;
+        if (!this.canStart().ok) return false;
+        this.phase = 'countdown';
+        this.results = null;
+        this.paused = false;
+        break;
+      case 'lobby':
+        this.phase = 'lobby';
+        this.paused = false;
+        break;
+      case 'pause':
+        if (this.phase !== 'game') return false;
+        this.paused = !this.paused;
+        break;
+    }
+    this.onChange();
+    return true;
+  }
+
+  /** Vom Beamer gemeldete Phasenwechsel (Countdown fertig, Spiel vorbei). */
+  displayPhase(phase: Phase, results?: ResultRow[]) {
+    if (phase === 'game' && this.phase === 'countdown') this.phase = 'game';
+    else if (phase === 'results' && this.phase === 'game') {
+      this.phase = 'results';
+      this.results = results ?? [];
+      this.paused = false;
+    } else return;
+    this.onChange();
+  }
+
+  dispose() {
+    for (const t of this.removeTimers.values()) clearTimeout(t);
+    if (this.hostTimer) clearTimeout(this.hostTimer);
+  }
+}
+
+function cleanName(name: unknown): string {
+  if (typeof name !== 'string') return '';
+  return name
+    .replace(/[^\p{L}\p{N} ._-]/gu, '')
+    .trim()
+    .slice(0, 10)
+    .toUpperCase();
+}

@@ -1,0 +1,113 @@
+import type { MapData } from './map';
+
+export type Phase = 'lobby' | 'editor' | 'test' | 'countdown' | 'game' | 'results';
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  /** Farb-Slot 0..3 (P1..P4) */
+  slot: number;
+  figure: string;
+  ready: boolean;
+  connected: boolean;
+}
+
+export interface Settings {
+  lives: number;
+  /** Sekunden, 0 = aus */
+  timeLimit: number;
+  /** Plattformen im Spiel als feine Linie zeigen */
+  showPlatforms: boolean;
+  /** Kalibrier-Rahmen und Gitter im Editor */
+  calibration: boolean;
+}
+
+export interface ResultRow {
+  id: string;
+  place: number;
+  kos: number;
+  damage: number;
+  falls: number;
+}
+
+export interface RoomState {
+  code: string;
+  phase: Phase;
+  hostId: string | null;
+  players: PlayerInfo[];
+  settings: Settings;
+  map: MapData;
+  results: ResultRow[] | null;
+  displayConnected: boolean;
+  joinUrl: string;
+  lanUrls: string[];
+  paused: boolean;
+}
+
+/** Live-Status eines Spielers während des Matches (Display → Handys). */
+export interface FighterStatus {
+  id: string;
+  pct: number;
+  stocks: number;
+  /** ok = im Spiel, ko = wartet auf Respawn, out = ausgeschieden */
+  state: 'ok' | 'ko' | 'out';
+  respawnIn: number;
+}
+
+export interface EditorSelection {
+  line: string | null;
+  /** 'a' | 'b' = Endpunkt, null = ganze Linie */
+  point: 'a' | 'b' | null;
+  spawn: number | null;
+  all: boolean;
+}
+
+/** Kompakter Input: [x, y, Buttons]. x/y = -100..100, Buttons als Bitmaske. */
+export type InputPacket = [number, number, number];
+
+export const BTN = { JUMP: 1, ATTACK: 2, SPECIAL: 4 } as const;
+
+export type HostCommand =
+  | { type: 'start' }
+  | { type: 'test' }
+  | { type: 'testEnd' }
+  | { type: 'again' }
+  | { type: 'lobby' }
+  | { type: 'pause' }
+  | { type: 'editor'; open: boolean };
+
+export interface MapListEntry {
+  name: string;
+  file: string;
+  lines: number;
+  updated: number;
+}
+
+export const PLAYER_COLORS = [
+  { main: '#3D7BFF', shadow: '#1B3F9E', name: 'Blau', symbol: 'circle' },
+  { main: '#FF7A1A', shadow: '#9A3E00', name: 'Orange', symbol: 'triangle' },
+  { main: '#FFE14D', shadow: '#9A7E00', name: 'Gelb', symbol: 'square' },
+  { main: '#6FF2FF', shadow: '#16838F', name: 'Cyan', symbol: 'diamond' },
+] as const;
+
+/** Schadensrampe aus dem Design-System */
+export function damageColor(pct: number): string {
+  if (pct >= 120) return '#FF2E2E';
+  if (pct >= 90) return '#FF5A3D';
+  if (pct >= 60) return '#FF9A4D';
+  if (pct >= 30) return '#FFD9A8';
+  return '#FFFFFF';
+}
+
+export const UI = {
+  black: '#000000',
+  white: '#FFFFFF',
+  red: '#FF3B3B',
+  redDark: '#8A1020',
+  pink: '#FF3DA5',
+  ink: '#0B0B12',
+  panel: '#171725',
+  line: '#2A2A3D',
+  text: '#F4F1E8',
+  muted: '#A0A0C0',
+} as const;

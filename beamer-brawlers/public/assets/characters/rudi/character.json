@@ -1,0 +1,48 @@
+{
+  "id": "rudi",
+  "name": "RUDI",
+  "archetype": "Schwer & stark",
+  "weight": 130,
+  "runSpeed": 1.8,
+  "airSpeed": 1.4,
+  "jumpHeight": 44,
+  "doubleJumpHeight": 36,
+  "fallSpeed": 1.2,
+  "damage": 1.3,
+  "knockback": 1.2,
+  "projectile": "stein",
+  "recovery": "sprung",
+  "placeholder": {
+    "note": "T = Spielerfarbe (Oberteil). 16 x 20 Pixel.",
+    "palette": {
+      "a": "#4C4C70",
+      "b": "#000000",
+      "c": "#F4F1E8",
+      "d": "#C8C8D8",
+      "e": "#7A2E2E",
+      "f": "#F7D7B5"
+    },
+    "pixels": [
+      "................",
+      "....dddddddd....",
+      "...dddddddddd...",
+      "...dffffffffd...",
+      "...fccccccccf...",
+      "...ccbbccbbcc...",
+      "...fccccccccf...",
+      "...ffffffffff...",
+      "...ffffeeffff...",
+      "....ffffffff....",
+      "......ffff......",
+      "...TTTTTTTTTT...",
+      "..TTTTTTTTTTTT..",
+      ".TTTTTTTTTTTTTT.",
+      ".TTTTTTTTTTTTTT.",
+      ".ff.TTTTTTTT.ff.",
+      "...aaaaaaaaaa...",
+      "...aaaa..aaaa...",
+      "...aaaa..aaaa...",
+      "..ccccc..ccccc.."
+    ]
+  }
+}
