@@ -11,6 +11,7 @@ import LiveBoard2 from './projects/Amplify2/LiveBoard'
 import IdentifyStudio from './projects/IdentifyStudio/IdentifyStudio'
 import Testify from './projects/Testify/Testify'
 import TimeRun from './projects/TimeRun/TimeRun'
+import NiederrheinMoto from './projects/NiederrheinMoto/NiederrheinMoto'
 import { lobbyCollection as testifyCollection } from './projects/Testify/store'
 import { getApp } from 'firebase/app'
 import { getAuth, signInAnonymously } from 'firebase/auth'
@@ -28,6 +29,7 @@ const PROJECT_META = {
     studio:      { title: 'Identify Studio', emoji: '🎛️' },
     testify:     { title: 'Testify', emoji: '🧩' },
     timerun:     { title: 'Ages Up', emoji: '🧬' },
+    niederrheinmoto: { title: 'Niederrhein Moto – Redesign-Konzept', emoji: '🏍️' },
 }
 
 const setPageMeta = (projectId) => {
@@ -63,6 +65,7 @@ const HASH_MAP = {
     studio:    'studio',       // #studio – Identify Studio (Listen pflegen, nur für den Betreiber, nicht auf der Startseite)
     testify:   'testify',      // #testify/RAUMCODE – Testify (Wie gut kennt ihr euch?)
     timerun:   'timerun',      // #timerun – Ages Up (Code-Name TimeRun), #timerun/debug mit FPS-Anzeige
+    'niederrhein-moto': 'niederrheinmoto', // #niederrhein-moto – Redesign-Konzept der Niederrhein-Moto-Startseite (Kachel „Designs“)
     identify:  'secondsound',  // Identify (früher „Song raten“) – steht zuletzt, damit die Adresse #identify lautet
 }
 const ID_TO_HASH = Object.fromEntries(Object.entries(HASH_MAP).map(([h, id]) => [id, h]))
@@ -172,6 +175,10 @@ function App() {
 
             {currentProject === 'timerun' && (
                 <TimeRun onBack={handleBackToHub} param={hashParam} />
+            )}
+
+            {currentProject === 'niederrheinmoto' && (
+                <NiederrheinMoto onBack={handleBackToHub} />
             )}
         </div>
     )

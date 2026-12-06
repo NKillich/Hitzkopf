@@ -31,6 +31,12 @@ const GROUPS = [
         games: [
             { id: 'timerun', name: 'Ages Up', emoji: '🧬', tint: '#4CD964', description: 'Von der Mikrobe bis ins Weltall – überlebe die Wellen und entwickle dich.' }
         ]
+    },
+    {
+        label: 'Designs',
+        games: [
+            { id: 'niederrheinmoto', name: 'Niederrhein Moto', emoji: '🏍️', tint: '#CC0000', description: 'Redesign-Konzept der Startseite – Desktop, Tablet und Mobile.' }
+        ]
     }
 ]
 
