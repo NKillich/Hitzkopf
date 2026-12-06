@@ -130,6 +130,9 @@ Am Beamer mit `?kb` in der Adresse steuert die Tastatur Spieler 1 (Pfeile, Z = S
 1. Ordner `public/beamer-brawlers/characters/<id>/` mit `character.json` anlegen (bestehende kopieren):
    Gewicht, Tempo, Sprunghöhen, `damage`/`knockback`, `projectile` (`feuerball`, `wurfstern`, `stein`, `strahl`, `bumerang`),
    `recovery` (`rakete`, `diagonal`, `wirbel`, `sprung`), `placeholder.pixels` (16 × 20, `T` = Spielerfarbe).
+   Optional `weapon`: `{ "kind": "ketchup", "moves": { "jab"|"up"|"sweep"|"smash"|"stomp": { startup, active, recovery, damage, angle, kbBase, kbGrowth, hitbox } } }`
+   – nur angegebene Werte ersetzen den Standard-Move. `kind` bestimmt die gezeichnete Waffe (bisher nur `ketchup`).
+   Projektil `hotdog` zerplatzt an Boden/Wand und hinterlässt Ketchup-/Gurkenflecken (20 s, max. 36).
 2. In `public/beamer-brawlers/characters/index.json` eintragen.
 3. Optional eigenes Sprite-Sheet: `sprites.png` + `sprites.json` in den Ordner legen und im Index `"sprites": true` setzen.
 

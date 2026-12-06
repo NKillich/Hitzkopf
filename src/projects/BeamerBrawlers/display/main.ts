@@ -274,6 +274,9 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
       case 'burn':
         sfx.burn();
         break;
+      case 'splat':
+        sfx.splat();
+        break;
       case 'portal':
         sfx.portal();
         break;

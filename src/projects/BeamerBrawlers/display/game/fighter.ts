@@ -35,7 +35,8 @@ export type GameEvent =
   | { type: 'getup'; x: number; y: number; id: string }
   | { type: 'portal'; x: number; y: number; tx: number; ty: number; id: string }
   | { type: 'burn'; x: number; y: number; id: string; lava: boolean }
-  | { type: 'suddenDeath' };
+  | { type: 'suddenDeath' }
+  | { type: 'splat'; x: number; y: number; wall: boolean };
 
 /** Wer hängt gerade an welcher Kante (pro Kante nur einer). */
 const ledgeOwner = new Map<string, Fighter>();
@@ -518,7 +519,15 @@ export class Fighter implements Body {
   move(): MoveDef | null {
     const a = this.action;
     if (!a || a.kind === 'pending' || a.kind === 'charge') return null;
-    return MOVES[a.kind];
+    return this.moveDef(a.kind);
+  }
+
+  /** Move-Werte dieser Figur: Standard + Änderungen ihrer Waffe */
+  moveDef(kind: MoveId): MoveDef {
+    const base = MOVES[kind];
+    const o = (this.char.weapon?.moves as Partial<Record<MoveId, Partial<MoveDef>>> | undefined)?.[kind];
+    if (!o) return base;
+    return { ...base, ...o, hitbox: { ...base.hitbox, ...(o.hitbox ?? {}) } };
   }
 
   /** Ist die Hitbox gerade aktiv? */
@@ -564,7 +573,7 @@ export class Fighter implements Body {
       }
       return;
     }
-    const m = MOVES[a.kind];
+    const m = this.moveDef(a.kind);
     if (a.t === m.startup && a.kind !== 'special' && a.kind !== 'recovery') {
       emit({ type: 'swing', x: this.x, y: this.y, id: this.id, move: a.kind });
     }

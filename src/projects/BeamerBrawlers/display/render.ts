@@ -1,5 +1,5 @@
 import type { Analysis } from '../shared/analyze';
-import { WORLD } from '../shared/config';
+import { STAINS, WORLD } from '../shared/config';
 import { resolveSpawns, toSegments, type MapData } from '../shared/map';
 import { HANDLES, handlePos } from '../shared/boxes';
 import { fanActive, FAN_VEC, sawPoint } from '../shared/hazards';
@@ -65,6 +65,7 @@ export class Renderer {
     if (game) {
       ctx.save();
       ctx.scale(K, K);
+      this.drawStains(game);
       for (const p of game.projectiles) this.drawProjectile(p, game.frame);
       ctx.restore();
       for (const f of game.fighters) this.drawFighter(f, game, charOf(f), opts.fighterAlpha ?? 1);
@@ -598,6 +599,7 @@ export class Renderer {
     if (f.flash > 0) this.drawSilhouette(sheet, idx, px, py, sc, f.facing === -1, '#FFFFFF');
     else drawFrame(ctx, sheet, idx, px, py, sc, f.facing === -1);
     ctx.restore();
+    if (f.char.weapon) this.drawWeapon(f, game, px, py, a);
 
     // Spieler-Markierung über dem Kopf
     const top = py - (f.h + 8) * K;
@@ -629,6 +631,91 @@ export class Renderer {
     drawFrame(this.ctx, { ...sheet, image: c, cols: 1 }, 0, x, y, sc, flip);
   }
 
+  /** Ketchup-/Gurkenflecken auf Boden und Wand (Welt-Maßstab, ctx ist schon skaliert) */
+  private drawStains(game: Game) {
+    const ctx = this.ctx;
+    for (const st of game.stains) {
+      const age = game.frame - st.born;
+      const fade = Math.min(1, (STAINS.life - age) / 180);
+      ctx.globalAlpha = Math.max(0, fade);
+      const r = Math.max(1, st.size);
+      const w = st.surface === 'floor' ? r * 2 : r * 0.7;
+      const h = st.surface === 'floor' ? r * 0.7 : r * 2;
+      const x = Math.round(st.x - (st.surface === 'floor' ? w / 2 : st.side > 0 ? w : 0));
+      const y = Math.round(st.y - (st.surface === 'floor' ? h : h / 2));
+      if (st.kind === 'ketchup') {
+        ctx.fillStyle = '#9E1B14';
+        ctx.fillRect(x - 1, y, w + 2, h);
+        ctx.fillStyle = '#D62A1E';
+        ctx.fillRect(x, y, w, Math.max(1, h - 1));
+        ctx.fillStyle = '#F05A4A';
+        ctx.fillRect(x + 1, y + 1, Math.max(1, Math.round(w / 3)), 1);
+      } else {
+        ctx.fillStyle = '#3F6B1E';
+        ctx.fillRect(x - 1, y, w + 2, h);
+        ctx.fillStyle = '#8FBF4A';
+        ctx.fillRect(x, y, w, Math.max(1, h - 1));
+        ctx.fillStyle = '#C9E58A';
+        ctx.fillRect(x + 1, y + 1, Math.max(1, Math.round(w / 3)), 1);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Waffe in der Hand (derzeit: Ketchup-Tube) – schwingt mit dem aktuellen Move */
+  private drawWeapon(f: Fighter, game: Game, px: number, py: number, alpha: number) {
+    const w = f.char.weapon;
+    if (!w || w.kind !== 'ketchup') return;
+    const ctx = this.ctx;
+    const s = game.scale,
+      u = K * s;
+    const a = f.action;
+    let deg = 75,
+      reach = 0,
+      hy = -9;
+    if (a) {
+      if (a.kind === 'pending') deg = -60;
+      else if (a.kind === 'charge') deg = -150 + Math.sin(a.t * 0.8) * 6;
+      else if (a.kind !== 'special' && a.kind !== 'recovery') {
+        const m = f.moveDef(a.kind);
+        const p = Math.min(1, a.t / Math.max(1, m.startup + m.active));
+        const ease = p * p * (3 - 2 * p);
+        if (a.kind === 'jab') {
+          deg = -40 + 40 * ease;
+          reach = 4 * ease;
+        } else if (a.kind === 'smash') {
+          deg = -150 + 190 * ease;
+          reach = 3 * ease;
+        } else if (a.kind === 'sweep') {
+          deg = 80 - 90 * ease;
+          hy = -5;
+          reach = 4 * ease;
+        } else if (a.kind === 'up') {
+          deg = -100 + 20 * ease;
+          reach = 2 * ease;
+        } else if (a.kind === 'stomp') {
+          deg = 90;
+        }
+      }
+    }
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(px + f.facing * (5 + reach) * u, py + hy * u);
+    ctx.scale(f.facing, 1);
+    ctx.rotate((deg * Math.PI) / 180);
+    const L = 12 * u;
+    const T = 4 * u;
+    ctx.fillStyle = '#7A130D';
+    ctx.fillRect(-1 * u, -T / 2 - 4, L * 0.75 + 2 * u, T + 8);
+    ctx.fillStyle = '#D62A1E';
+    ctx.fillRect(0, -T / 2, L * 0.75, T);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(L * 0.2, -T / 2, L * 0.18, T);
+    ctx.fillStyle = '#FFD23F';
+    ctx.fillRect(L * 0.75, -T * 0.3, L * 0.25, T * 0.6);
+    ctx.restore();
+  }
+
   private drawProjectile(p: Projectile, frame: number) {
     const ctx = this.ctx;
     const x = Math.round(p.x),
@@ -651,6 +738,22 @@ export class Renderer {
         ctx.fillStyle = '#C8C8D8';
         ctx.fillRect(x - w / 2 + 1, y - h / 2 + 1, Math.ceil(w / 2), Math.ceil(h / 3));
         break;
+      case 'hotdog': {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(p.dir >= 0 ? 1 : -1, 1);
+        ctx.rotate(((frame * 0.25) % (Math.PI * 2)) * 0.15);
+        ctx.fillStyle = '#B07A2E';
+        ctx.fillRect(-w / 2 - 1, -h / 2 - 1, w + 2, h + 2);
+        ctx.fillStyle = '#EBC070';
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.fillStyle = '#C23B22';
+        ctx.fillRect(-w / 2 - 1, -1, w + 2, 3);
+        ctx.fillStyle = '#FFD23F';
+        for (let i = -w / 2 + 1; i < w / 2 - 1; i += 3) ctx.fillRect(i, -1, 1, 1);
+        ctx.restore();
+        break;
+      }
       case 'wurfstern':
       case 'bumerang': {
         ctx.save();

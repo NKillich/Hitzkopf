@@ -93,7 +93,7 @@ export class Room {
     if (slot < 0) return { ok: false, error: 'Der Raum ist voll (4 Spieler).' };
     const figs = this.figures();
     const used = new Set(this.players.map((p) => p.figure));
-    const figure = figs.find((f) => !used.has(f)) ?? figs[0] ?? 'niklas';
+    const figure = figs.find((f) => !used.has(f)) ?? figs[0] ?? 'ketchupkid';
     const player: PlayerInfo = {
       id: id && /^[a-z0-9]{6,20}$/.test(id) ? id : randomId(),
       name: clean || this.nameOf(figure) || 'Spieler ' + (slot + 1),

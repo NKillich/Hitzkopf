@@ -1,29 +1,8 @@
 {
-  "note": "Neue Figur: Ordner mit character.json anlegen und hier eintragen. sprites: true, wenn sprites.png + sprites.json im Ordner liegen.",
+  "note": "Neue Figur: Ordner mit character.json anlegen und hier eintragen. sprites: true, wenn sprites.png + sprites.json im Ordner liegen. Die Ordner niklas, marie, tobi, jonas, lea, kai, rudi, sophie sind noch da – zum Wiederholen einfach hier eintragen.",
   "characters": [
     {
-      "id": "niklas"
-    },
-    {
-      "id": "marie"
-    },
-    {
-      "id": "tobi"
-    },
-    {
-      "id": "jonas"
-    },
-    {
-      "id": "lea"
-    },
-    {
-      "id": "kai"
-    },
-    {
-      "id": "rudi"
-    },
-    {
-      "id": "sophie"
+      "id": "ketchupkid"
     }
   ]
 }

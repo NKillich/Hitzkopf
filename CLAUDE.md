@@ -927,5 +927,6 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Gefahren (`shared/hazards.ts`): `map.lava`, `saws`, `fans`, `portals`, `MapBox.move` (bewegte Plattform, nur virtuell); Spiellogik in `Game.stepHazards/stepMovers`,
   Sudden Death in `Game.checkSuddenDeath` (`settings.suddenDeath`, nur Zeitlimit > 90 s). `Fighter.takeHit(null, …)` = Treffer durch die Umgebung.
 - Eigene Physik (60 Hz, Welt 480 × 270, gezeichnet ×4), Balancing zentral in `shared/config.ts`, Tests `npm test`, Typprüfung `npm run typecheck:brawlers`.
-- Figuren statisch in `public/beamer-brawlers/characters/<id>/character.json` + Eintrag in `index.json` (optional Sprite-Sheet), 8 Platzhalter aus dem Design.
+- Figuren statisch in `public/beamer-brawlers/characters/<id>/character.json` + Eintrag in `index.json` (optional Sprite-Sheet). **Aktuell wählbar: nur „Ketchup Kid“** (Tube als Waffe, `weapon` in character.json, Hot-Dog-Projektil mit Flecken `Game.stains`);
+  die 8 alten Platzhalter-Ordner liegen unverändert da, stehen nur nicht in `index.json`. Waffen für andere Figuren später über `weapon.moves`.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.
