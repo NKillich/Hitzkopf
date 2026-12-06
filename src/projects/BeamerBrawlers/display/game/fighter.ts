@@ -32,7 +32,10 @@ export type GameEvent =
   | { type: 'skid'; x: number; y: number; id: string; dir: number }
   | { type: 'walljump'; x: number; y: number; id: string; dir: number }
   | { type: 'ledge'; x: number; y: number; id: string }
-  | { type: 'getup'; x: number; y: number; id: string };
+  | { type: 'getup'; x: number; y: number; id: string }
+  | { type: 'portal'; x: number; y: number; tx: number; ty: number; id: string }
+  | { type: 'burn'; x: number; y: number; id: string; lava: boolean }
+  | { type: 'suddenDeath' };
 
 /** Wer hängt gerade an welcher Kante (pro Kante nur einer). */
 const ledgeOwner = new Map<string, Fighter>();
@@ -117,6 +120,9 @@ export class Fighter implements Body {
   ledge: Ledge | null = null;
   ledgeT = 0;
   ledgeCd = 0;
+  /** Sperre bis zum nächsten Treffer durch Lava/Säge und bis zum nächsten Portal */
+  hazardCd = 0;
+  portalCd = 0;
   // Laufen
   moveHeld = 0;
   heldDir = 0;
@@ -149,7 +155,7 @@ export class Fighter implements Body {
     return !this.out && this.koTimer <= 0;
   }
 
-  spawnAt(x: number, y: number, invuln: number = RULES.respawnInvuln) {
+  spawnAt(x: number, y: number, invuln: number = RULES.respawnInvuln, pct = 0) {
     this.x = x;
     this.y = y;
     this.vx = this.vy = this.lvx = this.lvy = 0;
@@ -160,8 +166,9 @@ export class Fighter implements Body {
     this.usedRecovery = false;
     this.jumps = 1;
     this.invuln = invuln;
-    this.pct = 0;
+    this.pct = pct;
     this.spin = 0;
+    this.hazardCd = this.portalCd = 0;
     this.releaseLedge();
     this.wallJumps = this.wallGrace = 0;
   }
@@ -180,6 +187,8 @@ export class Fighter implements Body {
     if (this.specialCd > 0) this.specialCd--;
     if (this.landLag > 0) this.landLag--;
     if (this.ledgeCd > 0) this.ledgeCd--;
+    if (this.hazardCd > 0) this.hazardCd--;
+    if (this.portalCd > 0) this.portalCd--;
 
     const s = this.s;
     const ix = deadzone(inp.x),
@@ -605,7 +614,7 @@ export class Fighter implements Body {
 
   /** Treffer erhalten. Gibt den Knockback zurück. */
   takeHit(
-    attacker: Fighter,
+    attacker: Fighter | null,
     damage: number,
     angleDeg: number,
     kbBase: number,
@@ -614,9 +623,9 @@ export class Fighter implements Body {
     mult: number,
     frame: number,
   ): { dmg: number; kb: number; hitlag: number } {
-    const dmg = damage * attacker.char.damage * mult;
+    const dmg = damage * (attacker?.char.damage ?? 1) * mult;
     this.pct = Math.min(999, this.pct + dmg);
-    const kb = (kbBase + (this.pct * dmg * KB.growth * kbGrowth) / this.char.weight) * attacker.char.knockback * mult;
+    const kb = (kbBase + (this.pct * dmg * KB.growth * kbGrowth) / this.char.weight) * (attacker?.char.knockback ?? 1) * mult;
     const rad = (angleDeg * Math.PI) / 180;
     const lvx = Math.cos(rad) * kb * dirSign * this.s;
     let lvy = -Math.sin(rad) * kb * this.s;
@@ -634,9 +643,11 @@ export class Fighter implements Body {
     this.usedRecovery = false;
     this.fastFall = false;
     this.flash = 2 + 2; // zwei sichtbare Frames (inkl. Hitlag-Start)
-    this.lastHitBy = attacker;
-    this.lastHitFrame = frame;
-    attacker.stats.damage += dmg;
+    if (attacker) {
+      this.lastHitBy = attacker;
+      this.lastHitFrame = frame;
+      attacker.stats.damage += dmg;
+    }
     const raw = KB.hitlagBase + dmg * KB.hitlagPerDamage + (kb >= KB.smokeTrailKb ? KB.hitlagStrong : 0);
     const hitlag = Math.min(Math.round(KB.hitlagMax * FEEL.freeze), Math.floor(raw * FEEL.freeze));
     return { dmg, kb, hitlag };

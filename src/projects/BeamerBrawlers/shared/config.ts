@@ -144,6 +144,10 @@ export const RULES = {
   respawnInvuln: 120, // ≈ 2 s unverwundbar (blinkt)
   countdownMs: 900, // pro Zahl
   hitFlashFrames: 2,
+  /** Sudden Death: letzte Sekunden der Zeitbegrenzung (nur wenn das Limit länger als suddenMinLimit ist) */
+  suddenSecs: 60,
+  suddenMinLimit: 90,
+  suddenPct: 200,
 } as const;
 
 export interface MoveDef {

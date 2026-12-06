@@ -1,5 +1,7 @@
 import { BLAST, FPS, KB, MOVES, PROJECTILES, RULES, WORLD } from '../../shared/config';
-import { resolveSpawns, toSegments, type MapData, type Segment } from '../../shared/map';
+import { AUTO_LAVA, fanAccel, fanActive, FAN_VEC, lavaLevel, moverFactor, sawPoint, type Lava } from '../../shared/hazards';
+import { resolveSpawns, toSegments, type MapBox, type MapData, type Segment } from '../../shared/map';
+import { PHYS } from '../../shared/config';
 import type { FighterStatus, ResultRow } from '../../shared/protocol';
 import { Fighter, resetLedges, type FighterInfo, type GameEvent, type Projectile } from './fighter';
 import { PlayerInput } from './input';
@@ -9,6 +11,16 @@ export interface GameOptions {
   timeLimit: number; // Sekunden, 0 = aus
   /** Test-Modus im Editor: unendlich Leben, kein Spielende */
   test?: boolean;
+  /** Sudden Death in der letzten Minute (Standard: an) */
+  sudden?: boolean;
+}
+
+interface MoverState {
+  box: MapBox;
+  seg: Segment;
+  base: { x1: number; x2: number; y1: number; y2: number };
+  ox: number;
+  oy: number;
 }
 
 /**
@@ -28,6 +40,14 @@ export class Game {
   over = false;
   overTimer = 0;
   startCount: number;
+  // --- Gefahren und Dynamik ---
+  suddenDeath = false;
+  suddenAt: number | null = null;
+  /** aktuelle Lavahöhe in Weltpixeln (null = keine Lava) */
+  lavaY: number | null = null;
+  /** aktuelle Positionen der Sägen (Weltpixel) */
+  sawPos: { x: number; y: number }[] = [];
+  private movers: MoverState[] = [];
 
   constructor(
     public map: MapData,
@@ -36,6 +56,7 @@ export class Game {
   ) {
     resetLedges();
     this.segs = toSegments(map);
+    this.initMovers();
     this.spawns = resolveSpawns(map);
     this.scale = map.scale || 1;
     for (const p of players) {
@@ -61,11 +82,32 @@ export class Game {
   setMap(map: MapData) {
     this.map = map;
     this.segs = toSegments(map);
+    this.initMovers();
     this.spawns = resolveSpawns(map);
     for (const f of this.fighters) {
       if (f.ground && !this.segs.some((s) => s.id === f.ground!.id)) f.ground = null;
       else if (f.ground) f.ground = this.segs.find((s) => s.id === f.ground!.id) ?? null;
     }
+  }
+
+  private initMovers() {
+    this.movers = [];
+    for (const b of this.map.boxes ?? []) {
+      if (!b.move) continue;
+      const seg = this.segs.find((q) => q.id === b.id + ':t');
+      if (seg) this.movers.push({ box: b, seg, base: { x1: seg.x1, x2: seg.x2, y1: seg.y1, y2: seg.y2 }, ox: 0, oy: 0 });
+    }
+  }
+
+  /** Aktueller Versatz einer bewegten Plattform (normalisiert) – für das Zeichnen */
+  moverOffset(boxId: string): { x: number; y: number } | null {
+    const m = this.movers.find((q) => q.box.id === boxId);
+    return m ? { x: m.ox / WORLD.W, y: m.oy / WORLD.H } : null;
+  }
+
+  /** Spielzeit in Sekunden */
+  get time(): number {
+    return this.frame / FPS;
   }
 
   get timeLeft(): number {
@@ -79,12 +121,15 @@ export class Game {
     const emit = (e: GameEvent) => this.events.push(e);
     const spawnProj = (p: Projectile) => this.projectiles.push(p);
 
+    this.checkSuddenDeath(emit);
+    this.stepMovers();
+
     for (const f of this.fighters) {
       if (f.koTimer > 0) {
         f.koTimer--;
         if (f.koTimer === 0) {
           const sp = this.spawnFor(f);
-          f.spawnAt(sp.x, sp.y);
+          f.spawnAt(sp.x, sp.y, RULES.respawnInvuln, this.suddenDeath ? RULES.suddenPct : 0);
           emit({ type: 'respawn', x: sp.x, y: sp.y, id: f.id });
         }
         continue;
@@ -94,8 +139,142 @@ export class Game {
 
     this.resolveHits(frame, emit);
     this.updateProjectiles(frame, emit);
+    this.stepHazards(frame, emit);
     this.checkBlastZones(emit);
     this.checkEnd();
+  }
+
+  // -------------------------------------------------------------------
+  //  Sudden Death
+  // -------------------------------------------------------------------
+  private checkSuddenDeath(emit: (e: GameEvent) => void) {
+    if (this.suddenDeath || this.opts.test || this.opts.sudden === false || this.over) return;
+    if (this.opts.timeLimit <= RULES.suddenMinLimit) return;
+    if (this.timeLeft > RULES.suddenSecs) return;
+    this.suddenDeath = true;
+    this.suddenAt = this.time;
+    for (const f of this.fighters) if (!f.out) f.pct = Math.max(f.pct, RULES.suddenPct);
+    emit({ type: 'suddenDeath' });
+  }
+
+  // -------------------------------------------------------------------
+  //  Bewegte Plattformen
+  // -------------------------------------------------------------------
+  private stepMovers() {
+    const t = this.time;
+    for (const m of this.movers) {
+      const mv = m.box.move!;
+      const f = moverFactor(mv, t);
+      const nx = mv.dx * f * WORLD.W,
+        ny = mv.dy * f * WORLD.H;
+      const dx = nx - m.ox;
+      m.seg.x1 = m.base.x1 + nx;
+      m.seg.x2 = m.base.x2 + nx;
+      m.seg.y1 = m.base.y1 + ny;
+      m.seg.y2 = m.base.y2 + ny;
+      // Wer darauf steht, fährt mit
+      for (const fi of this.fighters) if (fi.ground === m.seg && fi.alive) fi.x += dx;
+      m.ox = nx;
+      m.oy = ny;
+    }
+  }
+
+  // -------------------------------------------------------------------
+  //  Lava, Sägen, Turbinen, Portale
+  // -------------------------------------------------------------------
+  private activeLava(): Lava | null {
+    if (this.map.lava) return this.map.lava;
+    return this.suddenDeath ? AUTO_LAVA : null;
+  }
+
+  private stepHazards(frame: number, emit: (e: GameEvent) => void) {
+    const t = this.time;
+    const s = this.scale;
+    const H = PHYS.hurtboxH * s;
+
+    // Lava
+    const lava = this.activeLava();
+    this.lavaY = lava ? lavaLevel(lava, t, this.suddenAt) * WORLD.H : null;
+    if (this.lavaY !== null) {
+      for (const f of this.fighters) {
+        if (!f.alive || f.invuln > 0 || f.hazardCd > 0 || f.y <= this.lavaY + 1 * s) continue;
+        f.takeHit(null, 8, 86, 5.5, 0.9, 1, 1, frame);
+        f.hazardCd = 40;
+        f.hitlag = 5;
+        emit({ type: 'burn', x: f.x, y: this.lavaY, id: f.id, lava: true });
+        emit({ type: 'hit', x: f.x, y: f.y - f.h / 2, dmg: 8, kb: 6, attacker: '', defender: f.id, strong: true, projectile: false });
+      }
+    }
+
+    // Kreissägen
+    this.sawPos = [];
+    for (const saw of this.map.saws ?? []) {
+      const p = sawPoint(saw, t, H / s, WORLD.W, WORLD.H);
+      const pos = { x: p.x, y: p.y };
+      this.sawPos.push(pos);
+      const r = saw.r * H * 0.85;
+      for (const f of this.fighters) {
+        if (!f.alive || f.invuln > 0 || f.hazardCd > 0) continue;
+        const hb = f.hurtbox();
+        const nx = Math.max(hb.x, Math.min(pos.x, hb.x + hb.w)),
+          ny = Math.max(hb.y, Math.min(pos.y, hb.y + hb.h));
+        if (Math.hypot(pos.x - nx, pos.y - ny) > r) continue;
+        const dx = f.x - pos.x,
+          dy = f.y - f.h / 2 - pos.y;
+        const ang = Math.max(25, (Math.atan2(-dy, Math.abs(dx) + 0.01) * 180) / Math.PI);
+        f.takeHit(null, 7, ang, 3.2, 0.8, Math.sign(dx) || 1, 1, frame);
+        f.hazardCd = 40;
+        f.hitlag = 6;
+        emit({ type: 'burn', x: pos.x, y: pos.y, id: f.id, lava: false });
+        emit({ type: 'hit', x: f.x, y: f.y - f.h / 2, dmg: 7, kb: 5, attacker: '', defender: f.id, strong: true, projectile: false });
+      }
+    }
+
+    // Turbinen (Wind)
+    for (const fan of this.map.fans ?? []) {
+      if (!fanActive(fan, t)) continue;
+      const x1 = fan.x * WORLD.W,
+        y1 = fan.y * WORLD.H,
+        x2 = (fan.x + fan.w) * WORLD.W,
+        y2 = (fan.y + fan.h) * WORLD.H;
+      const v = FAN_VEC[fan.dir];
+      const acc = fanAccel(fan.power) * s;
+      for (const f of this.fighters) {
+        if (!f.alive || f.ledge) continue;
+        const cx = f.x,
+          cy = f.y - f.h / 2;
+        if (cx < x1 || cx > x2 || cy < y1 || cy > y2) continue;
+        if (v.y !== 0) {
+          if (v.y < 0 && f.ground) f.ground = null;
+          if (!f.ground) f.vy = Math.max(-4 * s, Math.min(PHYS.fastFall * s, f.vy + v.y * acc));
+        } else {
+          f.lvx = Math.max(-3 * s, Math.min(3 * s, f.lvx + v.x * acc * 0.5));
+        }
+      }
+    }
+
+    // Portale
+    const R = 0.9 * H;
+    for (const por of this.map.portals ?? []) {
+      const ends = [
+        { x: por.a.x * WORLD.W, y: por.a.y * WORLD.H },
+        { x: por.b.x * WORLD.W, y: por.b.y * WORLD.H },
+      ];
+      for (const f of this.fighters) {
+        if (!f.alive || f.portalCd > 0 || f.ledge) continue;
+        for (let i = 0; i < 2; i++) {
+          const from = ends[i],
+            to = ends[1 - i];
+          if (Math.hypot(f.x - from.x, f.y - f.h / 2 - from.y) > R) continue;
+          emit({ type: 'portal', x: from.x, y: from.y, tx: to.x, ty: to.y, id: f.id });
+          f.x = to.x;
+          f.y = to.y + f.h / 2;
+          f.ground = null;
+          f.portalCd = 50;
+          break;
+        }
+      }
+    }
   }
 
   private resolveHits(frame: number, emit: (e: GameEvent) => void) {

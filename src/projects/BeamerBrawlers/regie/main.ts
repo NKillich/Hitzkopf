@@ -3,8 +3,9 @@ import './regie.css';
 import { FEEL_DEFAULTS, FEEL_LIMITS, RULES, type Feel } from '../shared/config';
 import { analyzeMap, GUIDE, unitH, type Analysis } from '../shared/analyze';
 import { handlePos, HANDLES, moveBox, resizeBox, type Handle } from '../shared/boxes';
-import { DEFAULT_GEN, generate, TEMPLATES, withoutGenerated, type GenOptions } from '../shared/generate';
-import { DEFAULT_HUD, HUD_BASE, HUD_SIZE_NAMES, HUD_SIZES, hudRects, sanitizeHud, type HudSettings } from '../shared/hud';
+import { HAZ_LIMITS, MAX_FANS, MAX_PORTALS, MAX_SAWS, type Fan, type FanDir, type LavaRise, type Portal, type Saw } from '../shared/hazards';
+import { DEFAULT_GEN, GENERATOR_ENABLED, generate, TEMPLATES, withoutGenerated, type GenOptions } from '../shared/generate';
+import { applyHudPreset, DEFAULT_HUD, HUD_BASE, HUD_PRESETS, HUD_SCALE, hudRects, sanitizeHud, type HudPreset, type HudSettings } from '../shared/hud';
 import { demoMap, emptyMap, MAX_BOXES, MAX_SPAWNS, resolveSpawns, SCALE_STEPS, toSegments, type MapBox, type MapData, type NPoint } from '../shared/map';
 import { BTN, PLAYER_COLORS, damageColor, type EditorSelection, type FighterStatus, type InputPacket, type MapListEntry, type RoomState } from '../shared/protocol';
 import { figureImage, loadCharacters, type CharacterData } from '../common/figure';
@@ -52,7 +53,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
 
   // Editor-Zustand
   let map: MapData = emptyMap();
-  let sel: EditorSelection = { line: null, point: null, spawn: null, all: false, box: null, handle: null };
+  let sel: EditorSelection = { line: null, point: null, spawn: null, all: false, box: null, handle: null, haz: null, hpt: null };
   let tool: Tool = 'select';
   let snap = true;
   let zoom = 1,
@@ -444,7 +445,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   }
 
   let preview: { a: NPoint; b: NPoint } | null = null;
-  let hover: { line?: string; point?: 'a' | 'b'; spawn?: number; box?: string; handle?: string } | null = null;
+  let hover: { line?: string; point?: 'a' | 'b'; spawn?: number; box?: string; handle?: string; haz?: string } | null = null;
 
   function draw() {
     if (!ctx || !cv || !wrap || mode !== 'editor') return;
@@ -468,6 +469,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     ctx.strokeRect(v.ox - 1, v.oy - 1, W + 2, H + 2);
 
     drawBoxes();
+    drawHazardsRegie();
     const segs = toSegments(map);
     map.lines.forEach((l) => {
       const a = toScreen(l.a),
@@ -573,6 +575,133 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     updateSelInfo();
   }
 
+  function drawHazardsRegie() {
+    const c2 = ctx!;
+    const v = view();
+    const pxPerWorld = (v.W * zoom) / 480;
+    const Hs = unitH(map.scale) * pxPerWorld;
+    const pink = '#FF3DA5';
+    if (map.lava) {
+      const y = toScreen({ x: 0, y: map.lava.y }).y;
+      const x0 = toScreen({ x: 0, y: 0 }).x,
+        x1 = toScreen({ x: 1, y: 0 }).x;
+      const isSel = sel.haz === 'lava';
+      c2.fillStyle = 'rgba(255,59,59,0.22)';
+      c2.fillRect(x0, y, x1 - x0, Math.max(0, v.oy + v.H * zoom - y));
+      c2.strokeStyle = isSel ? pink : '#FF8A1F';
+      c2.lineWidth = isSel ? 4 : 3;
+      c2.beginPath();
+      for (let x = x0; x <= x1; x += 6) {
+        const yy = y + Math.sin(x * 0.12) * 2;
+        if (x === x0) c2.moveTo(x, yy);
+        else c2.lineTo(x, yy);
+      }
+      c2.stroke();
+      c2.font = "700 11px 'Pixelify Sans', monospace";
+      c2.fillStyle = '#FF8A1F';
+      c2.fillText('LAVA' + (map.lava.rise === 'slow' ? ' · STEIGT LANGSAM' : map.lava.rise === 'sudden' ? ' · STEIGT IM SUDDEN DEATH' : ''), x0 + 8, y + 14);
+    }
+    for (const f of map.fans ?? []) {
+      const a = toScreen({ x: f.x, y: f.y }),
+        e = toScreen({ x: f.x + f.w, y: f.y + f.h });
+      const isSel = sel.haz === f.id;
+      c2.fillStyle = 'rgba(111,242,255,0.12)';
+      c2.fillRect(a.x, a.y, e.x - a.x, e.y - a.y);
+      c2.strokeStyle = isSel ? pink : '#6FF2FF';
+      c2.lineWidth = isSel ? 3 : 2;
+      c2.setLineDash([6, 4]);
+      c2.strokeRect(a.x, a.y, e.x - a.x, e.y - a.y);
+      c2.setLineDash([]);
+      const cx = (a.x + e.x) / 2,
+        cy = (a.y + e.y) / 2;
+      const vec = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[f.dir];
+      c2.beginPath();
+      c2.moveTo(cx - vec[0] * 14, cy - vec[1] * 14);
+      c2.lineTo(cx + vec[0] * 14, cy + vec[1] * 14);
+      c2.lineTo(cx + vec[0] * 14 - (vec[0] ? vec[0] * 6 : 6), cy + vec[1] * 14 - (vec[1] ? vec[1] * 6 : 6));
+      c2.moveTo(cx + vec[0] * 14, cy + vec[1] * 14);
+      c2.lineTo(cx + vec[0] * 14 - (vec[0] ? vec[0] * 6 : -6), cy + vec[1] * 14 - (vec[1] ? vec[1] * 6 : -6));
+      c2.stroke();
+      c2.font = "700 11px 'Pixelify Sans', monospace";
+      c2.fillStyle = isSel ? pink : '#6FF2FF';
+      c2.fillText(`TURBINE ${'I'.repeat(f.power)}`, a.x + 4, a.y - 5);
+      if (isSel) {
+        for (const hd of HANDLES) {
+          const p = handlePos(hd, a.x, a.y, e.x - a.x, e.y - a.y);
+          const big = sel.handle === hd;
+          const sz = big ? 12 : 9;
+          c2.fillStyle = '#000';
+          c2.fillRect(p.x - sz / 2 - 2, p.y - sz / 2 - 2, sz + 4, sz + 4);
+          c2.fillStyle = big ? pink : '#FFFFFF';
+          c2.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+        }
+      }
+    }
+    for (const p of map.portals ?? []) {
+      const isSel = sel.haz === p.id;
+      const pa = toScreen(p.a),
+        pb = toScreen(p.b);
+      c2.strokeStyle = isSel ? pink : 'rgba(255,255,255,0.35)';
+      c2.lineWidth = 1.5;
+      c2.setLineDash([5, 6]);
+      c2.beginPath();
+      c2.moveTo(pa.x, pa.y);
+      c2.lineTo(pb.x, pb.y);
+      c2.stroke();
+      c2.setLineDash([]);
+      [[pa, '#6FF2FF', 'A', 'a'], [pb, '#FF7A1A', 'B', 'b']].forEach(([pt, col, label, k]) => {
+        const q = pt as { x: number; y: number };
+        const r = Math.max(7, Hs * 0.9);
+        c2.strokeStyle = isSel && sel.hpt === k ? pink : (col as string);
+        c2.lineWidth = isSel ? 3 : 2;
+        c2.beginPath();
+        c2.arc(q.x, q.y, r, 0, Math.PI * 2);
+        c2.stroke();
+        c2.font = "700 11px 'Pixelify Sans', monospace";
+        c2.fillStyle = col as string;
+        c2.textAlign = 'center';
+        c2.fillText(label as string, q.x, q.y + 4);
+        c2.textAlign = 'left';
+      });
+    }
+    for (const sw of map.saws ?? []) {
+      const isSel = sel.haz === sw.id;
+      const pa = toScreen(sw.a),
+        pb = toScreen(sw.b);
+      c2.strokeStyle = isSel ? pink : 'rgba(255,255,255,0.4)';
+      c2.lineWidth = 1.5;
+      c2.setLineDash([5, 6]);
+      c2.beginPath();
+      c2.moveTo(pa.x, pa.y);
+      c2.lineTo(pb.x, pb.y);
+      c2.stroke();
+      c2.setLineDash([]);
+      const r = Math.max(6, sw.r * Hs * 0.85);
+      for (const [q, k, ghost] of [[pa, 'a', false], [pb, 'b', true]] as const) {
+        c2.globalAlpha = ghost ? 0.4 : 1;
+        c2.strokeStyle = isSel ? pink : '#FF3B3B';
+        c2.fillStyle = '#E8E8F0';
+        c2.lineWidth = 2;
+        c2.beginPath();
+        for (let i = 0; i < 24; i++) {
+          const ang = (i / 24) * Math.PI * 2;
+          const rr = i % 2 ? r * 0.8 : r * 1.1;
+          c2.lineTo(q.x + Math.cos(ang) * rr, q.y + Math.sin(ang) * rr);
+        }
+        c2.closePath();
+        c2.fill();
+        c2.stroke();
+        c2.globalAlpha = 1;
+        const big = isSel && sel.hpt === k;
+        const sz = big ? 11 : 7;
+        c2.fillStyle = '#000';
+        c2.fillRect(q.x - sz / 2 - 2, q.y - sz / 2 - 2, sz + 4, sz + 4);
+        c2.fillStyle = big ? pink : '#FFFFFF';
+        c2.fillRect(q.x - sz / 2, q.y - sz / 2, sz, sz);
+      }
+    }
+  }
+
   function drawBoxes() {
     const c2 = ctx!;
     for (const b of map.boxes) {
@@ -658,6 +787,15 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       const lenH = Math.hypot((l.b.x - l.a.x) * 480, (l.b.y - l.a.y) * 270) / unitH(map.scale);
       return `LINIE ${i + 1}${sel.point ? ' · ENDPUNKT ' + sel.point.toUpperCase() : ''} · ${wall ? 'WAND' : l.type === 'solid' ? 'FEST' : 'DURCHLÄSSIG'} · ${fmtH(lenH)} H (${len} PX) · X ${Math.round(p.x * PX_W)} Y ${Math.round(p.y * PX_H)}`;
     }
+    if (sel.haz === 'lava' && map.lava) return `LAVA · Höhe ${Math.round(map.lava.y * PX_H)} PX · ${map.lava.rise === 'off' ? 'STEIGT NICHT' : map.lava.rise === 'slow' ? 'STEIGT LANGSAM' : 'STEIGT IM SUDDEN DEATH'}`;
+    if (sel.haz) {
+      const sw = (map.saws ?? []).find((q) => q.id === sel.haz);
+      if (sw) return `KREISSÄGE · Tempo ${sw.speed} H/s · Radius ${sw.r} H${sel.hpt ? ' · PUNKT ' + sel.hpt.toUpperCase() : ''}`;
+      const fn = (map.fans ?? []).find((q) => q.id === sel.haz);
+      if (fn) return `TURBINE · ${fn.dir.toUpperCase()} · Stärke ${fn.power} · ${fn.off > 0 ? fn.on + ' s an / ' + fn.off + ' s aus' : 'immer an'}`;
+      const pr = (map.portals ?? []).find((q) => q.id === sel.haz);
+      if (pr) return `PORTALPAAR${sel.hpt ? ' · ENDE ' + sel.hpt.toUpperCase() : ''}`;
+    }
     if (sel.spawn !== null && map.spawns[sel.spawn]) {
       const p = map.spawns[sel.spawn];
       return `SPAWN P${sel.spawn + 1} · X ${Math.round(p.x * PX_W)} Y ${Math.round(p.y * PX_H)}`;
@@ -698,6 +836,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     pushLive();
     draw();
     renderSelSection();
+    renderHaz();
   }
 
   // ---------- Treffer ----------
@@ -727,6 +866,46 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     for (let i = map.spawns.length - 1; i >= 0; i--) {
       const s = toScreen(map.spawns[i]);
       if (sx > s.x - 12 && sx < s.x + 12 && sy > s.y - 31 && sy < s.y + 2) return i;
+    }
+    return null;
+  }
+
+  /** Gefahren unter dem Mauszeiger */
+  function hitHaz(sx: number, sy: number): { haz: string; hpt?: 'a' | 'b'; handle?: Handle } | null {
+    const v = view();
+    const Hs = unitH(map.scale) * ((v.W * zoom) / 480);
+    const fanSel = sel.haz ? (map.fans ?? []).find((f) => f.id === sel.haz) : null;
+    if (fanSel) {
+      const a = toScreen({ x: fanSel.x, y: fanSel.y }),
+        e = toScreen({ x: fanSel.x + fanSel.w, y: fanSel.y + fanSel.h });
+      for (const hd of HANDLES) {
+        const p = handlePos(hd, a.x, a.y, e.x - a.x, e.y - a.y);
+        if (Math.hypot(p.x - sx, p.y - sy) < 9) return { haz: fanSel.id, handle: hd };
+      }
+    }
+    for (const sw of map.saws ?? [])
+      for (const k of ['a', 'b'] as const) {
+        const p = toScreen(sw[k]);
+        if (Math.hypot(p.x - sx, p.y - sy) < Math.max(11, sw.r * Hs * 0.85)) return { haz: sw.id, hpt: k };
+      }
+    for (const pr of map.portals ?? [])
+      for (const k of ['a', 'b'] as const) {
+        const p = toScreen(pr[k]);
+        if (Math.hypot(p.x - sx, p.y - sy) < Math.max(10, Hs * 0.9)) return { haz: pr.id, hpt: k };
+      }
+    for (const sw of map.saws ?? []) {
+      const a = toScreen(sw.a),
+        b = toScreen(sw.b);
+      if (distToSeg(sx, sy, a.x, a.y, b.x, b.y) < 7) return { haz: sw.id };
+    }
+    for (const f of map.fans ?? []) {
+      const a = toScreen({ x: f.x, y: f.y }),
+        e = toScreen({ x: f.x + f.w, y: f.y + f.h });
+      if (sx >= a.x && sx <= e.x && sy >= a.y && sy <= e.y) return { haz: f.id };
+    }
+    if (map.lava) {
+      const y = toScreen({ x: 0, y: map.lava.y }).y;
+      if (Math.abs(sy - y) < 7) return { haz: 'lava' };
     }
     return null;
   }
@@ -773,12 +952,42 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     if (sel.all) {
       map.lines.forEach((l) => (mv(l.a), mv(l.b)));
       map.spawns.forEach(mv);
+      if (map.lava) map.lava.y = Math.max(0.05, Math.min(1.2, map.lava.y + dy));
+      (map.saws ?? []).forEach((q) => (mv(q.a), mv(q.b)));
+      (map.portals ?? []).forEach((q) => (mv(q.a), mv(q.b)));
+      (map.fans ?? []).forEach((q) => {
+        q.x = clamp01(q.x + dx);
+        q.y = clamp01(q.y + dy);
+      });
       map.boxes.forEach((b) => {
         b.x = clamp01(b.x + dx);
         b.y = clamp01(b.y + dy);
         b.w = Math.min(b.w, 1 - b.x);
         b.h = Math.min(b.h, 1 - b.y);
       });
+    } else if (sel.haz) {
+      if (sel.haz === 'lava' && map.lava) map.lava.y = Math.max(0.05, Math.min(1.2, map.lava.y + dy));
+      const sw = (map.saws ?? []).find((q) => q.id === sel.haz);
+      if (sw) {
+        if (sel.hpt) mv(sw[sel.hpt]);
+        else {
+          mv(sw.a);
+          mv(sw.b);
+        }
+      }
+      const pr = (map.portals ?? []).find((q) => q.id === sel.haz);
+      if (pr) {
+        if (sel.hpt) mv(pr[sel.hpt]);
+        else {
+          mv(pr.a);
+          mv(pr.b);
+        }
+      }
+      const fn = (map.fans ?? []).find((q) => q.id === sel.haz);
+      if (fn) {
+        if (sel.handle) resizeBox(fn as unknown as MapBox, sel.handle as Handle, dx, dy);
+        else moveBox(fn as unknown as MapBox, dx, dy);
+      }
     } else if (sel.box) {
       const b = map.boxes.find((q) => q.id === sel.box);
       if (!b) return;
@@ -798,8 +1007,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       }
     } else if (sel.spawn !== null && map.spawns[sel.spawn]) mv(map.spawns[sel.spawn]);
   }
-  const hasSel = () => sel.all || !!sel.line || !!sel.box || (sel.spawn !== null && !!map.spawns[sel.spawn]);
-  const noSel = (): EditorSelection => ({ line: null, point: null, spawn: null, all: false, box: null, handle: null });
+  const hasSel = () => sel.all || !!sel.line || !!sel.box || !!sel.haz || (sel.spawn !== null && !!map.spawns[sel.spawn]);
+  const noSel = (): EditorSelection => ({ line: null, point: null, spawn: null, all: false, box: null, handle: null, haz: null, hpt: null });
 
   // ---------- Maus ----------
   let drag: { kind: 'draw' | 'move' | 'pan'; lx: number; ly: number; moved: boolean; snapped: boolean } | null = null;
@@ -917,11 +1126,13 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       const hh = hitHandle(p.x, p.y);
       const hp = hh ? null : hitPoint(p.x, p.y);
       const hs = hh || hp ? null : hitSpawn(p.x, p.y);
-      const hl = hh || hp || hs !== null ? null : hitLine(p.x, p.y);
-      const hbx = hh || hp || hs !== null || hl ? null : hitBox(p.x, p.y);
+      const hz = hh || hp || hs !== null ? null : hitHaz(p.x, p.y);
+      const hl = hh || hp || hs !== null || hz ? null : hitLine(p.x, p.y);
+      const hbx = hh || hp || hs !== null || hz || hl ? null : hitBox(p.x, p.y);
       if (hh) sel = { ...noSel(), box: hh.box, handle: hh.handle };
       else if (hp) sel = { ...noSel(), line: hp.line, point: hp.point };
       else if (hs !== null) sel = { ...noSel(), spawn: hs };
+      else if (hz) sel = { ...noSel(), haz: hz.haz, hpt: hz.hpt ?? null, handle: hz.handle ?? null };
       else if (hl) sel = sel.all ? sel : { ...noSel(), line: hl };
       else if (hbx) sel = sel.all ? sel : { ...noSel(), box: hbx };
       else {
@@ -943,13 +1154,16 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         const hs = !hh && !hp && (tool === 'select' || tool === 'spawn' || tool === 'del') ? hitSpawn(p.x, p.y) : null;
         const hl = !hh && !hp && hs === null && free ? hitLine(p.x, p.y) : null;
         const hbx = !hh && !hp && hs === null && !hl && free ? hitBox(p.x, p.y) : null;
+        const hzv = !hh && !hp && hs === null && !hl && !hbx && free ? hitHaz(p.x, p.y) : null;
         const h = hh
           ? { box: hh.box, handle: hh.handle }
           : hp
             ? { line: hp.line, point: hp.point }
             : hs !== null
               ? { spawn: hs }
-              : hl
+              : hzv
+                ? { haz: hzv.haz }
+                : hl
                 ? { line: hl }
                 : hbx
                   ? { box: hbx }
@@ -1106,6 +1320,15 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         map.lines = [];
         map.spawns = [];
         map.boxes = [];
+        map.lava = null;
+        map.saws = [];
+        map.fans = [];
+        map.portals = [];
+      } else if (sel.haz) {
+        if (sel.haz === 'lava') map.lava = null;
+        map.saws = (map.saws ?? []).filter((q) => q.id !== sel.haz);
+        map.fans = (map.fans ?? []).filter((q) => q.id !== sel.haz);
+        map.portals = (map.portals ?? []).filter((q) => q.id !== sel.haz);
       } else if (sel.box) map.boxes = map.boxes.filter((b) => b.id !== sel.box);
       else if (sel.line) map.lines = map.lines.filter((l) => l.id !== sel.line);
       else if (sel.spawn !== null) map.spawns.splice(sel.spawn, 1);
@@ -1166,7 +1389,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     sideEl.innerHTML = `
       <section class="rg-sec" data-selsec></section>
       <section class="rg-sec" data-checksec></section>
-      <section class="rg-sec" data-gensec></section>
+      <section class="rg-sec" data-hazsec></section>
+      ${GENERATOR_ENABLED ? '<section class="rg-sec" data-gensec></section>' : ''}
       <section class="rg-sec">
         <div class="rg-h">SPIELER</div>
         ${players}
@@ -1180,6 +1404,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           <button type="button" class="rg-btn icon sm" data-lives="1">${icon('plus', 12, '#F4F1E8')}</button></div>
         <div class="rg-row"><span class="name">Zeitlimit</span></div>
         <div style="display:flex;flex-wrap:wrap;gap:4px">${times}</div>
+        ${toggleRow('Sudden Death (letzte Minute)', 'sd', s.settings.suddenDeath)}
+        <div class="rg-hint">Nur mit Zeitlimit über 90 s: In der letzten Minute alle auf ${RULES.suddenPct} %, Sirene, rotes Pulsieren, Lava steigt von unten (oder deine Lava mit „steigt im Sudden Death“).</div>
         ${can ? `<div class="rg-hint">${esc(can)}</div>` : ''}
       </section>
       <section class="rg-sec">
@@ -1226,7 +1452,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       </section>`;
     renderSelSection();
     renderCheck();
-    renderGen();
+    renderHaz();
+    if (GENERATOR_ENABLED) renderGen();
     renderHud();
     renderMaps();
     const q = <T extends HTMLElement>(sel2: string) => [...sideEl!.querySelectorAll<T>(sel2)];
@@ -1279,6 +1506,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           return;
         }
         if (k === 'calib') client.emit('settings', { calibration: !s.settings.calibration });
+        if (k === 'sd') client.emit('settings', { suddenDeath: !s.settings.suddenDeath });
         if (k === 'plat') client.emit('settings', { showPlatforms: !s.settings.showPlatforms });
         if (k === 'snap') {
           snap = !snap;
@@ -1311,6 +1539,19 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         };
         map.lines.forEach((l) => (sc(l.a), sc(l.b)));
         map.spawns.forEach(sc);
+        (map.saws ?? []).forEach((q) => (sc(q.a), sc(q.b)));
+        (map.portals ?? []).forEach((q) => (sc(q.a), sc(q.b)));
+        if (map.lava) map.lava.y = 0.5 + (map.lava.y - 0.5) * (Number(b.dataset.mz) > 0 ? 1.01 : 1 / 1.01);
+        for (const fq of map.fans ?? []) {
+          const tl = { x: fq.x, y: fq.y },
+            br = { x: fq.x + fq.w, y: fq.y + fq.h };
+          sc(tl);
+          sc(br);
+          fq.x = tl.x;
+          fq.y = tl.y;
+          fq.w = Math.max(0.002, br.x - tl.x);
+          fq.h = Math.max(0.002, br.y - tl.y);
+        }
         for (const bx of map.boxes) {
           const tl = { x: bx.x, y: bx.y },
             br = { x: bx.x + bx.w, y: bx.y + bx.h };
@@ -1417,6 +1658,101 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     );
   }
 
+  /** Eigenschaften von Gefahren und bewegten Plattformen ändern („schlüssel:wert“) */
+  function hzAction(act: string) {
+    const [key, arg] = act.split(':');
+    const dir = arg === '+' ? 1 : arg === '-' ? -1 : 0;
+    const Hn = unitH(map.scale);
+    snapshot();
+    const lava = map.lava;
+    const sw = (map.saws ?? []).find((q) => q.id === sel.haz);
+    const fn = (map.fans ?? []).find((q) => q.id === sel.haz);
+    const bx = sel.box ? map.boxes.find((q) => q.id === sel.box) : null;
+    const clampV = (v: number, lim: { min: number; max: number }) => Math.max(lim.min, Math.min(lim.max, v));
+    if (key === 'rise' && lava && sel.haz === 'lava') lava.rise = arg as LavaRise;
+    else if (key === 'speed' && sw) sw.speed = clampV(sw.speed + dir, HAZ_LIMITS.sawSpeed);
+    else if (key === 'r' && sw) sw.r = clampV(sw.r + dir * 0.5, HAZ_LIMITS.sawR);
+    else if (key === 'dir' && fn) fn.dir = arg as FanDir;
+    else if (key === 'power' && fn) fn.power = clampV(fn.power + dir, HAZ_LIMITS.fanPower);
+    else if (key === 'on' && fn) fn.on = clampV(fn.on + dir, { min: 1, max: HAZ_LIMITS.fanSecs.max });
+    else if (key === 'off' && fn) fn.off = clampV(fn.off + dir, HAZ_LIMITS.fanSecs);
+    else if (bx && key === 'bmove') {
+      if (arg === 'on') {
+        bx.move = { dx: (6 * Hn) / 480, dy: 0, period: 6 };
+        bx.walls = false;
+      } else delete bx.move;
+    } else if (bx?.move && (key === 'bdx' || key === 'bdy' || key === 'bper')) {
+      if (key === 'bdx') bx.move.dx += (dir * Hn) / 480;
+      if (key === 'bdy') bx.move.dy += (dir * Hn) / 270;
+      if (key === 'bper') bx.move.period = clampV(bx.move.period + dir, HAZ_LIMITS.period);
+      if (Math.abs(bx.move.dx) < 0.001 && Math.abs(bx.move.dy) < 0.001) delete bx.move;
+    }
+    changed();
+    renderSelSection();
+    renderHaz();
+  }
+
+  /** Gefahren hinzufügen (in der Mitte der Ansicht) */
+  function addHazard(kind: string) {
+    const c = clampN(toNorm(view().cw / 2, view().ch / 2));
+    const id = (p: string) => p + Date.now().toString(36) + Math.floor(Math.random() * 100);
+    snapshot();
+    if (kind === 'lava') {
+      map.lava = { y: 0.9, rise: 'off' };
+      sel = { ...noSel(), haz: 'lava' };
+    } else if (kind === 'saw' && (map.saws ?? []).length < MAX_SAWS) {
+      const sw: Saw = { id: id('saw'), a: { x: Math.max(0, c.x - 0.12), y: c.y }, b: { x: Math.min(1, c.x + 0.12), y: c.y }, speed: 4, r: 1 };
+      map.saws = [...(map.saws ?? []), sw];
+      sel = { ...noSel(), haz: sw.id };
+    } else if (kind === 'fan' && (map.fans ?? []).length < MAX_FANS) {
+      const f: Fan = { id: id('fan'), x: Math.max(0, c.x - 0.04), y: Math.max(0, c.y - 0.15), w: 0.08, h: 0.3, dir: 'up', power: 2, on: 3, off: 0 };
+      map.fans = [...(map.fans ?? []), f];
+      sel = { ...noSel(), haz: f.id };
+    } else if (kind === 'portal' && (map.portals ?? []).length < MAX_PORTALS) {
+      const pr: Portal = { id: id('por'), a: { x: Math.max(0, c.x - 0.15), y: c.y }, b: { x: Math.min(1, c.x + 0.15), y: c.y } };
+      map.portals = [...(map.portals ?? []), pr];
+      sel = { ...noSel(), haz: pr.id };
+    } else {
+      history_pop();
+      return;
+    }
+    setTool('select');
+    changed();
+    renderSide();
+  }
+  function history_pop() {
+    undo.pop();
+  }
+
+  /** Gefahren und Dynamik: hinzufügen und auswählen */
+  function renderHaz() {
+    const box = sideEl?.querySelector<HTMLElement>('[data-hazsec]');
+    if (!box) return;
+    const chips: string[] = [];
+    if (map.lava) chips.push(`<span class="rg-chipsm ${sel.haz === 'lava' ? 'on' : ''}" data-pickhaz="lava">LAVA</span>`);
+    (map.saws ?? []).forEach((q, i) => chips.push(`<span class="rg-chipsm ${sel.haz === q.id ? 'on' : ''}" data-pickhaz="${esc(q.id)}">SÄGE ${i + 1}</span>`));
+    (map.fans ?? []).forEach((q, i) => chips.push(`<span class="rg-chipsm ${sel.haz === q.id ? 'on' : ''}" data-pickhaz="${esc(q.id)}">TURBINE ${i + 1}</span>`));
+    (map.portals ?? []).forEach((q, i) => chips.push(`<span class="rg-chipsm ${sel.haz === q.id ? 'on' : ''}" data-pickhaz="${esc(q.id)}">PORTAL ${i + 1}</span>`));
+    const moving = map.boxes.filter((b) => b.move).length;
+    box.innerHTML = `<div class="rg-h">GEFAHREN &amp; DYNAMIK</div>
+      <div class="rg-chips">
+        <button type="button" class="rg-btn sm" data-addhaz="lava" ${map.lava ? 'disabled' : ''}>+ LAVA</button>
+        <button type="button" class="rg-btn sm" data-addhaz="saw" ${(map.saws ?? []).length >= MAX_SAWS ? 'disabled' : ''}>+ KREISSÄGE</button>
+        <button type="button" class="rg-btn sm" data-addhaz="fan" ${(map.fans ?? []).length >= MAX_FANS ? 'disabled' : ''}>+ TURBINE</button>
+        <button type="button" class="rg-btn sm" data-addhaz="portal" ${(map.portals ?? []).length >= MAX_PORTALS ? 'disabled' : ''}>+ PORTALE</button></div>
+      ${chips.length || moving ? `<div class="rg-chips">${chips.join('')}${moving ? `<span class="rg-chipsm">${moving} BEWEGTE PLATTFORM${moving === 1 ? '' : 'EN'}</span>` : ''}</div>` : ''}
+      <div class="rg-hint">Neue Gefahren erscheinen in der Mitte, dann mit der Auswahl ziehen. Bewegte Plattformen: Kasten wählen → „Gibt es an der Wand?“ VIRTUELL → Bewegung. Die Gefahren gelten nicht für den Erreichbarkeits-Check.</div>`;
+    box.querySelectorAll<HTMLElement>('[data-addhaz]').forEach((b2) => b2.addEventListener('click', () => addHazard(b2.dataset.addhaz!)));
+    box.querySelectorAll<HTMLElement>('[data-pickhaz]').forEach((el) =>
+      el.addEventListener('click', () => {
+        sel = { ...noSel(), haz: el.dataset.pickhaz! };
+        setTool('select');
+        selChanged();
+        renderHaz();
+      }),
+    );
+  }
+
   /** Spielbarkeits-Check: Maße in H, Erreichbarkeit */
   function renderCheck() {
     const box = sideEl?.querySelector<HTMLElement>('[data-checksec]');
@@ -1499,13 +1835,38 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     if (!box) return;
     const h = hudNow();
     box.innerHTML = `<div class="rg-h">HUD (PROZENT &amp; LEBEN)</div>
-      <div style="display:flex;gap:4px;flex-wrap:wrap">${HUD_SIZES.map((sz, i) => `<button type="button" class="rg-btn sm ${Math.abs(h.size - sz) < 0.01 ? 'on' : ''}" data-hsize="${sz}">${HUD_SIZE_NAMES[i]}</button>`).join('')}
-        <button type="button" class="rg-btn sm" data-hreset ${h.pos.some(Boolean) ? '' : 'disabled'}>STANDARD</button></div>
-      <div class="rg-hint">Werkzeug „HUD“ (H): Karten auf der Karte ziehen, damit nichts von der Wand abgeschnitten wird. Standard: unten in einer Reihe. Am Beamer sind die Plätze im Editor gestrichelt zu sehen (Karte ${Math.round(HUD_BASE.w * h.size)} × ${Math.round(HUD_BASE.h * h.size)} px).</div>`;
-    box.querySelectorAll<HTMLElement>('[data-hsize]').forEach((b2) =>
-      b2.addEventListener('click', () => client.emit('settings', { hud: { ...hudNow(), size: Number(b2.dataset.hsize) } })),
+      <label class="rg-feel"><span class="rg-feel-top"><span class="name">Größe</span><span class="rg-feel-v" data-hv>${Math.round(h.size * 100)} %</span></span>
+        <input type="range" data-hscale min="${HUD_SCALE.min}" max="${HUD_SCALE.max}" step="${HUD_SCALE.step}" value="${h.size}" aria-label="HUD-Größe"></label>
+      <div class="rg-h" style="margin-top:2px">FESTE POSITIONEN</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap">${HUD_PRESETS.map((pr) => `<button type="button" class="rg-btn sm" data-hpreset="${pr.id}">${pr.name}</button>`).join('')}</div>
+      <div class="rg-hint">Oder einzeln: Werkzeug „HUD“ (H), Karten auf der Karte ziehen, damit nichts von der Wand abgeschnitten wird. Karte jetzt ${Math.round(HUD_BASE.w * h.size)} × ${Math.round(HUD_BASE.h * h.size)} px. Am Beamer sind die Plätze im Editor gestrichelt zu sehen.</div>`;
+    const sc = box.querySelector<HTMLInputElement>('[data-hscale]');
+    if (sc) {
+      let last = 0;
+      sc.addEventListener('pointerdown', () => (feelDrag = true));
+      sc.addEventListener('input', () => {
+        feelDrag = true;
+        const v = Number(sc.value);
+        const out = box.querySelector('[data-hv]');
+        if (out) out.textContent = Math.round(v * 100) + ' %';
+        const now = performance.now();
+        if (now - last > 80) {
+          last = now;
+          hudDraft = { ...hudNow(), size: v };
+          client.emit('settings', { hud: hudDraft });
+        }
+      });
+      sc.addEventListener('change', () => {
+        client.emit('settings', { hud: { ...hudNow(), size: Number(sc.value) } });
+        hudDraft = null;
+        feelDrag = false;
+        setTimeout(renderSide, 150);
+      });
+      sc.addEventListener('pointerup', () => (feelDrag = false));
+    }
+    box.querySelectorAll<HTMLElement>('[data-hpreset]').forEach((b2) =>
+      b2.addEventListener('click', () => client.emit('settings', { hud: applyHudPreset(hudNow(), b2.dataset.hpreset as HudPreset) })),
     );
-    box.querySelector('[data-hreset]')?.addEventListener('click', () => client.emit('settings', { hud: { ...hudNow(), pos: [null, null, null, null] } }));
   }
 
   /** Auswahl-Bereich oben in der Seitenleiste (Typ, Feinjustierung, Löschen) */
@@ -1515,6 +1876,46 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     const l = sel.line ? map.lines.find((q) => q.id === sel.line) : null;
     const bx = sel.box && !sel.all ? map.boxes.find((q) => q.id === sel.box) : null;
     const dp = (dir: string, ic: IconName) => `<button type="button" class="rg-btn icon sm" data-nudge="${dir}">${icon(ic, 12, '#F4F1E8')}</button>`;
+    const stepper = (label: string, key: string, text: string) =>
+      `<div class="rg-row"><span class="name">${label}</span><button type="button" class="rg-btn icon sm" data-hz="${key}:-">${icon('minus', 12, '#F4F1E8')}</button><span class="rg-val" style="min-width:64px">${text}</span><button type="button" class="rg-btn icon sm" data-hz="${key}:+">${icon('plus', 12, '#F4F1E8')}</button></div>`;
+    const hid = sel.haz && !sel.all ? sel.haz : null;
+    const lava = hid === 'lava' ? map.lava : null;
+    const sw = hid ? (map.saws ?? []).find((q) => q.id === hid) : null;
+    const fn = hid ? (map.fans ?? []).find((q) => q.id === hid) : null;
+    const pr = hid ? (map.portals ?? []).find((q) => q.id === hid) : null;
+    const rises: [LavaRise, string][] = [
+      ['off', 'STEHT'],
+      ['sudden', 'SUDDEN DEATH'],
+      ['slow', 'LANGSAM'],
+    ];
+    const dirs: [FanDir, IconName][] = [
+      ['left', 'left'],
+      ['up', 'up'],
+      ['down', 'down'],
+      ['right', 'right'],
+    ];
+    const hazProps = lava
+      ? `<div class="rg-hint">Lava füllt alles unter der Linie. Ziehen = Höhe. Treffer: Schaden + Schleudern nach oben.</div>
+         <div class="rg-row"><span class="name">Steigt</span></div><div style="display:flex;gap:4px;flex-wrap:wrap">${rises.map(([k, t]) => `<button type="button" class="rg-btn sm ${lava.rise === k ? 'on' : ''}" data-hz="rise:${k}">${t}</button>`).join('')}</div>`
+      : sw
+        ? `${stepper('Tempo (H/s)', 'speed', String(sw.speed))}${stepper('Radius (H)', 'r', String(sw.r))}<div class="rg-hint">Pfad: die beiden Endpunkte ziehen. Beide Punkte gleich oder Tempo 0 = steht still.</div>`
+        : fn
+          ? `<div class="rg-row"><span class="name">Richtung</span>${dirs.map(([k, ic]) => `<button type="button" class="rg-btn icon sm ${fn.dir === k ? 'on' : ''}" data-hz="dir:${k}">${icon(ic, 12, fn.dir === k ? '#0B0B12' : '#F4F1E8')}</button>`).join('')}</div>
+             ${stepper('Stärke', 'power', 'I'.repeat(fn.power))}${stepper('An (Sek.)', 'on', String(fn.on))}${stepper('Aus (Sek.)', 'off', fn.off > 0 ? String(fn.off) : 'nie')}<div class="rg-hint">Aus „nie“ = bläst immer. Rechteck ziehen/skalieren = Windfeld.</div>`
+          : pr
+            ? `<div class="rg-hint">Wer in ein Ende eintritt, kommt am anderen heraus (kurze Sperre gegen Zurückspringen). Enden einzeln ziehen.</div>`
+            : '';
+    const mv = bx?.move;
+    const moveProps =
+      bx && bx.virtual
+        ? mv
+          ? `<div class="rg-row"><span class="name">Bewegt sich</span><button type="button" class="rg-btn sm on" data-hz="bmove:off">AN</button></div>
+             ${stepper('Weg →/← (H)', 'bdx', fmtH((mv.dx * 480) / unitH(map.scale)))}${stepper('Weg ↓/↑ (H)', 'bdy', fmtH((mv.dy * 270) / unitH(map.scale)))}${stepper('Dauer hin+zurück (Sek.)', 'bper', String(mv.period))}
+             <div class="rg-hint">Der gestrichelte Kasten ist die Endposition. Figuren fahren mit.</div>`
+          : `<div class="rg-row"><span class="name">Bewegt sich</span><button type="button" class="rg-btn sm" data-hz="bmove:on">AUS</button></div>`
+        : bx
+          ? `<div class="rg-hint">Bewegen können sich nur virtuelle Plattformen („Gibt es an der Wand?“ → VIRTUELL).</div>`
+          : '';
     box.innerHTML = `<div class="rg-h">AUSWAHL</div>
       <div class="px" style="font-size:13px;color:#FF3DA5;line-height:1.4">${esc(selText())}</div>
       ${
@@ -1529,10 +1930,12 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
                 ? `<div class="rg-row"><span class="name">Seitenwände (Walljump)</span><button type="button" class="rg-btn sm ${bx.walls ? 'on' : ''}" data-bwalls>${bx.walls ? 'AN' : 'AUS'}</button></div>
                    <div class="rg-row"><span class="name">Gibt es an der Wand?</span><button type="button" class="rg-btn sm ${!bx.virtual ? 'on' : ''}" data-breal="1">ECHT</button><button type="button" class="rg-btn sm ${bx.virtual ? 'on' : ''}" data-breal="0">VIRTUELL</button></div>
                    <div class="rg-hint">Echt = unsichtbar im Spiel (die Wand ist die Plattform). Virtuell = wird im Spiel als Licht gezeichnet.</div>
+                   ${moveProps}
                    <div class="rg-row"><button type="button" class="rg-btn sm" data-bdup>DUPLIZIEREN</button></div>
                    <div class="rg-hint">Kante ziehen = Größe ändern, Anfasser anklicken + Pfeiltasten = pixelgenau.</div>`
                 : ''
             }
+            ${hazProps}
             <div class="rg-row"><span class="name">Feinjustierung</span>${dp('-1,0', 'left')}${dp('0,-1', 'up')}${dp('0,1', 'down')}${dp('1,0', 'right')}</div>
             <div class="rg-hint">Pfeiltasten = 1 px, mit Umschalt 10 px. Ziehen mit Umschalt = fein (¼).</div>`
           : `<div class="rg-hint">Kasten, Linie oder Punkt anklicken. Neuer Kasten (ganzer Bilderrahmen): Werkzeug „Kasten“ (K) und aufziehen. Neue Linie: „Linie“ (L).</div>`
@@ -1567,6 +1970,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         if (!bx) return;
         snapshot();
         bx.virtual = b2.dataset.breal === '0';
+        if (!bx.virtual) delete bx.move;
         delete bx.gen; // von Hand geändert → bleibt beim Neu-Erzeugen erhalten
         changed();
         renderSelSection();
@@ -1582,6 +1986,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       changed();
       renderSelSection();
     });
+    box.querySelectorAll<HTMLElement>('[data-hz]').forEach((b2) => b2.addEventListener('click', () => hzAction(b2.dataset.hz!)));
     box.querySelector('[data-delsel]')?.addEventListener('click', () => {
       onKeyDown(new KeyboardEvent('keydown', { code: 'Delete' }));
     });

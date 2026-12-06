@@ -469,3 +469,8 @@
   background: #3a1018;
   color: #ffb0b0;
 }
+
+.bbx.bbx .rg-chipsm.on {
+  background: var(--pink);
+  color: #000;
+}

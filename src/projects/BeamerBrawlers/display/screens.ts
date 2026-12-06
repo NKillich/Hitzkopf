@@ -236,6 +236,7 @@ export class Hud {
   }
 
   update(game: Game, chars: Map<string, CharacterData>, figureOf: (id: string) => string, paused: boolean, hud: HudSettings) {
+    const sudden = game.suddenDeath;
     const rects = hudRects(
       hud,
       game.fighters.map((f) => f.slot),
@@ -271,12 +272,16 @@ export class Hud {
     const tl = game.timeLeft;
     const timer =
       tl >= 0
-        ? `<div class="abs px" style="left:0;top:24px;width:1920px;text-align:center;font-size:56px;color:${tl < 10 ? '#FF3B3B' : '#fff'}">${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}</div>`
+        ? `<div class="abs px" style="left:0;top:24px;width:1920px;text-align:center;font-size:56px;color:${tl < 10 || sudden ? '#FF3B3B' : '#fff'}">${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}</div>`
         : '';
     const pause = paused
       ? `<div class="abs center" style="left:0;top:0;width:1920px;height:880px;background:rgba(0,0,0,.6)"><span class="px" style="font-size:200px;text-shadow:10px 10px 0 #FF3B3B">PAUSE</span></div>`
       : '';
-    const html = cards + timer + pause;
+    const suddenHtml = sudden
+      ? `<div class="abs sd-border" style="inset:0;box-shadow:inset 0 0 0 14px #FF2E2E,inset 0 0 120px 30px rgba(255,46,46,.55)"></div>
+         <div class="abs px blink" style="left:0;top:96px;width:1920px;text-align:center;font-size:44px;color:#FF2E2E;letter-spacing:8px">SUDDEN DEATH</div>`
+      : '';
+    const html = suddenHtml + cards + timer + pause;
     if (html !== this.last) {
       this.el.innerHTML = html;
       this.last = html;

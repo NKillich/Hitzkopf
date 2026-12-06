@@ -2,6 +2,7 @@ import type { Analysis } from '../shared/analyze';
 import { WORLD } from '../shared/config';
 import { resolveSpawns, toSegments, type MapData } from '../shared/map';
 import { HANDLES, handlePos } from '../shared/boxes';
+import { fanActive, FAN_VEC, sawPoint } from '../shared/hazards';
 import { PLAYER_COLORS, type EditorSelection } from '../shared/protocol';
 import { drawFrame, frameAt, placeholderSheet, type CharacterData, type Sheet } from '../common/figure';
 import type { Fighter, Projectile } from './game/fighter';
@@ -55,7 +56,8 @@ export class Renderer {
     ctx.translate(off.x * K, off.y * K);
 
     if (opts.calibration) this.drawCalibration();
-    this.drawBoxes(map, opts.platforms, opts.sel ?? null);
+    this.drawHazards(game, map, opts.platforms === 'editor', opts.sel ?? null);
+    this.drawBoxes(map, opts.platforms, opts.sel ?? null, game);
     if (opts.platforms !== 'hidden') this.drawPlatforms(map, opts.platforms, opts.sel ?? null);
     if (opts.platforms === 'editor' && opts.analysis) this.drawIssues(opts.analysis);
     if (opts.spawns) this.drawSpawns(map, opts.sel ?? null);
@@ -161,14 +163,33 @@ export class Renderer {
   }
 
   /** Kästen: virtuelle immer als Licht, echte nur im Editor bzw. als feine Kontur. */
-  private drawBoxes(map: MapData, mode: PlatformMode, sel: EditorSelection | null) {
+  private drawBoxes(map: MapData, mode: PlatformMode, sel: EditorSelection | null, game: Game | null) {
     const ctx = this.ctx;
     for (const b of map.boxes ?? []) {
-      const x = b.x * SW,
-        y = b.y * SH,
-        w = b.w * SW,
+      let x = b.x * SW,
+        y = b.y * SH;
+      const w = b.w * SW,
         h = b.h * SH;
+      const off = game?.moverOffset(b.id);
+      if (off) {
+        x += off.x * SW;
+        y += off.y * SH;
+      }
       const editor = mode === 'editor';
+      if (editor && b.move) {
+        // Weg der bewegten Plattform: Endposition gestrichelt
+        const ex = x + b.move.dx * SW,
+          ey = y + b.move.dy * SH;
+        ctx.strokeStyle = '#6FF2FF';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([14, 10]);
+        ctx.strokeRect(ex, ey, w, h);
+        ctx.beginPath();
+        ctx.moveTo(x + w / 2, y + h / 2);
+        ctx.lineTo(ex + w / 2, ey + h / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       const selected = editor && (sel?.all || sel?.box === b.id);
       if (b.virtual) {
         // Gibt es nicht an der Wand → immer sichtbar: helle Fläche, Lichtkante oben
@@ -240,6 +261,237 @@ export class Renderer {
         ctx.textAlign = 'left';
       }
     }
+  }
+
+  // -----------------------------------------------------------------
+  //  Gefahren: Lava, Sägen, Turbinen, Portale
+  // -----------------------------------------------------------------
+  private drawHazards(game: Game | null, map: MapData, editor: boolean, sel: EditorSelection | null) {
+    const ctx = this.ctx;
+    const now = performance.now() / 1000;
+    const H = 18 * map.scale;
+    const pink = '#FF3DA5';
+
+    // Lava
+    const lavaWorld = game?.lavaY ?? (map.lava ? map.lava.y * WORLD.H : null);
+    if (lavaWorld !== null) {
+      const top = lavaWorld * K;
+      const grad = ctx.createLinearGradient(0, top, 0, SH);
+      grad.addColorStop(0, '#FFE14D');
+      grad.addColorStop(0.1, '#FF8A1F');
+      grad.addColorStop(0.5, '#FF3B3B');
+      grad.addColorStop(1, '#8A1020');
+      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, SH + 10);
+      for (let x = 0; x <= SW; x += 16) ctx.lineTo(x, top + Math.sin(x * 0.02 + now * 3) * 7 + Math.sin(x * 0.055 - now * 2) * 4);
+      ctx.lineTo(SW, SH + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = editor && sel?.haz === 'lava' ? pink : '#FFFFFF';
+      ctx.lineWidth = editor && sel?.haz === 'lava' ? 8 : 4;
+      ctx.beginPath();
+      for (let x = 0; x <= SW; x += 16) {
+        const y = top + Math.sin(x * 0.02 + now * 3) * 7 + Math.sin(x * 0.055 - now * 2) * 4;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      if (editor && !game) {
+        ctx.font = "700 28px 'Pixelify Sans', monospace";
+        ctx.fillStyle = '#000';
+        const rise = map.lava?.rise === 'slow' ? 'STEIGT LANGSAM' : map.lava?.rise === 'sudden' ? 'STEIGT IM SUDDEN DEATH' : 'LAVA';
+        ctx.fillText(rise, 40, Math.min(SH - 20, top + 56));
+      }
+    }
+
+    // Turbinen
+    (map.fans ?? []).forEach((f) => {
+      const x = f.x * SW,
+        y = f.y * SH,
+        w = f.w * SW,
+        h = f.h * SH;
+      const active = game ? fanActive(f, game.time) : true;
+      const isSel = editor && sel?.haz === f.id;
+      ctx.fillStyle = active ? 'rgba(111,242,255,0.10)' : 'rgba(255,255,255,0.04)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = isSel ? pink : active ? 'rgba(111,242,255,0.6)' : 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = isSel ? 6 : 3;
+      ctx.setLineDash([14, 10]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.setLineDash([]);
+      if (active) {
+        // laufende Pfeilspitzen in Windrichtung
+        const v = FAN_VEC[f.dir];
+        const gap = 70;
+        const along = v.x !== 0 ? w : h;
+        const shift = (now * (120 + f.power * 60)) % gap;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+        ctx.lineWidth = 6;
+        for (let p = -gap; p < along + gap; p += gap) {
+          const d = (v.x + v.y > 0 ? p : along - p) + (v.x + v.y > 0 ? shift : -shift);
+          for (let q = 0; q < 1; q++) {
+            ctx.beginPath();
+            if (v.y !== 0) {
+              const cx = x + w / 2;
+              const cy = y + d;
+              const s2 = Math.min(w / 2 - 6, 40);
+              ctx.moveTo(cx - s2, cy - v.y * s2 * 0.6);
+              ctx.lineTo(cx, cy + v.y * s2 * 0.2);
+              ctx.lineTo(cx + s2, cy - v.y * s2 * 0.6);
+            } else {
+              const cy = y + h / 2;
+              const cx = x + d;
+              const s2 = Math.min(h / 2 - 6, 40);
+              ctx.moveTo(cx - v.x * s2 * 0.6, cy - s2);
+              ctx.lineTo(cx + v.x * s2 * 0.2, cy);
+              ctx.lineTo(cx - v.x * s2 * 0.6, cy + s2);
+            }
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+      if (editor) {
+        ctx.font = "700 24px 'Pixelify Sans', monospace";
+        ctx.fillStyle = isSel ? pink : '#6FF2FF';
+        ctx.fillText(`TURBINE ${'I'.repeat(f.power)}${f.off > 0 ? ` · ${f.on}s AN / ${f.off}s AUS` : ''}`, x + 6, y - 10);
+        if (isSel) {
+          for (const hd of HANDLES) {
+            const p = handlePos(hd, x, y, w, h);
+            const big = sel?.handle === hd;
+            const sz = big ? 34 : 22;
+            ctx.fillStyle = '#000';
+            ctx.fillRect(p.x - sz / 2 - 4, p.y - sz / 2 - 4, sz + 8, sz + 8);
+            ctx.fillStyle = big ? pink : '#FFFFFF';
+            ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+          }
+        }
+      }
+    });
+
+    // Portale
+    (map.portals ?? []).forEach((p) => {
+      const isSel = editor && sel?.haz === p.id;
+      const ends: [NPointLike, string][] = [
+        [p.a, '#6FF2FF'],
+        [p.b, '#FF7A1A'],
+      ];
+      if (editor) {
+        ctx.strokeStyle = isSel ? pink : 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 12]);
+        ctx.beginPath();
+        ctx.moveTo(p.a.x * SW, p.a.y * SH);
+        ctx.lineTo(p.b.x * SW, p.b.y * SH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ends.forEach(([pt, col], i) => {
+        const cx = pt.x * SW,
+          cy = pt.y * SH;
+        const r = H * 0.9 * K;
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        for (let k = 0; k < 3; k++) {
+          ctx.strokeStyle = k === 0 ? col : k === 1 ? '#FFFFFF' : col;
+          ctx.lineWidth = 6 - k * 1.5;
+          ctx.setLineDash([20 + k * 6, 14]);
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * (1 - k * 0.22), now * (i ? -2.4 : 2.4) * (k % 2 ? -1 : 1), now * (i ? -2.4 : 2.4) * (k % 2 ? -1 : 1) + Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        if (isSel && editor) {
+          ctx.strokeStyle = pink;
+          ctx.lineWidth = 6;
+          ctx.strokeRect(cx - r - 8, cy - r - 8, r * 2 + 16, r * 2 + 16);
+        }
+        if (editor) {
+          ctx.font = "700 24px 'Pixelify Sans', monospace";
+          ctx.fillStyle = col;
+          ctx.textAlign = 'center';
+          ctx.fillText(i ? 'PORTAL B' : 'PORTAL A', cx, cy - r - 14);
+          ctx.textAlign = 'left';
+        }
+      });
+    });
+
+    // Kreissägen
+    (map.saws ?? []).forEach((s, i) => {
+      const isSel = editor && sel?.haz === s.id;
+      const live = game?.sawPos[i];
+      const pos = live ? { x: live.x * K, y: live.y * K } : (() => {
+        const p = sawPoint(s, editor ? 0 : now, H, WORLD.W, WORLD.H);
+        return { x: p.x * K, y: p.y * K };
+      })();
+      if (editor) {
+        ctx.strokeStyle = isSel ? pink : 'rgba(255,255,255,0.4)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 12]);
+        ctx.beginPath();
+        ctx.moveTo(s.a.x * SW, s.a.y * SH);
+        ctx.lineTo(s.b.x * SW, s.b.y * SH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (const [pt, k] of [[s.a, 'a'], [s.b, 'b']] as const) {
+          const big = isSel && sel?.hpt === k;
+          const sz = big ? 30 : 20;
+          ctx.fillStyle = '#000';
+          ctx.fillRect(pt.x * SW - sz / 2 - 4, pt.y * SH - sz / 2 - 4, sz + 8, sz + 8);
+          ctx.fillStyle = big ? pink : '#FFFFFF';
+          ctx.fillRect(pt.x * SW - sz / 2, pt.y * SH - sz / 2, sz, sz);
+        }
+      }
+      this.drawSaw(pos.x, pos.y, s.r * H * 0.85 * K, now, isSel);
+      if (editor && s.speed > 0 && (s.a.x !== s.b.x || s.a.y !== s.b.y)) {
+        // Ghost am Ende des Weges
+        this.drawSaw(s.b.x * SW, s.b.y * SH, s.r * H * 0.85 * K, now, false, 0.3);
+      }
+    });
+  }
+
+  private drawSaw(cx: number, cy: number, r: number, now: number, selected: boolean, alpha = 1) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(cx, cy);
+    ctx.rotate(now * 9);
+    const teeth = 12;
+    ctx.beginPath();
+    for (let i = 0; i < teeth * 2; i++) {
+      const a = (i / (teeth * 2)) * Math.PI * 2;
+      const rr = i % 2 ? r * 0.8 : r * 1.12;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#E8E8F0';
+    ctx.fill();
+    ctx.strokeStyle = selected ? '#FF3DA5' : '#FF3B3B';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.fillStyle = '#FF3B3B';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8A8AA0';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3);
+      ctx.lineTo(Math.cos(a) * r * 0.7, Math.sin(a) * r * 0.7);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /** Nicht erreichbare Plattformen rot markieren (nur im Editor). */
@@ -431,6 +683,11 @@ export class Renderer {
       }
     }
   }
+}
+
+interface NPointLike {
+  x: number;
+  y: number;
 }
 
 function fmtH(n: number): string {

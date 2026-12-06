@@ -31,7 +31,7 @@ export class Room {
   regieId: string | null = null;
   regieConnected = false;
   players: PlayerInfo[] = [];
-  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {}, hud: { ...DEFAULT_HUD, pos: [null, null, null, null] } };
+  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {}, hud: { ...DEFAULT_HUD, pos: [null, null, null, null] }, suddenDeath: true };
   map: MapData = demoMap();
   results: ResultRow[] | null = null;
   displayConnected = false;
@@ -181,6 +181,7 @@ export class Room {
     if (typeof data.showPlatforms === 'boolean') s.showPlatforms = data.showPlatforms;
     if (typeof data.calibration === 'boolean') s.calibration = data.calibration;
     if (data.hud !== undefined) s.hud = sanitizeHud(data.hud);
+    if (typeof data.suddenDeath === 'boolean') s.suddenDeath = data.suddenDeath;
     if (data.feel !== undefined) s.feel = data.feel === null ? {} : sanitizeFeel(data.feel);
     this.onChange();
   }
