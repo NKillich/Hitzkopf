@@ -6,6 +6,7 @@ import { BTN, PLAYER_COLORS, type EditorSelection, type InputPacket, type Phase,
 import { loadCharacters, loadSpriteSheet, type CharacterData } from '../common/figure';
 import { save } from '../common/net';
 import { Hub } from '../host/hub';
+import { initLan, lanState, onLanState, requestLan } from '../net/lan';
 import { sfx, unlockAudio, audioReady } from './audio';
 import { Fx } from './fx';
 import type { FighterInfo, GameEvent } from './game/fighter';
@@ -67,6 +68,10 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
   ui.innerHTML = `<div class="abs center" style="left:0;top:0;width:1920px;height:1080px;flex-direction:column;gap:30px">
     <div class="px blink" style="font-size:72px">RAUM WIRD ERÖFFNET …</div>
     <div class="tx" style="font-size:30px;color:#A0A0C0">Verbinde mit dem Internet für den Raumcode</div></div>`;
+
+  // Echte WLAN-Adresse freischalten (Mikrofon-Freigabe), damit Handys den Beamer finden
+  void initLan();
+  const offLan = onLanState(() => void renderStatic(true));
 
   loadCharacters().then(async (list) => {
     for (const c of list) {
@@ -172,8 +177,8 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
       case 'lobby': {
         const qr = await qrSvg(s.joinUrl);
         if (st !== s || !alive) return;
-        html = lobbyHtml(s, chars, qr);
-        key += JSON.stringify([s.players, s.joinUrl, s.hostId]);
+        html = lobbyHtml(s, chars, qr, lanState());
+        key += JSON.stringify([s.players, s.joinUrl, s.hostId, lanState()]);
         break;
       }
       case 'editor':
@@ -328,6 +333,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
 
   const onKeyDown = (e: KeyboardEvent) => {
     unlockAudio();
+    void requestLan();
     keys.add(e.code);
     if (e.code === 'KeyF') toggleFullscreen();
     if (e.code === 'Escape' && !document.fullscreenElement && st?.phase === 'lobby') opts.onBack();
@@ -335,6 +341,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
   const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
   const onPointer = () => {
     unlockAudio();
+    void requestLan();
     void renderStatic();
   };
   window.addEventListener('keydown', onKeyDown);
@@ -368,6 +375,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
 
   return () => {
     alive = false;
+    offLan();
     cancelAnimationFrame(raf);
     clearInterval(soundTimer);
     clearTimeout(toastTimer);

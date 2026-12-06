@@ -3,6 +3,7 @@ import { PLAYER_COLORS, damageColor, type PlayerInfo, type RoomState } from '../
 import { figureImage, type CharacterData } from '../common/figure';
 import { icon, SLOT_SYMBOL } from '../common/icons';
 import { esc } from '../common/net';
+import type { LanState } from '../net/lan';
 import type { Game } from './game/game';
 
 // =====================================================================
@@ -33,7 +34,7 @@ export function badge(slot: number, size = 40, withSym = true) {
 // ---------------------------------------------------------------------
 //  Lobby
 // ---------------------------------------------------------------------
-export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: string): string {
+export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: string, lan: LanState = 'granted'): string {
   const players = st.players;
   const connected = players.filter((p) => p.connected);
   const allReady = connected.length > 0 && connected.every((p) => p.ready);
@@ -71,8 +72,24 @@ export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: 
       .map((ch) => `<div class="px frame-w" style="width:92px;height:116px;display:flex;align-items:center;justify-content:center;font-size:96px">${ch}</div>`)
       .join('')}
   </div>
+  ${lanHint(lan)}
   ${slots}
   <div class="abs tx" style="left:72px;top:1040px;font-size:22px;color:#6A6A88;font-weight:600">F = Vollbild · Klick = Ton an · Esc = zurück · Alle Handys ins selbe WLAN wie dieser Rechner</div>`;
+}
+
+/** Hinweis zur WLAN-Freigabe (Mikrofon), damit Handys den Beamer direkt finden. */
+function lanHint(lan: LanState): string {
+  if (lan === 'granted') {
+    return `<div class="abs px" style="left:104px;top:520px;display:flex;align-items:center;gap:12px;font-size:24px;color:#6FF2FF">${icon('check', 22, '#6FF2FF')}WLAN-SUCHE AKTIV</div>`;
+  }
+  const text: Record<string, string> = {
+    prompt: 'Einmal klicken und <b>Mikrofon erlauben</b> – nur damit Handys den Beamer im WLAN finden. Es wird nichts aufgenommen.',
+    denied: 'Mikrofon ist blockiert – Handys finden den Beamer evtl. nicht. Über das Schloss-Symbol in der Adressleiste erlauben und neu laden.',
+    nodevice: 'Kein Mikrofon/keine Kamera gefunden – Handys finden den Beamer evtl. nicht. Ein Headset oder eine Webcam anschließen hilft.',
+    unsupported: 'Dieser Browser kann die WLAN-Suche nicht verbessern. Am besten Chrome oder Edge nutzen.',
+  };
+  return `<div class="abs tx" style="left:100px;top:514px;width:1240px;display:flex;align-items:center;gap:16px;padding:10px 18px;background:#24243A;box-shadow:0 -4px 0 0 #FFE14D,0 4px 0 0 #FFE14D,-4px 0 0 0 #FFE14D,4px 0 0 0 #FFE14D;font-size:24px;font-weight:600;line-height:1.3">
+    <span class="${lan === 'prompt' ? 'blink' : ''}">${icon('phone', 30, '#FFE14D')}</span><span>${text[lan] ?? ''}</span></div>`;
 }
 
 function slotHtml(slot: number, p: PlayerInfo | undefined, c: CharacterData | undefined, isHost: boolean): string {
