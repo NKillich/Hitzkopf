@@ -18,6 +18,11 @@ die der Host per Handy nachzeichnet. Alle spielen mit dem Handy als Controller �
 - Handys verbinden sich per **WebRTC direkt im WLAN** mit dem Beamer (DataChannel, ca. 5–20 ms).
 - **Firestore** wird nur zum Verbindungsaufbau gebraucht (Sammlung `bbSignal`: `room_CODE` vom Beamer,
   `peer_CODE_SPIELERID` vom Handy mit Angebot/Antwort) – danach laufen keine Spieldaten mehr über das Internet.
+- **WLAN-Suche:** Browser verstecken ihre lokale Adresse (mDNS, „abc.local“), viele Router lösen das zwischen WLAN-Geräten
+  nicht auf. Deshalb fragt der Beamer einmal nach der **Mikrofon-Freigabe** (es wird nichts aufgenommen) – dann gibt der Browser
+  die echte Adresse heraus und die Handys finden ihn (`net/lan.ts`). Hinweis dazu steht in der Lobby.
+- **Diagnose:** Scheitert ein Handy, steht auf dem Handy und im Signal-Dokument (`fail`), wie weit es kam und welche Wege
+  beide Seiten gefunden haben (`lokal-ip`, `lokal-versteckt`, `internet`). Auslesen: `node scripts/bb-signal-check.mjs`.
 - Ohne Direktverbindung (z. B. Gast-WLAN, das Geräte voneinander abschottet) kann das Handy nicht beitreten.
   Es gibt bewusst **keine Notlösung** über Firestore (wäre zu träge für ein Prügelspiel).
 - Neuladen des Beamers: Raumcode und Spieler bleiben erhalten (localStorage), die Handys verbinden sich neu.

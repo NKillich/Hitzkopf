@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { fire, SIGNAL_COL } from './firebase';
 import { Link } from './link';
+import { candSummary } from './lan';
 
 // =====================================================================
 //  Verbindungsaufbau Handy ↔ Beamer per WebRTC.
@@ -40,7 +41,12 @@ function gathered(pc: RTCPeerConnection, ms = 2500): Promise<void> {
 }
 
 export class SignalError extends Error {
-  constructor(public kind: 'NOROOM' | 'NOCONN' | 'NOFIRE', msg: string) {
+  constructor(
+    public kind: 'NOROOM' | 'NOCONN' | 'NOFIRE',
+    msg: string,
+    /** Kurze Diagnose für die Fehlermeldung (wie weit kam der Verbindungsaufbau?) */
+    public detail = '',
+  ) {
     super(msg);
   }
 }
@@ -88,7 +94,7 @@ export async function hostRoom(code: string, onLink: (link: Link, pid: string) =
       await pc.setRemoteDescription({ type: 'offer', sdp: offer });
       await pc.setLocalDescription(await pc.createAnswer());
       await gathered(pc);
-      await updateDoc(doc(db, col, peerId(code, pid)), { answer: pc.localDescription!.sdp, answeredT: t });
+      await updateDoc(doc(db, col, peerId(code, pid)), { answer: pc.localDescription!.sdp, answeredT: t, hostCands: candSummary(pc.localDescription!.sdp) });
     } catch (e) {
       console.warn('[Beamer Brawlers] Antwort an Handy fehlgeschlagen', e);
       pc.close();
@@ -138,22 +144,27 @@ export async function joinRoom(code: string, pid: string, timeoutMs = 12_000): P
 
   return await new Promise<Link>((resolve, reject) => {
     let done = false;
-    const fail = () => {
+    const fail = (why: string) => {
       if (done) return;
       done = true;
       unsub();
+      const answered = !!pc.remoteDescription;
+      const stage = answered ? `wlan-${why === 'timeout' ? pc.iceConnectionState : why}` : 'beamer-antwortet-nicht';
+      const phone = candSummary(pc.localDescription?.sdp);
+      const beamer = answered ? candSummary(pc.remoteDescription?.sdp) : '–';
+      // Diagnose im Signal-Dokument stehen lassen (statt löschen), damit man sie später auslesen kann
+      void updateDoc(ref, { fail: { stage, ice: pc.iceConnectionState, phone, beamer, ua: navigator.userAgent.slice(0, 160), at: Date.now() } }).catch(() => {});
       pc.close();
-      void deleteDoc(ref).catch(() => {});
-      reject(new SignalError('NOCONN', 'Keine Verbindung zum Beamer im WLAN.'));
+      reject(new SignalError('NOCONN', 'Keine Verbindung zum Beamer im WLAN.', `${stage} · Handy: ${phone} · Beamer: ${beamer}`));
     };
-    const timer = setTimeout(fail, timeoutMs);
+    const timer = setTimeout(() => fail('timeout'), timeoutMs);
     const unsub = onSnapshot(ref, (snap) => {
       const d = snap.data() as { answer?: string; answeredT?: number } | undefined;
       if (!d?.answer || d.answeredT !== t || pc.remoteDescription) return;
-      pc.setRemoteDescription({ type: 'answer', sdp: d.answer }).catch(fail);
+      pc.setRemoteDescription({ type: 'answer', sdp: d.answer }).catch(() => fail('sdp'));
     });
     pc.addEventListener('connectionstatechange', () => {
-      if (pc.connectionState === 'failed') fail();
+      if (pc.connectionState === 'failed') fail('failed');
     });
     ch.onopen = () => {
       if (done) return;

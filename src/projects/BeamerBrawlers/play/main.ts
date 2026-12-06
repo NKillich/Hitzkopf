@@ -22,6 +22,7 @@ let joining = false;
 let current: Screen | null = null;
 let pendingJoin: { code: string; name: string } | null = null;
 let typedName = '';
+let joinDetail = '';
 
 export interface PlayOptions {
   code: string | null;
@@ -72,6 +73,7 @@ export function start(el: HTMLElement, opts: PlayOptions): () => void {
   client.on('connect_error', (err: SignalError) => {
     if (app.me && err.kind !== 'NOROOM') return; // läuft schon: still neu versuchen
     joining = false;
+    joinDetail = err.detail ?? '';
     joinError =
       err.kind === 'NOROOM'
         ? 'Raum nicht gefunden. Code prüfen – läuft der Beamer noch?'
@@ -149,6 +151,7 @@ function connectAndJoin(code: string, name: string) {
   if (joining) return;
   joining = true;
   joinError = '';
+  joinDetail = '';
   pendingJoin = { code, name };
   render();
   if (app.socket.connected) emitJoin();
@@ -276,7 +279,7 @@ function joinScreen(): Screen {
     <label style="display:flex;flex-direction:column;gap:10px;margin-top:8px"><div class="label">DEIN NAME</div>
       <input class="text-in" data-name maxlength="10" placeholder="NAME" autocomplete="nickname" aria-label="Dein Name" value="${esc(name)}"></label>
     <p class="hint">Max. 10 Zeichen – passt so auf die Wand.</p>
-    ${joinError ? `<div class="error">${esc(joinError)}</div>` : ''}
+    ${joinError ? `<div class="error">${esc(joinError)}${joinDetail ? `<div style="margin-top:6px;font-size:11px;opacity:.75;word-break:break-word">Diagnose: ${esc(joinDetail)}</div>` : ''}</div>` : ''}
     <div class="grow"></div>
     <button class="btn-main" data-go>${icon('play', 28, '#0B0B12')}<span>${joining ? 'Verbinde …' : 'Beitreten'}</span></button>`;
   const ins = [...el.querySelectorAll<HTMLInputElement>('.code-in')];
