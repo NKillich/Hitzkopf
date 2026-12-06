@@ -53,19 +53,34 @@ Hitzkopf-Sammlung) – danach die Dokumente mit `kind` `bbroom`/`bbpeer`/`bbmap`
 - Im Editor unter Optionen **„Rahmen + Gitter am Beamer“**: Der weiße Rahmen muss komplett auf der Wand sein.
 - Beamer verrutscht? Optionen → **„Ganze Map verschieben/skalieren“** statt neu zeichnen.
 
-## Map-Editor (Host-Handy, Querformat)
+## Map-Editor (Regie am Laptop)
+
+Zeichne die **echten Objekte** der Wand, der Rest wird ergänzt.
 
 | Werkzeug | Bedienung |
 |---|---|
-| Zeichnen | Finger ziehen = gerade Linie. Fast waagerecht rastet waagerecht ein (abschaltbar). |
-| Auswahl | Linie/Endpunkt antippen, dann irgendwo ziehen – bewegt sich gedämpft (0,3×). |
-| Pfeiltasten | 1 / 5 / 10 Beamer-Pixel pro Schritt, gedrückt halten wiederholt. |
-| Spawn | Bis zu 4 Spawnpunkte, ohne Punkte automatisch über den längsten Plattformen. |
-| Typ | durchlässig (gestrichelt) ↔ fest (durchgezogen). Steiler als 45° = Wand. |
-| Löschen | Linie oder Spawn antippen. |
+| Auswahl (V) | Kasten, Linie, Endpunkt oder Spawn anklicken, dann ziehen (mit Umschalt fein). Bei einem Kasten: Kante/Ecke ziehen = Größe, Anfasser anklicken + Pfeiltasten = pixelgenau. |
+| **Kasten (K)** | Rechteck aufziehen, z. B. um einen ganzen Bilderrahmen. **Oberseite = Plattform** (durchlässig oder fest), **Seiten = Wände** (Walljump, abschaltbar). Pro Kasten: *echt* (unsichtbar im Spiel, die Wand ist die Plattform) oder *virtuell* (wird im Spiel als Licht gezeichnet). Duplizieren in der Seitenleiste. |
+| Linie (L) | Gerade Linie (Schräge bis 45°, steiler = Wand). |
+| Spawn (P) / Typ (T) / Löschen (X) | wie bisher. |
+| **HUD (H)** | Die vier Prozent-/Leben-Karten auf der Karte verschieben, damit nichts von der Wand abgeschnitten wird. Größe klein/mittel/groß in der Seitenleiste. |
 
-Weltmaßstab (Optionen, 0,25× bis 3×) skaliert Figuren, Sprunghöhe, Tempo und Hitboxen. Test-Knopf: Testfigur für den Host.
-Maps werden in Firestore (`bbMaps`, geräteübergreifend) und als Kopie im Beamer-Browser gespeichert.
+**Maße in Spielergrößen (H):** 1 H = Figurenhöhe (18 Weltpixel × Weltmaßstab). Alle Längen zeigt der Editor in H an.
+Empfehlungen: Hauptplattform 7–12 H, kleine Plattformen 3–4,5 H, Etagenabstand 2,5–4 H, Plattformdicke 0,25–0,4 H,
+Kampfzone 45–65 % der Bildbreite, 15–25 % freier Rand.
+
+**Spielbarkeits-Check:** Prüft mit der echten Sprungphysik (Sprung + Doppelsprung, ohne Recovery), ob jede Plattform von der
+Hauptplattform aus erreichbar ist. Nicht erreichbare Plattformen sind in der Regie und am Beamer rot markiert, die Seitenleiste
+nennt Lücke und maximale Weite. Dazu Hinweise zu fehlender Hauptplattform, zu schmalen/breiten Plattformen und zu enger Stapelung.
+
+**Generator:** „Ergänzen“ legt – falls keine Hauptplattform (≥ 7 H) da ist – eine an und fügt Plattformen nach den Maßregeln hinzu
+(virtuell, von der Hauptplattform erreichbar, optional symmetrisch). Echte Objekte, die nicht erreichbar sind, bekommen
+Trittsteine. Vorlagen: Zufall, Etagen, Kompakt, Nur Haupt; „Würfeln“ erzeugt eine andere Variante, „Entfernen“ löscht nur die
+erzeugten Plattformen.
+
+Weitere Optionen: Weltmaßstab (0,25× bis 3×), Rahmen + Gitter am Beamer, Plattformen im Spiel zeigen, ganze Map verschieben/skalieren,
+Testlauf mit der Tastatur. Maps werden in Firestore (`bbMaps`) und im Beamer-Browser gespeichert. Der Beamer zeigt im Editor
+unten rechts eine kleine Lobby mit QR-Code.
 
 ## Steuerung
 

@@ -16,20 +16,44 @@ export interface MapLine {
   type: LineType;
 }
 
+/**
+ * Kasten (z. B. ein ganzer Bilderrahmen): Oberseite = Plattform, Seiten = Wände (Walljump).
+ * Koordinaten normalisiert (0..1): x/y = linke obere Ecke, w/h = Breite/Höhe.
+ */
+export interface MapBox {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Oberseite: durchlässig (von unten durchspringbar) oder fest */
+  top: LineType;
+  /** Seiten sind Wände (blockieren, Wandsprung) */
+  walls: boolean;
+  /** virtuell = gibt es nicht an der Wand und wird im Spiel immer gezeichnet; echt = unsichtbar (die Wand ist die Plattform) */
+  virtual: boolean;
+  /** vom Generator erzeugt (wird beim Neu-Erzeugen ersetzt) */
+  gen?: boolean;
+}
+
 export interface MapData {
   name: string;
-  /** Weltmaßstab: skaliert Figuren, Sprunghöhe, Tempo, Hitboxen (0.75 – 3) */
+  /** Weltmaßstab: skaliert Figuren, Sprunghöhe, Tempo, Hitboxen (0.25 – 3) */
   scale: number;
   lines: MapLine[];
+  /** Kästen (optional, ältere Maps haben keine) */
+  boxes: MapBox[];
   spawns: NPoint[];
 }
+
+export const MAX_BOXES = 80;
 
 export const MAX_SPAWNS = 4;
 // Bei Schritten von 0,25 bleiben die Pixel ganzzahlig und scharf (Beamer-Faktor 4).
 export const SCALE_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 
 export function emptyMap(name = 'Neue Map'): MapData {
-  return { name, scale: 1, lines: [], spawns: [] };
+  return { name, scale: 1, lines: [], boxes: [], spawns: [] };
 }
 
 export function demoMap(): MapData {
@@ -43,6 +67,7 @@ export function demoMap(): MapData {
   return {
     name: 'Beispiel',
     scale: 1,
+    boxes: [],
     lines: [
       L('l1', 0.25, 0.72, 0.75, 0.72, 'solid'),
       L('l2', 0.1, 0.46, 0.3, 0.46),
@@ -71,8 +96,29 @@ export function sanitizeMap(raw: unknown): MapData | null {
       b: pt(l?.b),
       type: l?.type === 'solid' ? 'solid' : 'pass',
     })),
+    boxes: Array.isArray(r.boxes)
+      ? r.boxes.slice(0, MAX_BOXES).map((b, i) => {
+          const bx = clamp01(num(b?.x)),
+            by = clamp01(num(b?.y));
+          return {
+            id: typeof b?.id === 'string' ? b.id : 'b' + i,
+            x: bx,
+            y: by,
+            w: Math.max(0.002, Math.min(1 - bx, num(b?.w, 0.1))),
+            h: Math.max(0.002, Math.min(1 - by, num(b?.h, 0.05))),
+            top: (b?.top === 'solid' ? 'solid' : 'pass') as LineType,
+            walls: b?.walls !== false,
+            virtual: b?.virtual === true,
+            ...(b?.gen ? { gen: true } : {}),
+          };
+        })
+      : [],
     spawns: Array.isArray(r.spawns) ? r.spawns.slice(0, MAX_SPAWNS).map(pt) : [],
   };
+}
+
+function clamp01(v: number) {
+  return Math.max(0, Math.min(1, v));
 }
 
 // ---------------------------------------------------------------------
@@ -89,6 +135,8 @@ export interface Segment {
   y2: number;
   type: LineType;
   kind: SegKind;
+  /** gehört zu einem Kasten (id des Kastens) */
+  box?: string;
 }
 
 /** Wandelt die normalisierte Map in Welt-Segmente um (Böden links→rechts sortiert). */
@@ -107,6 +155,17 @@ export function toSegments(map: MapData): Segment[] {
     if (kind === 'floor' && x2 < x1) [x1, y1, x2, y2] = [x2, y2, x1, y1];
     if (kind === 'wall' && y2 < y1) [x1, y1, x2, y2] = [x2, y2, x1, y1];
     out.push({ id: l.id, x1, y1, x2, y2, type: kind === 'wall' ? 'solid' : l.type, kind });
+  }
+  for (const b of map.boxes ?? []) {
+    const x1 = b.x * WORLD.W,
+      x2 = (b.x + b.w) * WORLD.W,
+      y1 = b.y * WORLD.H,
+      y2 = (b.y + b.h) * WORLD.H;
+    out.push({ id: b.id + ':t', x1, y1, x2, y2: y1, type: b.top, kind: 'floor', box: b.id });
+    if (b.walls) {
+      out.push({ id: b.id + ':l', x1, y1, x2: x1, y2, type: 'solid', kind: 'wall', box: b.id });
+      out.push({ id: b.id + ':r', x1: x2, y1, x2, y2, type: 'solid', kind: 'wall', box: b.id });
+    }
   }
   return out;
 }

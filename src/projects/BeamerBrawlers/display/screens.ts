@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { HUD_BASE, hudRects, type HudSettings } from '../shared/hud';
 import { PLAYER_COLORS, damageColor, type PlayerInfo, type RoomState } from '../shared/protocol';
 import { figureImage, type CharacterData } from '../common/figure';
 import { icon, SLOT_SYMBOL } from '../common/icons';
@@ -76,6 +77,18 @@ export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: 
   ${regieBox(st, pin)}
   ${slots}
   <div class="abs tx" style="left:72px;top:1040px;font-size:22px;color:#6A6A88;font-weight:600">Regie am Laptop: Beamer Brawlers → Regie → Raumcode + PIN · F = Vollbild · Klick = Ton an · Esc = zurück · Alle ins selbe WLAN, VPN aus</div>`;
+}
+
+/** Platzhalter der Prozent-/Leben-Karten im Editor, damit man sieht, wo sie landen (und ob etwas abgeschnitten wird). */
+export function hudGhost(hud: HudSettings): string {
+  const rects = hudRects(hud, [0, 1, 2, 3]);
+  return rects
+    .map((r) => {
+      const col = PLAYER_COLORS[r.slot].main;
+      return `<div class="abs" style="left:${Math.round(r.x)}px;top:${Math.round(r.y)}px;width:${Math.round(r.w)}px;height:${Math.round(r.h)}px;border:4px dashed ${col};opacity:.55;display:flex;align-items:center;justify-content:center;box-sizing:border-box">
+        <span class="px" style="font-size:${Math.round(38 * hud.size + 14)}px;color:${col}">P${r.slot + 1} · 0%</span></div>`;
+    })
+    .join('');
 }
 
 /** Kopplung der Regie (Host-Laptop): PIN, solange keine Regie verbunden ist. */
@@ -170,7 +183,7 @@ export function editorHtml(st: RoomState, test: boolean, chars: Map<string, Char
   const host = st.players.find((p) => p.id === st.hostId);
   const who = st.regie ? 'Die Regie' : (host?.name ?? 'Host');
   const where = st.regie ? 'am Laptop' : 'am Handy';
-  return `${miniLobby(st, chars, qr)}
+  return `${miniLobby(st, chars, qr)}${hudGhost(st.settings.hud)}
   <div class="abs" style="left:48px;top:${st.settings.calibration ? 130 : 40}px;display:flex;flex-direction:column;gap:10px">
     <div style="display:flex;align-items:center;gap:16px">
       <span class="px" style="font-size:44px">${test ? 'TESTLAUF' : 'MAP-EDITOR'}</span>
@@ -182,7 +195,7 @@ export function editorHtml(st: RoomState, test: boolean, chars: Map<string, Char
         : `${esc(who)} zeichnet ${where} · Map „${esc(st.map.name)}“`
     }</div>
   </div>
-  <div class="abs px" style="left:48px;bottom:36px;display:flex;align-items:center;gap:40px;font-size:26px;color:#A0A0C0">
+  <div class="abs px" style="right:48px;top:36px;display:flex;flex-direction:column;align-items:flex-start;gap:12px;font-size:22px;color:#A0A0C0">
     <span style="display:flex;align-items:center;gap:14px"><span style="width:80px;height:8px;background:#fff"></span>FEST</span>
     <span style="display:flex;align-items:center;gap:14px"><span style="width:80px;height:8px;background:repeating-linear-gradient(90deg,#fff 0 18px,transparent 18px 28px)"></span>DURCHLÄSSIG</span>
     <span style="display:flex;align-items:center;gap:14px"><span style="width:8px;height:44px;background:#fff;transform:rotate(20deg)"></span>STEIL = WAND</span>
@@ -222,14 +235,14 @@ export class Hud {
     parent.appendChild(this.el);
   }
 
-  update(game: Game, chars: Map<string, CharacterData>, figureOf: (id: string) => string, paused: boolean) {
-    const n = game.fighters.length;
-    const width = 420,
-      gap = 32;
-    const total = n * width + (n - 1) * gap;
-    const start = Math.round((1920 - total) / 2);
+  update(game: Game, chars: Map<string, CharacterData>, figureOf: (id: string) => string, paused: boolean, hud: HudSettings) {
+    const rects = hudRects(
+      hud,
+      game.fighters.map((f) => f.slot),
+    );
     const cards = game.fighters
       .map((f, i) => {
+        const rc = rects[i];
         const col = PLAYER_COLORS[f.slot].main;
         const pct = Math.round(f.pct);
         const dcol = damageColor(pct);
@@ -238,7 +251,7 @@ export class Hud {
           : Array.from({ length: Math.max(game.opts.lives, f.stocks) }, (_, k) => icon(k < f.stocks ? 'heart' : 'heartEmpty', 30, k < f.stocks ? '#fff' : '#5A5A78')).join('');
         const out = f.out;
         const c = charOf(chars, figureOf(f.id));
-        return `<div class="abs ${f.koTimer > 0 ? 'blink' : ''}" style="left:${start + i * (width + gap)}px;top:906px;width:${width}px;height:146px;box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col};display:flex;gap:16px;padding:12px 16px 12px 12px;opacity:${out ? 0.35 : 1}">
+        return `<div class="abs ${f.koTimer > 0 ? 'blink' : ''}" style="left:${Math.round(rc.x)}px;top:${Math.round(rc.y)}px;transform:scale(${hud.size});transform-origin:0 0;width:${HUD_BASE.w}px;height:${HUD_BASE.h}px;box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col};display:flex;gap:16px;padding:12px 16px 12px 12px;opacity:${out ? 0.35 : 1}">
           <div style="width:112px;height:122px;flex:none;background:${col};display:flex;align-items:flex-end;justify-content:center;overflow:hidden">
             <img src="${figureImage(c, col, 7, 13)}" width="112" height="91" alt="" style="image-rendering:pixelated">
           </div>

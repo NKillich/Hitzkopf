@@ -168,6 +168,18 @@ export function editorScreen(app: App): Screen {
     ctx.lineWidth = 2;
     ctx.strokeRect(v.ox - 1, v.oy - 1, W + 2, H + 2);
 
+    // Kästen (nur Anzeige – bearbeitet wird am Laptop in der Regie)
+    for (const b of map.boxes ?? []) {
+      const a = toScreen({ x: b.x, y: b.y }),
+        e = toScreen({ x: b.x + b.w, y: b.y + b.h });
+      ctx.fillStyle = b.virtual ? 'rgba(111,242,255,0.14)' : 'rgba(255,255,255,0.07)';
+      ctx.fillRect(a.x, a.y, e.x - a.x, e.y - a.y);
+      ctx.strokeStyle = b.virtual ? '#6FF2FF' : '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.setLineDash(b.top === 'solid' ? [] : [8, 5]);
+      ctx.strokeRect(a.x, a.y, e.x - a.x, e.y - a.y);
+      ctx.setLineDash([]);
+    }
     const segs = toSegments(map);
     map.lines.forEach((l) => {
       const a = toScreen(l.a),
