@@ -32,6 +32,7 @@ const PROJECT_META = {
     timerun:     { title: 'Ages Up', emoji: '🧬' },
     niederrheinmoto: { title: 'Niederrhein Moto – Redesign-Konzept', emoji: '🏍️' },
     beamerbrawlers: { title: 'Beamer Brawlers', emoji: '🥊' },
+    brawler: { title: 'Beamer Brawlers', emoji: '🎮' },
 }
 
 const setPageMeta = (projectId) => {
@@ -68,7 +69,8 @@ const HASH_MAP = {
     testify:   'testify',      // #testify/RAUMCODE – Testify (Wie gut kennt ihr euch?)
     timerun:   'timerun',      // #timerun – Ages Up (Code-Name TimeRun), #timerun/debug mit FPS-Anzeige
     'niederrhein-moto': 'niederrheinmoto', // #niederrhein-moto – Redesign-Konzept der Niederrhein-Moto-Startseite (Kachel „Designs“)
-    'beamer-brawlers': 'beamerbrawlers', // #beamer-brawlers – Infoseite + Anleitung (Spiel läuft lokal, Ordner beamer-brawlers/)
+    'beamer-brawlers': 'beamerbrawlers', // #beamer-brawlers – Beamer-Ansicht (Raum + QR-Code)
+    brawler:   'brawler',      // #brawler/RAUMCODE – Handy-Controller für Beamer Brawlers
     identify:  'secondsound',  // Identify (früher „Song raten“) – steht zuletzt, damit die Adresse #identify lautet
 }
 const ID_TO_HASH = Object.fromEntries(Object.entries(HASH_MAP).map(([h, id]) => [id, h]))
@@ -185,7 +187,11 @@ function App() {
             )}
 
             {currentProject === 'beamerbrawlers' && (
-                <BeamerBrawlers onBack={handleBackToHub} />
+                <BeamerBrawlers onBack={handleBackToHub} onPlay={() => handleSelectProject('brawler')} mode="display" />
+            )}
+
+            {currentProject === 'brawler' && (
+                <BeamerBrawlers onBack={handleBackToHub} mode="play" code={hashParam} />
             )}
         </div>
     )

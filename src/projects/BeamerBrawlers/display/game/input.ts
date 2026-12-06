@@ -1,0 +1,70 @@
+import { PHYS } from '../../shared/config';
+import { BTN, type InputPacket } from '../../shared/protocol';
+
+/**
+ * Eingabe eines Spielers mit Input-Puffer: Ein Tastendruck wird mit dem
+ * aktuellen Simulations-Frame gemerkt und gilt `PHYS.inputBufferFrames` lang
+ * (≈ 100 ms), auch wenn die Figur gerade noch nicht handeln kann.
+ */
+export class PlayerInput {
+  x = 0;
+  y = 0;
+  btns = 0;
+  private pressed: Record<number, number> = { [BTN.JUMP]: -999, [BTN.ATTACK]: -999, [BTN.SPECIAL]: -999 };
+  /** Joystick-Richtung zum Zeitpunkt des Drucks – für Richtungs-Angriffe */
+  private pressedDir: Record<number, { x: number; y: number }> = {};
+  lastPacket = 0;
+
+  /** Neues Paket vom Handy. `frame` = aktueller Sim-Frame. */
+  apply(p: InputPacket, frame: number) {
+    const [x, y, b] = p;
+    this.x = clamp(x / 100);
+    this.y = clamp(y / 100);
+    for (const bit of [BTN.JUMP, BTN.ATTACK, BTN.SPECIAL]) {
+      if (b & bit && !(this.btns & bit)) {
+        this.pressed[bit] = frame;
+        this.pressedDir[bit] = { x: this.x, y: this.y };
+      }
+    }
+    this.btns = b;
+    this.lastPacket = performance.now();
+  }
+
+  held(bit: number) {
+    return (this.btns & bit) !== 0;
+  }
+
+  /** Wurde `bit` in den letzten Frames gedrückt? Verbraucht den Druck. */
+  consume(bit: number, frame: number): { x: number; y: number } | null {
+    if (frame - this.pressed[bit] <= PHYS.inputBufferFrames) {
+      this.pressed[bit] = -999;
+      // Richtung: aktuelle, falls deutlich, sonst die beim Drücken
+      const cur = { x: this.x, y: this.y };
+      const at = this.pressedDir[bit] ?? cur;
+      return Math.hypot(cur.x, cur.y) >= Math.hypot(at.x, at.y) ? cur : at;
+    }
+    return null;
+  }
+
+  clear() {
+    this.x = this.y = this.btns = 0;
+  }
+}
+
+function clamp(v: number) {
+  return Math.max(-1, Math.min(1, Number.isFinite(v) ? v : 0));
+}
+
+export type StickDir = 'up' | 'down' | 'side' | 'neutral';
+
+export function stickDir(x: number, y: number): StickDir {
+  const ax = Math.abs(x),
+    ay = Math.abs(y);
+  if (ay >= PHYS.stickDirThreshold && ay > ax) return y < 0 ? 'up' : 'down';
+  if (ax >= PHYS.stickDeadzone) return 'side';
+  return 'neutral';
+}
+
+export function deadzone(v: number) {
+  return Math.abs(v) < PHYS.stickDeadzone ? 0 : v;
+}
