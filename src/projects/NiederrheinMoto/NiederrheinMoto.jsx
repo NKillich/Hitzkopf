@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
     LOGO, KONFIGURATOR, KARTE, NEWS_TOP, PHONE, PHONE_HREF, ROUTE_HREF,
     SLIDES, NAV, PROMOS, VEHICLES, FILTERS, SERVICES, WORLD, NEWS, TEAM, FOOTER
@@ -33,7 +33,7 @@ const QUICK = [
 ]
 
 const STATS = [
-    { big: '30', title: 'Jahre Niederrhein Moto', text: '1995 – 2025' },
+    { big: 30, title: 'Jahre Niederrhein Moto', text: '1995 – 2025' },
     { Icon: IAward, title: 'Customer Sales Award 2023', text: 'Für höchste Kundenzufriedenheit' },
     { Icon: IWrench, title: 'Werkstatt für alle Marken', text: 'Modernste Diagnosetechnik und Spezialwerkzeug' },
     { Icon: IPhone, title: 'Direkter Draht', text: 'Keine Warteschleife, kein Callcenter' }
@@ -88,8 +88,53 @@ function useHeadExtras() {
 }
 
 const Rail = ({ className = '', railRef, children }) => (
-    <div className={`nm-rail ${className}`} ref={railRef}>{children}</div>
+    <div className={`nm-rail nm-rv-kids ${className}`} ref={railRef}>{children}</div>
 )
+
+// Bewegung nur, wenn das System keine reduzierte Bewegung wünscht
+const prefersReduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const canObserve = () => typeof window !== 'undefined' && 'IntersectionObserver' in window
+
+// Inhalte blenden beim Scrollen ein: .nm-rv (Element selbst) bzw. .nm-rv-kids (Kinder nacheinander) bekommen .in.
+// Ohne Observer oder bei reduzierter Bewegung bleibt alles sofort sichtbar (Klasse nm-rv-on fehlt dann).
+function useReveal(rootRef) {
+    const [on] = useState(() => !prefersReduced() && canObserve())
+    useEffect(() => {
+        const root = rootRef.current
+        if (!on || !root) return
+        const io = new IntersectionObserver((entries) => {
+            entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } })
+        }, { rootMargin: '0px 0px -6% 0px', threshold: 0.06 })
+        root.querySelectorAll('.nm-rv, .nm-rv-kids').forEach((el) => io.observe(el))
+        return () => io.disconnect()
+    }, [on, rootRef])
+    return on
+}
+
+// Zahl zählt hoch, sobald sie zur Hälfte sichtbar ist
+function CountUp({ to, ms = 1400 }) {
+    const ref = useRef(null)
+    const [n, setN] = useState(() => (prefersReduced() || !canObserve() ? to : 0))
+    useEffect(() => {
+        const el = ref.current
+        if (!el || prefersReduced() || !canObserve()) return
+        let raf = 0
+        const io = new IntersectionObserver(([e]) => {
+            if (!e.isIntersecting) return
+            io.disconnect()
+            const t0 = performance.now()
+            const tick = (t) => {
+                const p = Math.min(1, (t - t0) / ms)
+                setN(Math.round(to * (1 - Math.pow(1 - p, 3))))
+                if (p < 1) raf = requestAnimationFrame(tick)
+            }
+            raf = requestAnimationFrame(tick)
+        }, { threshold: 0.5 })
+        io.observe(el)
+        return () => { io.disconnect(); cancelAnimationFrame(raf) }
+    }, [to, ms])
+    return <><span className="nm-sr">{to}</span><span ref={ref} aria-hidden="true">{n}</span></>
+}
 
 export default function NiederrheinMoto({ onBack }) {
     useHeadExtras()
@@ -99,10 +144,46 @@ export default function NiederrheinMoto({ onBack }) {
     const [menuOpen, setMenuOpen] = useState(false)
     const [openFoot, setOpenFoot] = useState(null)
     const [status, setStatus] = useState(() => openStatus())
+    const [zoom, setZoom] = useState(false)       // Ken-Burns startet einen Frame nach dem ersten Bild
+    const [past, setPast] = useState(false)       // Hero aus dem Bild → feste Kopfzeile / Mobile-Aktionsleiste
+    const [scrolled, setScrolled] = useState(false)
     const promoRail = useRef(null)
     const menuBtn = useRef(null)
+    const rootRef = useRef(null)
+    const heroRef = useRef(null)
+    const reveal = useReveal(rootRef)
 
     useEffect(() => { window.scrollTo(0, 0) }, [])
+    // Hero = Bildschirmhöhe minus Konzept-Hinweis und Topbar (deren Höhe hängt von der Breite ab)
+    useLayoutEffect(() => {
+        const measure = () => {
+            const root = rootRef.current, hero = heroRef.current
+            if (root && hero) root.style.setProperty('--nm-top', `${Math.round(hero.getBoundingClientRect().top + window.scrollY)}px`)
+        }
+        measure()
+        window.addEventListener('resize', measure)
+        document.fonts?.ready.then(measure)
+        return () => window.removeEventListener('resize', measure)
+    }, [])
+    useEffect(() => {
+        let r2 = 0
+        const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => setZoom(true)) })
+        return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2) }
+    }, [])
+    useEffect(() => {
+        let raf = 0
+        const check = () => {
+            raf = 0
+            const hero = heroRef.current
+            if (hero) setPast(hero.getBoundingClientRect().bottom < 120)
+            setScrolled(window.scrollY > 40)
+        }
+        const onScroll = () => { if (!raf) raf = requestAnimationFrame(check) }
+        onScroll()
+        window.addEventListener('scroll', onScroll, { passive: true })
+        window.addEventListener('resize', onScroll)
+        return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); cancelAnimationFrame(raf) }
+    }, [])
     useEffect(() => {
         document.body.style.background = light ? '#FFFFFF' : '#0B0B0C'
     }, [light])
@@ -127,6 +208,13 @@ export default function NiederrheinMoto({ onBack }) {
         const el = promoRail.current
         if (el) el.scrollBy({ left: dir * (el.clientWidth * 0.8), behavior: 'smooth' })
     }
+    const smooth = prefersReduced() ? 'auto' : 'smooth'
+    const toTop = (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: smooth }) }
+    const scrollDown = () => {
+        const hero = heroRef.current
+        if (hero) window.scrollTo({ top: hero.getBoundingClientRect().bottom + window.scrollY - 64, behavior: smooth })
+    }
+    const nav = NAV.map((n) => <L key={n.label} aria-haspopup={n.sub ? 'true' : undefined}>{n.label}{n.sub && <IChevDown style={{ opacity: 0.6 }} />}</L>)
 
     const themeBtn = (
         <button type="button" className="nm-tgl" onClick={() => setLight((v) => !v)}
@@ -136,7 +224,7 @@ export default function NiederrheinMoto({ onBack }) {
     )
 
     return (
-        <div className={`nm${light ? ' lt' : ''}`}>
+        <div ref={rootRef} className={`nm${light ? ' lt' : ''}${reveal ? ' nm-rv-on' : ''}`}>
             {/* Konzept-Hinweis (gehört nicht zum Design) */}
             <div className="nm-concept">
                 <div className="nm-wrap nm-concept-in">
@@ -166,10 +254,10 @@ export default function NiederrheinMoto({ onBack }) {
             </div>
 
             {/* Hero */}
-            <section className="nm-hero nm-ph dk">
+            <section ref={heroRef} className="nm-hero nm-ph dk">
                 {SLIDES.map((s, i) => (
-                    <img key={s.src} src={s.src} alt={s.alt} className="nm-cover nm-slide"
-                        style={{ objectPosition: s.pos, opacity: i === slide ? 1 : 0 }} />
+                    <img key={s.src} src={s.src} alt={s.alt} className={`nm-cover nm-slide${i === slide ? ' on' : ''}${zoom && i === slide ? ' z' : ''}`}
+                        style={{ objectPosition: s.pos }} />
                 ))}
                 <div className="nm-hero-shade" aria-hidden="true" />
                 <div className="nm-slides">
@@ -185,9 +273,7 @@ export default function NiederrheinMoto({ onBack }) {
                 <header className="nm-header">
                     <div className="nm-wrap nm-header-in">
                         <L className="nm-logo" aria-label="Niederrhein Moto Startseite"><img src={LOGO} alt="Niederrhein Moto" /></L>
-                        <nav className="nm-nav nm-only-d" aria-label="Hauptnavigation">
-                            {NAV.map((n) => <L key={n.label} aria-haspopup={n.sub ? 'true' : undefined}>{n.label}{n.sub && <IChevDown style={{ opacity: 0.6 }} />}</L>)}
-                        </nav>
+                        <nav className="nm-nav nm-only-d" aria-label="Hauptnavigation">{nav}</nav>
                         <div className="nm-header-actions">
                             <button type="button" className="nm-iconbtn nm-only-d" aria-label="Suche"><ISearch /></button>
                             <L className="nm-btn nm-btn-red nm-btn-sm nm-hide-m">Probefahrt buchen</L>
@@ -200,24 +286,45 @@ export default function NiederrheinMoto({ onBack }) {
 
                 <div className="nm-wrap nm-hero-body">
                     <div className="nm-hero-text">
-                        <div className="nm-hero-badge">
+                        <div className="nm-hero-badge nm-in">
                             <span className="nm-eyebrow nm-badge"><span className="nm-hide-m">Ducati Händler am Niederrhein · 30 Jahre</span><span className="nm-only-m">Ducati Händler · 30 Jahre</span></span>
                         </div>
-                        <h1 className="nm-disp nm-h1">Leidenschaft.<br />Service.<br /><span className="nm-red">Niederrhein.</span></h1>
-                        <p className="nm-lead">Neumotorräder, Gebrauchte, Verleih und Werkstatt – alles aus einer Hand. Mit persönlicher Beratung.</p>
-                        <div className="nm-hero-ctas">
+                        <h1 className="nm-disp nm-h1">
+                            <span className="nm-ln"><span>Leidenschaft.</span></span>
+                            <span className="nm-ln"><span>Service.</span></span>
+                            <span className="nm-ln nm-red"><span>Niederrhein.</span></span>
+                        </h1>
+                        <p className="nm-lead nm-in" style={{ '--d': '.55s' }}>Neumotorräder, Gebrauchte, Verleih und Werkstatt – alles aus einer Hand. Mit persönlicher Beratung.</p>
+                        <div className="nm-hero-ctas nm-in" style={{ '--d': '.7s' }}>
                             <L className="nm-btn nm-btn-red">Probefahrt buchen<IArrow className="nm-hide-m" /></L>
                             <L className="nm-btn nm-btn-ghost"><span className="nm-hide-t">Fahrzeugbestand ansehen</span><span className="nm-only-t">Fahrzeugbestand</span></L>
                         </div>
                     </div>
-                    <L className="nm-promo-card nm-only-d">
+                    <L className="nm-promo-card nm-only-d nm-in" style={{ '--d': '.85s' }}>
                         <div className="nm-promo-kicker">Ducati Aktionen</div>
                         <div className="nm-disp nm-promo-title">Finanzierung<br />ab 2,99 %</div>
                         <div className="nm-promo-text">Super Angebote ab 99 € / Monat</div>
                         <div className="nm-promo-link">Zu den Aktionen<IArrow size={16} /></div>
                     </L>
                 </div>
+
+                <button type="button" className={`nm-hint nm-hide-m${scrolled ? ' off' : ''}`} aria-label="Nach unten scrollen"
+                    tabIndex={scrolled ? -1 : 0} onClick={scrollDown}><span /></button>
             </section>
+
+            {/* Feste Kopfzeile, sobald der Hero aus dem Bild ist (Desktop/Tablet) */}
+            <div className={`nm-fixbar nm-hide-m${past ? ' in' : ''}`} inert={!past}>
+                <div className="nm-wrap nm-fixbar-in">
+                    <a className="nm-logo" href="#niederrhein-moto" onClick={toTop} aria-label="Nach oben"><img src={LOGO} alt="Niederrhein Moto" /></a>
+                    <nav className="nm-nav nm-only-d" aria-label="Hauptnavigation (fest)">{nav}</nav>
+                    <div className="nm-header-actions">
+                        <button type="button" className="nm-iconbtn nm-only-d" aria-label="Suche"><ISearch /></button>
+                        <L className="nm-btn nm-btn-red nm-btn-sm">Probefahrt buchen</L>
+                        <button type="button" className="nm-iconbtn nm-hide-d" aria-label="Menü öffnen"
+                            aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><IMenu /></button>
+                    </div>
+                </div>
+            </div>
 
             {/* Aktionsband (Tablet/Mobile) */}
             <L className="nm-promo-band nm-hide-d">
@@ -232,7 +339,7 @@ export default function NiederrheinMoto({ onBack }) {
             </L>
 
             {/* Schnellzugriff */}
-            <section className="nm-wrap nm-quick">
+            <section className="nm-wrap nm-quick nm-rv-kids">
                 {QUICK.map(({ title, short, text, shortText, ...q }) => { const Icon = q.Icon; return (
                     <L key={title} className="nm-tile">
                         <span className="nm-ic"><Icon /></span>
@@ -246,7 +353,7 @@ export default function NiederrheinMoto({ onBack }) {
 
             {/* Aktuelles */}
             <section className="nm-sec">
-                <div className="nm-wrap nm-sec-head">
+                <div className="nm-wrap nm-sec-head nm-rv">
                     <div><div className="nm-eyebrow nm-kicker">Aktuelles</div><h2 className="nm-disp nm-h2">Neu bei uns</h2></div>
                     <div className="nm-arrows nm-hide-m">
                         <button type="button" className="nm-iconbtn" aria-label="Zurück" onClick={() => scrollPromos(-1)}><IChevLeft /></button>
@@ -272,7 +379,7 @@ export default function NiederrheinMoto({ onBack }) {
 
             {/* Fahrzeugbestand */}
             <section className="nm-sec">
-                <div className="nm-wrap nm-sec-head">
+                <div className="nm-wrap nm-sec-head nm-rv">
                     <div><div className="nm-eyebrow nm-kicker">Fahrzeugbestand</div><h2 className="nm-disp nm-h2">Highlights aus dem Bestand</h2></div>
                     <L className="nm-link nm-only-d">Gesamter Fahrzeugbestand<IArrow size={16} /></L>
                 </div>
@@ -311,7 +418,7 @@ export default function NiederrheinMoto({ onBack }) {
             {/* Konfigurator */}
             <section className="nm-sec">
                 <div className="nm-wrap">
-                    <div className="nm-config">
+                    <div className="nm-config nm-rv">
                         <div className="nm-ph nm-config-img"><img className="nm-cover" src={KONFIGURATOR} alt="Ducati Panigale V2 in Seitenansicht" loading="lazy" style={{ objectPosition: '55% 60%' }} /></div>
                         <div className="nm-config-body">
                             <div className="nm-eyebrow nm-kicker">Konfigurator</div>
@@ -323,10 +430,21 @@ export default function NiederrheinMoto({ onBack }) {
                 </div>
             </section>
 
+            {/* Laufband mit den Leistungen (Deko, Inhalte stehen unten noch einmal als Links) */}
+            <div className="nm-marquee" aria-hidden="true">
+                <div className="nm-marquee-track">
+                    {[0, 1].map((k) => (
+                        <div key={k} className="nm-marquee-set">
+                            {SERVICES.map((s, i) => <span key={s} className={i % 2 ? 'o' : undefined}>{s}<i /></span>)}
+                        </div>
+                    ))}
+                </div>
+            </div>
+
             {/* Über uns (immer hell) */}
             <section className="nm-about">
                 <div className="nm-wrap">
-                    <div className="nm-about-grid">
+                    <div className="nm-about-grid nm-rv-kids">
                         <div>
                             <div className="nm-about-kicker">Über uns</div>
                             <h2 className="nm-disp nm-about-h">Kein Callcenter.<br />Direkt zum Experten.</h2>
@@ -334,17 +452,17 @@ export default function NiederrheinMoto({ onBack }) {
                             <p className="nm-about-p nm-about-p2">Ob Probefahrt, Neufahrzeug, Gebrauchtmotorrad oder Werkstattservice – bei uns bekommst Du alles aus einer Hand. Komm vorbei und werde Teil der Niederrhein Moto-Familie!</p>
                             <L className="nm-btn nm-btn-ink nm-full-m">Mehr über uns<IArrow className="nm-hide-m" /></L>
                         </div>
-                        <div className="nm-stats">
+                        <div className="nm-stats nm-rv-kids">
                             {STATS.map(({ big, title, text, ...st }) => { const Icon = st.Icon; return (
                                 <div key={title} className="nm-stat">
-                                    {big ? <div className="nm-disp nm-stat-big">{big}</div> : <div className="nm-stat-ic"><Icon size={44} sw={1.6} /></div>}
+                                    {big ? <div className="nm-disp nm-stat-big"><CountUp to={big} /></div> : <div className="nm-stat-ic"><Icon size={44} sw={1.6} /></div>}
                                     <div className="nm-stat-title">{title}</div>
                                     <div className="nm-stat-text nm-hide-m">{text}</div>
                                 </div>
                             ) })}
                         </div>
                     </div>
-                    <div className="nm-services">
+                    <div className="nm-services nm-rv">
                         <h3 className="nm-disp nm-services-h">Unsere Leistungen</h3>
                         <div className="nm-lchips">{SERVICES.map((s) => <L key={s} className="nm-lchip">{s}</L>)}</div>
                     </div>
@@ -353,7 +471,7 @@ export default function NiederrheinMoto({ onBack }) {
 
             {/* Ducati Welt */}
             <section className="nm-sec">
-                <div className="nm-wrap nm-sec-head">
+                <div className="nm-wrap nm-sec-head nm-rv">
                     <div><div className="nm-eyebrow nm-kicker">Ducati Welt</div><h2 className="nm-disp nm-h2">Mehr Ducati</h2></div>
                 </div>
                 <Rail className="nm-world">
@@ -372,11 +490,11 @@ export default function NiederrheinMoto({ onBack }) {
 
             {/* News */}
             <section className="nm-sec">
-                <div className="nm-wrap nm-sec-head">
+                <div className="nm-wrap nm-sec-head nm-rv">
                     <div><div className="nm-eyebrow nm-kicker">News</div><h2 className="nm-disp nm-h2">Aktuelle Nachrichten</h2></div>
                     <L className="nm-link nm-only-d">Alle News anzeigen<IArrow size={16} /></L>
                 </div>
-                <div className="nm-wrap nm-news">
+                <div className="nm-wrap nm-news nm-rv-kids">
                     <L className="nm-news-top">
                         <div className="nm-ph nm-news-top-img"><img className="nm-cover" src={NEWS_TOP} alt="Fahrer in Ducati-Bekleidung neben einer roten Panigale V2" loading="lazy" style={{ objectPosition: 'center 40%' }} /></div>
                         <div className="nm-muted nm-news-meta">06.10.2026 · Bekleidung</div>
@@ -399,7 +517,7 @@ export default function NiederrheinMoto({ onBack }) {
 
             {/* Team */}
             <section className="nm-sec">
-                <div className="nm-wrap nm-sec-head">
+                <div className="nm-wrap nm-sec-head nm-rv">
                     <div><div className="nm-eyebrow nm-kicker">Unser Team</div><h2 className="nm-disp nm-h2">Wir sind Niederrhein Moto</h2></div>
                     <a className="nm-btn nm-btn-ghost nm-only-d" href={PHONE_HREF}><IPhone size={18} />{PHONE}</a>
                 </div>
@@ -422,7 +540,7 @@ export default function NiederrheinMoto({ onBack }) {
 
             {/* Besuch */}
             <section className="nm-sec">
-                <div className="nm-wrap nm-visit">
+                <div className="nm-wrap nm-visit nm-rv-kids">
                     <div className="nm-ph nm-map">
                         <img className="nm-cover" src={KARTE} alt="Karte: Niederrhein Moto, Liebigstraße 25, 47608 Geldern" loading="lazy" />
                         <span className="nm-pin" aria-hidden="true">
@@ -448,7 +566,7 @@ export default function NiederrheinMoto({ onBack }) {
             {/* Newsletter */}
             <section className="nm-sec">
                 <div className="nm-wrap">
-                    <div className="nm-newsletter">
+                    <div className="nm-newsletter nm-rv">
                         <div>
                             <h2 className="nm-disp nm-nl-h">Ducati Deutschland Newsletter</h2>
                             <p className="nm-muted nm-nl-p">Melde Dich an, um die neuesten Nachrichten und Updates von Ducati zu erhalten.</p>
@@ -497,7 +615,7 @@ export default function NiederrheinMoto({ onBack }) {
             </footer>
 
             {/* Mobile: feste Aktionsleiste */}
-            <div className="nm-sticky nm-only-m dk">
+            <div className={`nm-sticky nm-only-m dk${past ? ' in' : ''}`}>
                 <a className="nm-btn nm-btn-ghost" href={PHONE_HREF}><IPhone size={18} />Anrufen</a>
                 <L className="nm-btn nm-btn-red">Probefahrt buchen</L>
             </div>
