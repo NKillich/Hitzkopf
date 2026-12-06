@@ -7,7 +7,7 @@ import { icon, SLOT_SYMBOL } from '../common/icons';
 import { esc, newPlayerId, save, store } from '../common/net';
 import { PeerClient } from '../net/client';
 import type { SignalError } from '../net/signal';
-import { controllerScreen } from './controller';
+import { controllerScreen, type CtrlMode } from './controller';
 import { hitFeedback, keepAwake, koFeedback } from './device';
 import { editorScreen } from './editor';
 import type { App, Screen } from './types';
@@ -21,7 +21,6 @@ let joinError = '';
 let joining = false;
 let current: Screen | null = null;
 let pendingJoin: { code: string; name: string } | null = null;
-let typedName = '';
 let joinDetail = '';
 
 export interface PlayOptions {
@@ -119,8 +118,7 @@ export function start(el: HTMLElement, opts: PlayOptions): () => void {
 
   // Automatisch wieder beitreten (Seite neu geladen / gleicher Raum)
   const code = initialCode || store('bb_code', '');
-  const name = store('bb_name', '');
-  if (code && name && store('bb_code', '') === code) connectAndJoin(code, name);
+  if (code && store('bb_code', '') === code) connectAndJoin(code, '');
   else render();
 
   const onDbl = (e: Event) => e.preventDefault();
@@ -175,7 +173,6 @@ function emitJoin() {
     const first = !app.me;
     app.me = r.playerId!;
     save('bb_code', code);
-    save('bb_name', name);
     app.state = r.state!;
     if (first) app.view = app.player()?.ready ? 'room' : 'figure';
     render();
@@ -193,15 +190,20 @@ function screenKey(): string {
     case 'editor':
       return app.isHost() ? 'editor' : app.view;
     case 'test':
-      return app.isHost() ? 'test' : app.view;
+      return app.isHost() ? 'test:' + ctrlMode() : app.view;
     case 'countdown':
     case 'game':
-      return inMatch || st.phase === 'countdown' ? (app.player()!.connected ? 'ctrl' : 'wait') : 'wait';
+      return inMatch || st.phase === 'countdown' ? (app.player()!.connected ? 'ctrl:' + ctrlMode() : 'wait') : 'wait';
     case 'results':
       return 'end';
     default:
       return app.view;
   }
+}
+
+/** Steuerung dieses Handys: Joystick oder Steuerkreuz (bleibt gespeichert) */
+function ctrlMode(): CtrlMode {
+  return store<CtrlMode>('bb_ctrl', 'stick') === 'pad' ? 'pad' : 'stick';
 }
 
 function render() {
@@ -213,7 +215,7 @@ function render() {
   }
   current?.destroy?.();
   let scr: Screen;
-  switch (key) {
+  switch (key.split(':')[0]) {
     case 'join':
       scr = joinScreen();
       break;
@@ -224,10 +226,10 @@ function render() {
       scr = editorScreen(app);
       break;
     case 'test':
-      scr = { ...controllerScreen(app, true), landscape: true };
+      scr = { ...controllerScreen(app, true, ctrlMode()), landscape: true };
       break;
     case 'ctrl':
-      scr = { ...controllerScreen(app, false), landscape: true };
+      scr = { ...controllerScreen(app, false, ctrlMode()), landscape: true };
       keepAwake();
       break;
     case 'end':
@@ -266,7 +268,6 @@ function simple(key: string, build: (el: HTMLElement) => void, landscape = false
 function joinScreen(): Screen {
   const el = document.createElement('div');
   const code = (initialCode || store('bb_code', '')).toUpperCase().slice(0, 4);
-  const name = typedName || store('bb_name', '');
   el.className = 'portrait tx';
   el.innerHTML = `
     <button type="button" class="bb-back px" data-back>${icon('back', 14, '#A0A0C0')}PARTY GAMES</button>
@@ -277,9 +278,7 @@ function joinScreen(): Screen {
       <div class="code-row">${[0, 1, 2, 3].map((i) => `<input class="code-in" data-c="${i}" maxlength="1" autocomplete="off" autocapitalize="characters" aria-label="Raumcode Zeichen ${i + 1}" value="${esc(code[i] ?? '')}">`).join('')}</div>
     </label>
     <div class="tx" style="display:flex;align-items:center;gap:10px;font-size:14px;color:#A0A0C0;padding:0 4px">${icon('qr', 16, '#A0A0C0')}Tipp: QR-Code an der Wand mit der Kamera-App scannen – dann ist der Code schon drin.</div>
-    <label style="display:flex;flex-direction:column;gap:10px;margin-top:8px"><div class="label">DEIN NAME</div>
-      <input class="text-in" data-name maxlength="10" placeholder="NAME" autocomplete="nickname" aria-label="Dein Name" value="${esc(name)}"></label>
-    <p class="hint">Max. 10 Zeichen – passt so auf die Wand.</p>
+    <p class="hint">Danach wählst du deine Figur – so heißt du dann auch an der Wand.</p>
     ${joinError ? `<div class="error">${esc(joinError)}${joinDetail ? `<div style="margin-top:6px;font-size:11px;opacity:.75;word-break:break-word">Diagnose: ${esc(joinDetail)}</div>` : ''}</div>` : ''}
     <div class="grow"></div>
     <button class="btn-main" data-go>${icon('play', 28, '#0B0B12')}<span>${joining ? 'Verbinde …' : 'Beitreten'}</span></button>`;
@@ -301,21 +300,14 @@ function joinScreen(): Screen {
     });
   });
   el.querySelector('[data-back]')!.addEventListener('click', () => goBack());
-  const nameIn = el.querySelector<HTMLInputElement>('[data-name]')!;
   el.querySelector('[data-go]')!.addEventListener('click', () => {
     const c = ins.map((i) => i.value).join('').toUpperCase();
-    const n = nameIn.value.trim();
     if (c.length !== 4) {
       joinError = 'Der Raumcode hat 4 Zeichen.';
       return render();
     }
-    if (!n) {
-      joinError = 'Bitte gib deinen Namen ein.';
-      return render();
-    }
     keepAwake();
-    typedName = n;
-    connectAndJoin(c, n);
+    connectAndJoin(c, '');
   });
   return { el, key: 'join' };
 }
@@ -343,7 +335,6 @@ function figureScreen(): Screen {
           <span class="px badge" style="background:${col};font-size:16px;padding:4px 10px;align-self:flex-start">${icon(SLOT_SYMBOL[me.slot], 12, '#000')}P${me.slot + 1}</span>
           <span class="px" style="font-size:30px;line-height:1">${esc(c.name)}</span>
           <span style="font-size:14px;color:#A0A0C0">${esc(c.archetype ?? '')}</span>
-          <span style="font-size:13px;color:#A0A0C0">Du spielst als <b style="color:#F4F1E8">${esc(me.name)}</b></span>
         </div>
       </div>
       <div class="label">FARBE</div>
@@ -362,10 +353,21 @@ function figureScreen(): Screen {
             <span class="px">${esc(x.name)}</span><img src="${figureImage(x, col, 3)}" width="48" height="60" alt="" style="image-rendering:pixelated"></button>`,
         )
         .join('')}</div>
+      <div class="label">STEUERUNG</div>
+      <div style="display:flex;gap:10px;padding:3px">
+        <button class="seg ${ctrlMode() === 'stick' ? 'on' : ''}" data-ctrl="stick">${icon('move', 16, 'currentColor')} JOYSTICK</button>
+        <button class="seg ${ctrlMode() === 'pad' ? 'on' : ''}" data-ctrl="pad">${icon('plus', 16, 'currentColor')} KREUZ</button>
+      </div>
       <div class="grow"></div>
       <button class="btn-main" data-ready>${icon('check', 28, '#0B0B12')}<span>Bereit!</span></button>`;
     el.querySelectorAll<HTMLElement>('[data-slot]').forEach((b) => b.addEventListener('click', () => app.socket.emit('profile', { slot: Number(b.dataset.slot) })));
     el.querySelectorAll<HTMLElement>('[data-fig]').forEach((b) => b.addEventListener('click', () => app.socket.emit('profile', { figure: b.dataset.fig })));
+    el.querySelectorAll<HTMLElement>('[data-ctrl]').forEach((b) =>
+      b.addEventListener('click', () => {
+        save('bb_ctrl', b.dataset.ctrl);
+        app.render();
+      }),
+    );
     el.querySelector('[data-ready]')!.addEventListener('click', () => {
       app.socket.emit('profile', { ready: true });
       app.view = 'room';

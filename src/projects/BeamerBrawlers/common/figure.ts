@@ -25,6 +25,8 @@ export const ANIMS = [
   'hurt',
   'helpless',
   'ko',
+  'wall',
+  'ledge',
 ] as const;
 export type AnimName = (typeof ANIMS)[number];
 
@@ -332,6 +334,8 @@ const PLACEHOLDER_ANIMS: Record<AnimName, AnimDef> = {
   hurt: A(['hurt'], 10),
   helpless: A(['fall'], 10),
   ko: A(['hurt'], 10),
+  wall: A(['fall'], 10),
+  ledge: A(['recovery'], 10),
 };
 
 const sheetCache = new Map<string, Sheet>();
@@ -407,6 +411,8 @@ const FALLBACK_ANIM: Partial<Record<AnimName, AnimName>> = {
   smash: 'attack_side',
   special: 'attack_side',
   recovery: 'jump',
+  wall: 'fall',
+  ledge: 'jump',
   hurt: 'fall',
   fall: 'jump',
   jump: 'idle',

@@ -33,7 +33,90 @@ export const PHYS = {
   hurtboxH: 18,
   stickDeadzone: 0.25,
   stickDirThreshold: 0.5,
+  // Wand
+  wallSlide: 1.1, // max. Fallgeschwindigkeit an der Wand (wenn man zur Wand drückt)
+  wallJumps: 3, // Wandsprünge pro Luftaufenthalt
+  wallJumpHeight: 46,
+  wallJumpPush: 2.6,
+  wallCoyote: 6, // so lange nach Wandkontakt geht der Wandsprung noch
+  wallTouch: 1.2, // Abstand, bis zu dem eine Wand als „berührt“ gilt
+  // Kantengriff
+  ledgeInvuln: 40,
+  ledgeMax: 220, // max. Frames am Rand hängen
+  ledgeReachX: 7, // wie weit neben der Kante man greifen kann
+  ledgeCooldown: 28, // Pause bis zum nächsten Greifen
 } as const;
+
+/**
+ * „Feel“: Werte, die der Host in der Regie live verstellen kann (Schieberegler).
+ * Standardwerte unten, die Regie schickt Abweichungen über die Raum-Einstellungen.
+ */
+export interface Feel {
+  /** Gehtempo als Anteil des Renntempos (bei Teil-Auslenkung bzw. kurzem Tippen am Steuerkreuz) */
+  walkSpeed: number;
+  /** Ab welcher Joystick-Auslenkung (0–1) die Figur rennt */
+  runAt: number;
+  /** Steuerkreuz: so viele Frames halten, bis die Figur rennt (Doppeltipp rennt sofort) */
+  runHold: number;
+  /** Beschleunigung am Boden pro Frame */
+  accel: number;
+  /** Bremskraft am Boden pro Frame (höher = kürzerer Bremsweg) */
+  brake: number;
+  /** Steuerung in der Luft */
+  airControl: number;
+  /** Faktor auf die Sprunghöhe */
+  jumpMult: number;
+  /** Hit-Freeze (Faktor auf die Dauer) */
+  freeze: number;
+  /** Beim Gehen (nicht Rennen) an Plattformkanten stehen bleiben */
+  edgeStop: boolean;
+  wallJump: boolean;
+  ledge: boolean;
+}
+
+export const FEEL_DEFAULTS: Feel = {
+  walkSpeed: 0.45,
+  runAt: 0.85,
+  runHold: 14,
+  accel: 0.55,
+  brake: 0.5,
+  airControl: 0.2,
+  jumpMult: 1,
+  freeze: 1,
+  edgeStop: true,
+  wallJump: true,
+  ledge: true,
+};
+
+export const FEEL_LIMITS: { key: keyof Feel; label: string; hint: string; min: number; max: number; step: number }[] = [
+  { key: 'walkSpeed', label: 'Gehtempo', hint: 'Teil-Auslenkung / kurzes Tippen', min: 0.2, max: 0.8, step: 0.05 },
+  { key: 'runAt', label: 'Renn-Schwelle', hint: 'Joystick ab hier = Rennen', min: 0.6, max: 0.98, step: 0.01 },
+  { key: 'runHold', label: 'Steuerkreuz: Rennen nach', hint: 'Frames halten (60 = 1 s)', min: 4, max: 40, step: 1 },
+  { key: 'accel', label: 'Beschleunigung', hint: 'Anlaufen am Boden', min: 0.2, max: 1.2, step: 0.05 },
+  { key: 'brake', label: 'Bremskraft', hint: 'höher = kürzerer Bremsweg', min: 0.15, max: 1.2, step: 0.05 },
+  { key: 'airControl', label: 'Luftsteuerung', hint: 'Lenken im Sprung', min: 0.05, max: 0.5, step: 0.01 },
+  { key: 'jumpMult', label: 'Sprunghöhe', hint: 'Faktor', min: 0.7, max: 1.3, step: 0.05 },
+  { key: 'freeze', label: 'Hit-Freeze', hint: 'Stärke des Einfrierens bei Treffern', min: 0.5, max: 2.5, step: 0.1 },
+];
+
+export const FEEL: Feel = { ...FEEL_DEFAULTS };
+
+/** Setzt die globalen Feel-Werte (fehlende Werte = Standard). */
+export function applyFeel(p?: Partial<Feel> | null) {
+  Object.assign(FEEL, FEEL_DEFAULTS, sanitizeFeel(p));
+}
+
+export function sanitizeFeel(raw: unknown): Partial<Feel> {
+  const out: Partial<Feel> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const r = raw as Record<string, unknown>;
+  for (const l of FEEL_LIMITS) {
+    const v = r[l.key];
+    if (typeof v === 'number' && Number.isFinite(v)) (out as Record<string, number>)[l.key] = Math.min(l.max, Math.max(l.min, v));
+  }
+  for (const k of ['edgeStop', 'wallJump', 'ledge'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
+  return out;
+}
 
 /** Knockback = Basis + (Prozent × Schaden × Wachstum) / Gewicht  (Gewicht 100 = normal). */
 export const KB = {
@@ -41,9 +124,10 @@ export const KB = {
   hitstunPerKb: 3.6, // Hitstun-Frames pro Knockback-Einheit
   decay: 0.12, // Knockback-Geschwindigkeit verfällt pro Frame um diesen Wert
   hitstunGravity: 0.55, // Schwerkraft-Faktor während Hitstun
-  hitlagBase: 3,
-  hitlagPerDamage: 0.45,
-  hitlagMax: 14,
+  hitlagBase: 4,
+  hitlagPerDamage: 0.6,
+  hitlagMax: 18,
+  hitlagStrong: 4, // zusätzlich bei starkem Knockback
   smokeTrailKb: 6.5, // ab hier Rauchspur
   tumbleKb: 5, // ab hier dreht sich die Figur
   shakePerKb: 0.35, // Bildschirmwackeln in Welt-Pixeln pro KB (1 Welt-Pixel = 4 Beamer-Pixel)

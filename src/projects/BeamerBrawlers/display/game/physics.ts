@@ -19,6 +19,8 @@ export interface StepResult {
   leftGround: boolean;
   bonked: boolean;
   hitWall: boolean;
+  /** Seite der Wand, an die man gestoßen ist: -1 links, +1 rechts, 0 keine */
+  wallSide: -1 | 0 | 1;
   landVy: number;
 }
 
@@ -29,13 +31,17 @@ export interface StepResult {
  * - Wände (> 45°): immer fest, blockieren seitlich.
  */
 export function moveBody(b: Body, dx: number, dy: number, segs: Segment[], frame: number): StepResult {
-  const res: StepResult = { landed: false, leftGround: false, bonked: false, hitWall: false, landVy: 0 };
+  const res: StepResult = { landed: false, leftGround: false, bonked: false, hitWall: false, wallSide: 0, landVy: 0 };
   const prevX = b.x,
     prevY = b.y;
 
   // --- horizontal ---
   b.x += dx;
-  if (collideWalls(b, prevX, segs)) res.hitWall = true;
+  const ws = collideWalls(b, prevX, segs);
+  if (ws) {
+    res.hitWall = true;
+    res.wallSide = ws;
+  }
 
   if (b.ground && dy >= 0) {
     // Auf dem Boden: der Oberfläche folgen (Schrägen)
@@ -111,8 +117,8 @@ function findFloorNear(b: Body, segs: Segment[], refY: number, tol: number, fram
   return best;
 }
 
-function collideWalls(b: Body, prevX: number, segs: Segment[]): boolean {
-  let hit = false;
+function collideWalls(b: Body, prevX: number, segs: Segment[]): -1 | 0 | 1 {
+  let hit: -1 | 0 | 1 = 0;
   const half = b.w / 2;
   for (const s of segs) {
     if (s.kind !== 'wall') continue;
@@ -123,11 +129,65 @@ function collideWalls(b: Body, prevX: number, segs: Segment[]): boolean {
     if (wx === null) continue;
     if (prevX + half <= wx + 0.01 && b.x + half > wx) {
       b.x = wx - half;
-      hit = true;
+      hit = 1;
     } else if (prevX - half >= wx - 0.01 && b.x - half < wx) {
       b.x = wx + half;
-      hit = true;
+      hit = -1;
     }
   }
   return hit;
+}
+
+/** Berührt der Körper (fast) eine Wand? -1 = Wand links, +1 = Wand rechts, 0 = keine. */
+export function wallSideAt(b: Body, segs: Segment[], tol: number = PHYS.wallTouch): -1 | 0 | 1 {
+  const half = b.w / 2;
+  for (const s of segs) {
+    if (s.kind !== 'wall') continue;
+    if (b.y <= s.y1 || b.y - b.h >= s.y2) continue;
+    const probeY = Math.min(s.y2, Math.max(s.y1, b.y - b.h / 2));
+    const wx = wallXAt(s, probeY);
+    if (wx === null) continue;
+    if (Math.abs(b.x + half - wx) <= tol) return 1;
+    if (Math.abs(b.x - half - wx) <= tol) return -1;
+  }
+  return 0;
+}
+
+/** Gibt es in der Nähe von (x, y) einen anderen Boden (z. B. Nachbar-Plattform)? */
+export function floorNear(segs: Segment[], x: number, y: number, tol: number, except?: Segment | null): boolean {
+  for (const s of segs) {
+    if (s.kind !== 'floor' || s === except) continue;
+    const fy = floorYAt(s, x);
+    if (fy !== null && Math.abs(fy - y) <= tol) return true;
+  }
+  return false;
+}
+
+/** Eine Plattformkante, an der man sich festhalten kann. side: -1 = linkes Ende, +1 = rechtes Ende. */
+export interface Ledge {
+  x: number;
+  y: number;
+  side: -1 | 1;
+  seg: Segment;
+  key: string;
+}
+
+const ledgeCache = new WeakMap<Segment[], Ledge[]>();
+
+/** Alle freien Plattformenden (an denen keine andere Plattform nahtlos anschließt). */
+export function ledgesOf(segs: Segment[]): Ledge[] {
+  const hit = ledgeCache.get(segs);
+  if (hit) return hit;
+  const out: Ledge[] = [];
+  for (const s of segs) {
+    if (s.kind !== 'floor') continue;
+    for (const side of [-1, 1] as const) {
+      const x = side === -1 ? s.x1 : s.x2;
+      const y = side === -1 ? s.y1 : s.y2;
+      if (floorNear(segs, x + side * 2, y, 5, s)) continue; // Nachbar-Plattform → keine Kante
+      out.push({ x, y, side, seg: s, key: `${s.id}:${side}` });
+    }
+  }
+  ledgeCache.set(segs, out);
+  return out;
 }

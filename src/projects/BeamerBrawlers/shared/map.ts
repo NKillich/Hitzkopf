@@ -25,7 +25,8 @@ export interface MapData {
 }
 
 export const MAX_SPAWNS = 4;
-export const SCALE_STEPS = [0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+// Bei Schritten von 0,25 bleiben die Pixel ganzzahlig und scharf (Beamer-Faktor 4).
+export const SCALE_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 
 export function emptyMap(name = 'Neue Map'): MapData {
   return { name, scale: 1, lines: [], spawns: [] };
@@ -63,7 +64,7 @@ export function sanitizeMap(raw: unknown): MapData | null {
   };
   return {
     name: typeof r.name === 'string' && r.name.trim() ? r.name.trim().slice(0, 40) : 'Map',
-    scale: Math.min(3, Math.max(0.5, num(r.scale, 1))),
+    scale: Math.min(3, Math.max(0.25, num(r.scale, 1))),
     lines: r.lines.slice(0, 200).map((l, i) => ({
       id: typeof l?.id === 'string' ? l.id : 'l' + i,
       a: pt(l?.a),

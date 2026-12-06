@@ -1,6 +1,6 @@
 import '../common/base.css';
 import './display.css';
-import { FPS, RULES } from '../shared/config';
+import { applyFeel, FPS, RULES } from '../shared/config';
 import { sanitizeMap, type MapData } from '../shared/map';
 import { BTN, PLAYER_COLORS, REGIE_FIGHTER, type EditorSelection, type InputPacket, type Phase, type RoomState } from '../shared/protocol';
 import { loadCharacters, loadSpriteSheet, type CharacterData } from '../common/figure';
@@ -63,7 +63,10 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
   let staticKey = '';
   let alive = true;
 
-  const hub = new Hub(() => [...chars.keys()]);
+  const hub = new Hub(
+    () => [...chars.keys()],
+    (id) => chars.get(id)?.name ?? id.toUpperCase(),
+  );
 
   ui.innerHTML = `<div class="abs center" style="left:0;top:0;width:1920px;height:1080px;flex-direction:column;gap:30px">
     <div class="px blink" style="font-size:72px">RAUM WIRD ERÖFFNET …</div>
@@ -114,6 +117,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     if (!alive) return;
     const prev = st?.phase;
     st = s;
+    applyFeel(s.settings.feel);
     save('bb_last_map', s.map);
     if (prev !== s.phase) enterPhase(s.phase);
     else if (game && s.phase === 'test') game.setMap(s.map);
@@ -256,6 +260,12 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         if (e.double) sfx.doubleJump();
         else sfx.jump();
         break;
+      case 'walljump':
+        sfx.jump();
+        break;
+      case 'ledge':
+        sfx.blip();
+        break;
       case 'land':
         if (e.hard) sfx.land();
         break;
@@ -360,7 +370,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     if (!kbDebug || !game?.fighters.length) return;
     const x = (keys.has('ArrowRight') ? 100 : 0) - (keys.has('ArrowLeft') ? 100 : 0);
     const y = (keys.has('ArrowDown') ? 100 : 0) - (keys.has('ArrowUp') ? 100 : 0);
-    const b = (keys.has('KeyZ') ? BTN.JUMP : 0) | (keys.has('KeyX') ? BTN.ATTACK : 0) | (keys.has('KeyC') ? BTN.SPECIAL : 0);
+    const b = BTN.DPAD | (keys.has('KeyZ') ? BTN.JUMP : 0) | (keys.has('KeyX') ? BTN.ATTACK : 0) | (keys.has('KeyC') ? BTN.SPECIAL : 0);
     game.inputs.get(game.fighters[0].id)?.apply([x, y, b], game.frame);
   }
 
