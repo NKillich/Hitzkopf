@@ -1,4 +1,5 @@
 import { KB, WORLD } from '../shared/config';
+import { fanActive, FAN_VEC } from '../shared/hazards';
 import type { GameEvent } from './game/fighter';
 import type { Game } from './game/game';
 
@@ -196,6 +197,24 @@ export class Fx {
       case 'smash':
         if (e.charge > 0.5) this.shake(1, 6);
         break;
+      case 'burn':
+        for (let i = 0; i < 16; i++) {
+          const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+          const sp = (1 + Math.random() * 3) * s;
+          this.add({ kind: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 16 + Math.random() * 16, size: (2 + Math.round(Math.random() * 2)) * s, color: FIRE[Math.floor(Math.random() * 4)], grav: 0.08, drag: 0.94 });
+        }
+        this.shake(e.lava ? 2 : 1.5, 10);
+        break;
+      case 'portal':
+        for (const [px, py] of [[e.x, e.y], [e.tx, e.ty]]) {
+          this.add({ kind: 'ring', x: px, y: py, life: 14, size: 3 * s, grow: 1.1 * s, color: '#6FF2FF' });
+          this.add({ kind: 'ring', x: px, y: py, life: 20, size: 2 * s, grow: 0.8 * s, color: '#FFFFFF' });
+        }
+        break;
+      case 'suddenDeath':
+        this.popup(WORLD.W / 2, 90, 'SUDDEN DEATH', '#FFFFFF', '#FF2E2E', 110, 0, 150);
+        this.shake(KB.shakeMax, 40);
+        break;
     }
     void game;
   }
@@ -209,6 +228,20 @@ export class Fx {
   update(game: Game | null) {
     if (game) {
       const s = this.scale;
+      // Lava: Blasen und Funken an der Oberfläche
+      if (game.lavaY !== null && game.frame % 3 === 0) {
+        this.add({ kind: 'spark', x: Math.random() * WORLD.W, y: game.lavaY, vx: (Math.random() - 0.5) * 0.4, vy: -(0.5 + Math.random() * 1.5), life: 18 + Math.random() * 14, size: 2 + Math.round(Math.random() * 2), color: FIRE[Math.floor(Math.random() * 3)], grav: 0.03, drag: 0.97 });
+      }
+      // Turbinen: Windstreifen
+      if (game.frame % 2 === 0) {
+        for (const fan of game.map.fans ?? []) {
+          if (!fanActive(fan, game.time)) continue;
+          const v = FAN_VEC[fan.dir];
+          const x = (fan.x + Math.random() * fan.w) * WORLD.W,
+            y = (fan.y + Math.random() * fan.h) * WORLD.H;
+          this.add({ x, y, vx: v.x * (1.5 + fan.power * 0.6), vy: v.y * (1.5 + fan.power * 0.6), life: 14, size: 2, color: '#FFFFFF', drag: 1 });
+        }
+      }
       for (const f of game.fighters) {
         if (!f.alive) continue;
         const sp = Math.hypot(f.lvx, f.lvy);

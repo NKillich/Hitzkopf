@@ -923,7 +923,9 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   (`settings.feel`, vom Beamer per `applyFeel` übernommen).
 - Map-Bau: Karte hat `lines` und `boxes` (Kästen: Oberseite = Plattform, Seiten = Wände, `virtual` = im Spiel sichtbar, `gen` = vom Generator).
   Maße in H (Figurenhöhe) und Erreichbarkeits-Check in `shared/analyze.ts` (Sprungweite per Simulation), Generator `shared/generate.ts`,
-  HUD-Größe/-Position `shared/hud.ts` (`settings.hud`), Kasten-Hilfen `shared/boxes.ts`.
+  HUD-Größe (stufenlos)/-Position/feste Positionen `shared/hud.ts` (`settings.hud`), Kasten-Hilfen `shared/boxes.ts`. Generator ist abgeschaltet (`GENERATOR_ENABLED`).
+- Gefahren (`shared/hazards.ts`): `map.lava`, `saws`, `fans`, `portals`, `MapBox.move` (bewegte Plattform, nur virtuell); Spiellogik in `Game.stepHazards/stepMovers`,
+  Sudden Death in `Game.checkSuddenDeath` (`settings.suddenDeath`, nur Zeitlimit > 90 s). `Fighter.takeHit(null, …)` = Treffer durch die Umgebung.
 - Eigene Physik (60 Hz, Welt 480 × 270, gezeichnet ×4), Balancing zentral in `shared/config.ts`, Tests `npm test`, Typprüfung `npm run typecheck:brawlers`.
 - Figuren statisch in `public/beamer-brawlers/characters/<id>/character.json` + Eintrag in `index.json` (optional Sprite-Sheet), 8 Platzhalter aus dem Design.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.

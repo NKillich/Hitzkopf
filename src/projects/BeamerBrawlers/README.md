@@ -73,10 +73,23 @@ Kampfzone 45–65 % der Bildbreite, 15–25 % freier Rand.
 Hauptplattform aus erreichbar ist. Nicht erreichbare Plattformen sind in der Regie und am Beamer rot markiert, die Seitenleiste
 nennt Lücke und maximale Weite. Dazu Hinweise zu fehlender Hauptplattform, zu schmalen/breiten Plattformen und zu enger Stapelung.
 
-**Generator:** „Ergänzen“ legt – falls keine Hauptplattform (≥ 7 H) da ist – eine an und fügt Plattformen nach den Maßregeln hinzu
-(virtuell, von der Hauptplattform erreichbar, optional symmetrisch). Echte Objekte, die nicht erreichbar sind, bekommen
-Trittsteine. Vorlagen: Zufall, Etagen, Kompakt, Nur Haupt; „Würfeln“ erzeugt eine andere Variante, „Entfernen“ löscht nur die
-erzeugten Plattformen.
+**Generator:** Der Code (`shared/generate.ts`) ist vorhanden, die Oberfläche ist vorerst **abgeschaltet** (`GENERATOR_ENABLED = false`).
+
+**Gefahren und Dynamik** (Regie, Abschnitt „Gefahren & Dynamik“: hinzufügen, dann mit der Auswahl ziehen):
+
+| Element | Verhalten |
+|---|---|
+| **Lava** | Linie ziehen, alles darunter ist Lava (Treffer: 8 % Schaden und Schleudern nach oben, kurze Sperre). Steigt nicht, langsam oder erst im Sudden Death. |
+| **Kreissäge** | Fährt zwischen zwei Endpunkten hin und her (Tempo in H/s, Radius in H; Tempo 0 = steht). Treffer: 7 % Schaden und Rückstoß. |
+| **Turbine** | Windfeld (Rechteck) mit Richtung, Stärke 1–3 und Takt „an/aus“ in Sekunden (aus „nie“ = immer an). |
+| **Portale** | Paar A/B, Geschwindigkeit bleibt erhalten, 50 Frames Sperre gegen Zurückspringen. |
+| **Bewegte Plattform** | Nur virtuelle Kästen: Weg (H), Dauer hin+zurück. Figuren fahren mit, kein Kantengriff. |
+
+Gefahren zählen nicht für den Erreichbarkeits-Check.
+
+**Sudden Death:** Mit Zeitlimit über 90 s: In der letzten Minute alle auf 200 %, rotes Pulsieren am Rand, Banner, Sirene und Ticken in den letzten 10 Sekunden. Es steigt Lava von unten (oder deine Lava mit „steigt im Sudden Death“). In der Regie unter „Spiel“ abschaltbar.
+
+**HUD:** Größe stufenlos per Regler, **feste Positionen** (Unten, Oben, Ecken) oder einzeln mit dem Werkzeug „HUD“ ziehen.
 
 Weitere Optionen: Weltmaßstab (0,25× bis 3×), Rahmen + Gitter am Beamer, Plattformen im Spiel zeigen, ganze Map verschieben/skalieren,
 Testlauf mit der Tastatur. Maps werden in Firestore (`bbMaps`) und im Beamer-Browser gespeichert. Der Beamer zeigt im Editor

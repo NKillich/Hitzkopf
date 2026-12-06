@@ -3,7 +3,7 @@ import { analyzeMap, GUIDE, maxRiseH, reachH, surfacesOf, unitH } from '../share
 import { DEFAULT_STATS } from '../shared/config';
 import { moveBox, resizeBox } from '../shared/boxes';
 import { DEFAULT_GEN, generate, withoutGenerated } from '../shared/generate';
-import { DEFAULT_HUD, HUD_BASE, hudRects, sanitizeHud } from '../shared/hud';
+import { applyHudPreset, DEFAULT_HUD, HUD_BASE, HUD_SCALE, hudRects, sanitizeHud } from '../shared/hud';
 import { emptyMap, sanitizeMap, toSegments, type MapBox, type MapData } from '../shared/map';
 import { BTN } from '../shared/protocol';
 import { Game } from '../display/game/game';
@@ -225,8 +225,34 @@ describe('HUD', () => {
   });
 
   it('sanitizeHud begrenzt Größe und ignoriert Unsinn', () => {
-    expect(sanitizeHud({ size: 9 }).size).toBe(1);
+    expect(sanitizeHud({ size: 9 }).size).toBe(HUD_SCALE.max);
+    expect(sanitizeHud({ size: 0.01 }).size).toBe(HUD_SCALE.min);
     expect(sanitizeHud({ size: 'x' }).size).toBe(DEFAULT_HUD.size);
     expect(sanitizeHud({ pos: ['a', { x: 'q' }] }).pos).toEqual([null, null, null, null]);
+  });
+});
+
+describe('HUD feste Positionen', () => {
+  it('Ecken: vier feste Positionen innerhalb des Bildes', () => {
+    const hud = applyHudPreset({ ...DEFAULT_HUD, size: 0.5 }, 'ecken');
+    const r = hudRects(hud, [0, 1, 2, 3]);
+    for (const c of r) {
+      expect(c.x).toBeGreaterThanOrEqual(0);
+      expect(c.x + c.w).toBeLessThanOrEqual(1920);
+      expect(c.y + c.h).toBeLessThanOrEqual(1080);
+    }
+    expect(r[0].x).toBeLessThan(100);
+    expect(r[1].x).toBeGreaterThan(1500);
+    expect(r[2].y).toBeGreaterThan(800);
+  });
+
+  it('Oben: Reihe am oberen Rand; Unten setzt zurück', () => {
+    const top = applyHudPreset({ ...DEFAULT_HUD, size: 0.7 }, 'oben');
+    expect(hudRects(top, [0, 1, 2, 3])[0].y).toBeLessThan(60);
+    expect(applyHudPreset(top, 'unten').pos).toEqual([null, null, null, null]);
+  });
+
+  it('Größe ist stufenlos', () => {
+    expect(sanitizeHud({ size: 0.63 }).size).toBeCloseTo(0.63);
   });
 });

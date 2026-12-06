@@ -7,7 +7,7 @@ import { loadCharacters, loadSpriteSheet, type CharacterData } from '../common/f
 import { save } from '../common/net';
 import { Hub } from '../host/hub';
 import { initLan, lanState, onLanState, requestLan } from '../net/lan';
-import { sfx, unlockAudio, audioReady } from './audio';
+import { sfx, startSiren, stopSiren, unlockAudio, audioReady } from './audio';
 import { Fx } from './fx';
 import type { FighterInfo, GameEvent } from './game/fighter';
 import { Game } from './game/game';
@@ -142,6 +142,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
       case 'editor':
       case 'results':
         if (phase === 'results') sfx.win();
+        stopSiren();
         game = null;
         fx.reset();
         hud.clear();
@@ -159,7 +160,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         break;
       }
       case 'countdown':
-        game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit });
+        game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit, sudden: st.settings.suddenDeath });
         fx.reset();
         fx.scale = game.scale;
         resultsSent = false;
@@ -168,7 +169,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         break;
       case 'game':
         if (!game) {
-          game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit });
+          game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit, sudden: st.settings.suddenDeath });
           fx.scale = game.scale;
         }
         break;
@@ -220,6 +221,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
   let last = performance.now();
   let statusT = 0;
   let raf = 0;
+  let lastTickSec = -1;
 
   function running(): boolean {
     if (!st || !game) return false;
@@ -245,6 +247,11 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     if (running() && game) {
       pumpKeyboard();
       game.step();
+      const tl = game.timeLeft;
+      if (tl >= 0 && tl <= 10 && Math.ceil(tl) !== lastTickSec && game.frame > 1) {
+        lastTickSec = Math.ceil(tl);
+        if (lastTickSec > 0) sfx.tick(lastTickSec <= 3);
+      }
       for (const e of game.drainEvents()) handleEvent(e);
       if (game.over && !resultsSent && game.overTimer > 100) {
         resultsSent = true;
@@ -263,6 +270,16 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         break;
       case 'walljump':
         sfx.jump();
+        break;
+      case 'burn':
+        sfx.burn();
+        break;
+      case 'portal':
+        sfx.portal();
+        break;
+      case 'suddenDeath':
+        sfx.suddenStart();
+        startSiren();
         break;
       case 'ledge':
         sfx.blip();
@@ -408,6 +425,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     offLan();
     cancelAnimationFrame(raf);
     clearInterval(soundTimer);
+    stopSiren();
     clearTimeout(toastTimer);
     window.removeEventListener('resize', fit);
     window.removeEventListener('keydown', onKeyDown);

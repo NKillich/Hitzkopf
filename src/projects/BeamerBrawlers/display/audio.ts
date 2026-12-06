@@ -103,4 +103,33 @@ export const sfx = {
   countdown: (last: boolean) => tone('square', last ? 880 : 440, last ? 880 : 440, last ? 0.5 : 0.15, 0.18),
   win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('square', f, f, 0.16, 0.12, i * 0.12)),
   blip: () => tone('square', 660, 660, 0.04, 0.06),
+  burn: () => {
+    noise(0.25, 0.3, 3500, 300);
+    tone('sawtooth', 220, 60, 0.3, 0.14);
+  },
+  portal: () => {
+    tone('sine', 300, 1200, 0.18, 0.16);
+    tone('sine', 1200, 300, 0.18, 0.12, 0.12);
+  },
+  suddenStart: () => {
+    tone('sawtooth', 110, 55, 1.2, 0.3);
+    noise(0.8, 0.25, 800, 120);
+    [0, 0.25, 0.5].forEach((d) => tone('square', 880, 880, 0.18, 0.15, d));
+  },
+  tick: (last: boolean) => tone('square', last ? 1200 : 900, last ? 1200 : 900, 0.06, 0.12),
 };
+
+// Sirene für Sudden Death: zwei Töne im Wechsel
+let siren = 0;
+export function startSiren() {
+  if (siren) return;
+  let hi = false;
+  siren = window.setInterval(() => {
+    hi = !hi;
+    tone('square', hi ? 740 : 520, hi ? 740 : 520, 0.3, 0.07);
+  }, 450);
+}
+export function stopSiren() {
+  if (siren) clearInterval(siren);
+  siren = 0;
+}

@@ -26,6 +26,8 @@ export interface Settings {
   feel: Partial<Feel>;
   /** Größe und Position der Prozent-/Leben-Anzeigen */
   hud: HudSettings;
+  /** Sudden Death in der letzten Minute (nur mit Zeitlimit über 90 s) */
+  suddenDeath: boolean;
 }
 
 export interface ResultRow {
@@ -71,6 +73,9 @@ export interface EditorSelection {
   /** ausgewählter Kasten und ggf. dessen Anfasser (tl, t, tr, l, r, bl, b, br) */
   box?: string | null;
   handle?: string | null;
+  /** ausgewählte Gefahr: 'lava' oder die id einer Säge/Turbine/eines Portals, ggf. Endpunkt */
+  haz?: string | null;
+  hpt?: 'a' | 'b' | null;
 }
 
 /** Kompakter Input: [x, y, Buttons]. x/y = -100..100, Buttons als Bitmaske. */

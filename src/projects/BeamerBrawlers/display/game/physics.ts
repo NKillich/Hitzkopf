@@ -180,7 +180,7 @@ export function ledgesOf(segs: Segment[]): Ledge[] {
   if (hit) return hit;
   const out: Ledge[] = [];
   for (const s of segs) {
-    if (s.kind !== 'floor') continue;
+    if (s.kind !== 'floor' || s.moving) continue;
     for (const side of [-1, 1] as const) {
       const x = side === -1 ? s.x1 : s.x2;
       const y = side === -1 ? s.y1 : s.y2;

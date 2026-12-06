@@ -1,4 +1,5 @@
 import { PHYS, WORLD } from './config';
+import { sanitizeFans, sanitizeLava, sanitizeMover, sanitizePortals, sanitizeSaws, type Fan, type Lava, type Mover, type Portal, type Saw } from './hazards';
 
 /** Punkt in normalisierten Koordinaten (0..1, bezogen auf das 16:9-Bild). */
 export interface NPoint {
@@ -34,6 +35,8 @@ export interface MapBox {
   virtual: boolean;
   /** vom Generator erzeugt (wird beim Neu-Erzeugen ersetzt) */
   gen?: boolean;
+  /** Bewegte Plattform (nur virtuelle Kästen, ohne Seitenwände) */
+  move?: Mover;
 }
 
 export interface MapData {
@@ -44,6 +47,11 @@ export interface MapData {
   /** Kästen (optional, ältere Maps haben keine) */
   boxes: MapBox[];
   spawns: NPoint[];
+  /** Gefahren und Dynamik (alle optional) */
+  lava?: Lava | null;
+  saws?: Saw[];
+  fans?: Fan[];
+  portals?: Portal[];
 }
 
 export const MAX_BOXES = 80;
@@ -53,7 +61,7 @@ export const MAX_SPAWNS = 4;
 export const SCALE_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 
 export function emptyMap(name = 'Neue Map'): MapData {
-  return { name, scale: 1, lines: [], boxes: [], spawns: [] };
+  return { name, scale: 1, lines: [], boxes: [], spawns: [], lava: null, saws: [], fans: [], portals: [] };
 }
 
 export function demoMap(): MapData {
@@ -100,6 +108,7 @@ export function sanitizeMap(raw: unknown): MapData | null {
       ? r.boxes.slice(0, MAX_BOXES).map((b, i) => {
           const bx = clamp01(num(b?.x)),
             by = clamp01(num(b?.y));
+          const move = b?.virtual === true ? sanitizeMover(b?.move) : undefined;
           return {
             id: typeof b?.id === 'string' ? b.id : 'b' + i,
             x: bx,
@@ -107,13 +116,18 @@ export function sanitizeMap(raw: unknown): MapData | null {
             w: Math.max(0.002, Math.min(1 - bx, num(b?.w, 0.1))),
             h: Math.max(0.002, Math.min(1 - by, num(b?.h, 0.05))),
             top: (b?.top === 'solid' ? 'solid' : 'pass') as LineType,
-            walls: b?.walls !== false,
+            walls: move ? false : b?.walls !== false,
             virtual: b?.virtual === true,
+            ...(move ? { move } : {}),
             ...(b?.gen ? { gen: true } : {}),
           };
         })
       : [],
     spawns: Array.isArray(r.spawns) ? r.spawns.slice(0, MAX_SPAWNS).map(pt) : [],
+    lava: sanitizeLava(r.lava),
+    saws: sanitizeSaws(r.saws),
+    fans: sanitizeFans(r.fans),
+    portals: sanitizePortals(r.portals),
   };
 }
 
@@ -137,6 +151,8 @@ export interface Segment {
   kind: SegKind;
   /** gehört zu einem Kasten (id des Kastens) */
   box?: string;
+  /** bewegt sich (Plattform fährt) – keine Kante zum Greifen */
+  moving?: boolean;
 }
 
 /** Wandelt die normalisierte Map in Welt-Segmente um (Böden links→rechts sortiert). */
@@ -161,8 +177,8 @@ export function toSegments(map: MapData): Segment[] {
       x2 = (b.x + b.w) * WORLD.W,
       y1 = b.y * WORLD.H,
       y2 = (b.y + b.h) * WORLD.H;
-    out.push({ id: b.id + ':t', x1, y1, x2, y2: y1, type: b.top, kind: 'floor', box: b.id });
-    if (b.walls) {
+    out.push({ id: b.id + ':t', x1, y1, x2, y2: y1, type: b.top, kind: 'floor', box: b.id, ...(b.move ? { moving: true } : {}) });
+    if (b.walls && !b.move) {
       out.push({ id: b.id + ':l', x1, y1, x2: x1, y2, type: 'solid', kind: 'wall', box: b.id });
       out.push({ id: b.id + ':r', x1: x2, y1, x2, y2, type: 'solid', kind: 'wall', box: b.id });
     }

@@ -9,6 +9,9 @@ import type { MapBox, MapData } from './map';
 //  aus erreichbar sind. Rein regelbasiert, mit Zufall („Würfeln“) über `seed`.
 // =====================================================================
 
+/** Der Generator ist vorerst abgeschaltet (Oberfläche in der Regie ausgeblendet); der Code und die Tests bleiben. */
+export const GENERATOR_ENABLED = false;
+
 export type Template = 'auto' | 'etagen' | 'kompakt' | 'final';
 
 export const TEMPLATES: { id: Template; name: string; text: string }[] = [
