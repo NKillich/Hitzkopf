@@ -42,6 +42,8 @@ export interface RoomState {
   joinUrl: string;
   lanUrls: string[];
   paused: boolean;
+  /** Ist eine Regie (Host-Laptop) verbunden? Dann ist kein Handy Host. */
+  regie: boolean;
 }
 
 /** Live-Status eines Spielers während des Matches (Display → Handys). */
@@ -67,6 +69,9 @@ export type InputPacket = [number, number, number];
 
 export const BTN = { JUMP: 1, ATTACK: 2, SPECIAL: 4 } as const;
 
+/** Spieler-ID der Testfigur, die die Regie per Tastatur steuert */
+export const REGIE_FIGHTER = 'regie';
+
 export type HostCommand =
   | { type: 'start' }
   | { type: 'test' }
@@ -74,7 +79,8 @@ export type HostCommand =
   | { type: 'again' }
   | { type: 'lobby' }
   | { type: 'pause' }
-  | { type: 'editor'; open: boolean };
+  | { type: 'editor'; open: boolean }
+  | { type: 'kick'; id: string };
 
 export interface MapListEntry {
   name: string;

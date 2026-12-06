@@ -2,7 +2,7 @@ import '../common/base.css';
 import './display.css';
 import { FPS, RULES } from '../shared/config';
 import { sanitizeMap, type MapData } from '../shared/map';
-import { BTN, PLAYER_COLORS, type EditorSelection, type InputPacket, type Phase, type RoomState } from '../shared/protocol';
+import { BTN, PLAYER_COLORS, REGIE_FIGHTER, type EditorSelection, type InputPacket, type Phase, type RoomState } from '../shared/protocol';
 import { loadCharacters, loadSpriteSheet, type CharacterData } from '../common/figure';
 import { save } from '../common/net';
 import { Hub } from '../host/hub';
@@ -143,8 +143,12 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         countdown.running = false;
         break;
       case 'test': {
-        const host = st.hostId ? [st.hostId] : [];
-        game = new Game(st.map, fighterInfos(host), { lives: 99, timeLimit: 0, test: true });
+        // Regie testet mit der Tastatur am Laptop, sonst der Handy-Host
+        const first = chars.values().next().value!;
+        const testers: FighterInfo[] = st.regie
+          ? [{ id: REGIE_FIGHTER, name: 'TEST', slot: 0, color: PLAYER_COLORS[0].main, char: first }]
+          : fighterInfos(st.hostId ? [st.hostId] : []);
+        game = new Game(st.map, testers, { lives: 99, timeLimit: 0, test: true });
         fx.reset();
         fx.scale = game.scale;
         break;
@@ -177,15 +181,18 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
       case 'lobby': {
         const qr = await qrSvg(s.joinUrl);
         if (st !== s || !alive) return;
-        html = lobbyHtml(s, chars, qr, lanState());
-        key += JSON.stringify([s.players, s.joinUrl, s.hostId, lanState()]);
+        html = lobbyHtml(s, chars, qr, lanState(), hub.pin);
+        key += JSON.stringify([s.players, s.joinUrl, s.hostId, lanState(), s.regie]);
         break;
       }
       case 'editor':
-      case 'test':
-        html = editorHtml(s, s.phase === 'test');
-        key += JSON.stringify([s.map.name, s.map.scale, s.settings.calibration, s.hostId]);
+      case 'test': {
+        const qr = await qrSvg(s.joinUrl);
+        if (st !== s || !alive) return;
+        html = editorHtml(s, s.phase === 'test', chars, qr);
+        key += JSON.stringify([s.map.name, s.map.scale, s.settings.calibration, s.hostId, s.regie, s.players]);
         break;
+      }
       case 'countdown':
         html = countdownHtml(countdown.n);
         key += countdown.n;

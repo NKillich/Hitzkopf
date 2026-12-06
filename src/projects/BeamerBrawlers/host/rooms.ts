@@ -24,7 +24,11 @@ export type JoinResult = { ok: true; player: PlayerInfo } | { ok: false; error: 
  */
 export class Room {
   phase: Phase = 'lobby';
+  /** Handy-Host (nur Notlösung, wenn keine Regie verbunden ist) */
   hostId: string | null = null;
+  /** Regie (Host-Laptop): Kennung + ob gerade verbunden */
+  regieId: string | null = null;
+  regieConnected = false;
   players: PlayerInfo[] = [];
   settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false };
   map: MapData = demoMap();
@@ -47,6 +51,7 @@ export class Room {
       code: this.code,
       phase: this.phase,
       hostId: this.hostId,
+      regie: this.regieConnected,
       players: this.players,
       settings: this.settings,
       map: this.map,
@@ -127,12 +132,26 @@ export class Room {
     if (host?.connected) return;
     const next = this.players.find((p) => p.connected);
     this.hostId = next?.id ?? host?.id ?? null;
-    if (this.phase === 'editor' || this.phase === 'test') this.phase = 'lobby';
+    if (!this.regieConnected && (this.phase === 'editor' || this.phase === 'test')) this.phase = 'lobby';
     this.onChange();
   }
 
+  /** Host-Rechte: die Regie – oder, solange keine Regie verbunden ist, der Handy-Host. */
   isHost(id: string) {
+    if (this.regieConnected) return id === this.regieId;
     return this.hostId === id;
+  }
+
+  setRegie(id: string | null, connected: boolean) {
+    this.regieId = id;
+    this.regieConnected = connected;
+    this.onChange();
+  }
+
+  /** Spieler entfernen (Regie) */
+  kick(id: string) {
+    if (!this.get(id)) return;
+    this.remove(id);
   }
 
   profile(id: string, data: Partial<Pick<PlayerInfo, 'name' | 'slot' | 'figure' | 'ready'>>) {
@@ -191,7 +210,7 @@ export class Room {
         else return false;
         break;
       case 'test':
-        if (this.phase !== 'editor') return false;
+        if (this.phase !== 'editor' && this.phase !== 'lobby') return false;
         this.phase = 'test';
         break;
       case 'testEnd':
@@ -200,7 +219,7 @@ export class Room {
         break;
       case 'start':
       case 'again':
-        if (!['lobby', 'results', 'editor'].includes(this.phase)) return false;
+        if (!['lobby', 'results', 'editor', 'test'].includes(this.phase)) return false;
         if (!this.canStart().ok) return false;
         this.phase = 'countdown';
         this.results = null;
@@ -210,6 +229,9 @@ export class Room {
         this.phase = 'lobby';
         this.paused = false;
         break;
+      case 'kick':
+        this.kick(cmd.id);
+        return false;
       case 'pause':
         if (this.phase !== 'game') return false;
         this.paused = !this.paused;
