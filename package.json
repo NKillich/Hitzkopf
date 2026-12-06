@@ -13,7 +13,8 @@
     "deploy": "gh-pages -d dist",
     "deploy:rules": "firebase deploy --only firestore:rules",
     "test": "vitest run",
-    "typecheck:timerun": "tsc -p src/projects/TimeRun"
+    "typecheck:timerun": "tsc -p src/projects/TimeRun",
+    "typecheck:brawlers": "tsc -p src/projects/BeamerBrawlers"
   },
   "dependencies": {
     "@fontsource/chakra-petch": "^5.3.1",

@@ -24,7 +24,7 @@ const GROUPS = [
             { id: 'testify', name: 'Testify', emoji: '🧩', tint: '#C791FF', description: 'Wie gut kennt ihr euch? Zwei Handys, eine Frage pro Runde.' },
             { id: 'hitzkopf', name: 'Hitzkopf', emoji: '🔥', tint: '#FF3B30', description: 'Das explosive Partyspiel' },
             { id: 'quizroyale', name: 'Quiz Royale', emoji: '🧠', tint: '#C04CFD', description: 'Quiz mit Upgrades & Charakteren' },
-            { id: 'beamerbrawlers', name: 'Beamer Brawlers', emoji: '🥊', tint: '#FF3B3B', description: 'Platform-Fighter an der Wand – Handys sind die Controller. Läuft lokal mit Laptop + Beamer.' }
+            { id: 'beamerbrawlers', name: 'Beamer Brawlers', emoji: '🥊', tint: '#FF3B3B', description: 'Platform-Fighter an der Wand: Laptop an den Beamer, Handys sind die Controller.' }
         ]
     },
     {

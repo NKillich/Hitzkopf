@@ -1,0 +1,29 @@
+{
+  "note": "Neue Figur: Ordner mit character.json anlegen und hier eintragen. sprites: true, wenn sprites.png + sprites.json im Ordner liegen.",
+  "characters": [
+    {
+      "id": "niklas"
+    },
+    {
+      "id": "marie"
+    },
+    {
+      "id": "tobi"
+    },
+    {
+      "id": "jonas"
+    },
+    {
+      "id": "lea"
+    },
+    {
+      "id": "kai"
+    },
+    {
+      "id": "rudi"
+    },
+    {
+      "id": "sophie"
+    }
+  ]
+}

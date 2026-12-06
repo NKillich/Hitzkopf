@@ -104,6 +104,33 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Beamer Brawlers: Verbindungsaufbau Handy ↔ Beamer (WebRTC-Angebote/-Antworten).
+    // Danach laufen alle Daten direkt im WLAN, hier liegen nur kurzlebige Signal-Dokumente:
+    // room_CODE (vom Beamer) und peer_CODE_SPIELERID (vom Handy, Antwort vom Beamer).
+    match /bbSignal/{docId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+                    && docId.matches('(room_[A-Z0-9]{4}|peer_[A-Z0-9]{4}_[a-z0-9]{6,24})')
+                    && request.resource.data.keys().size() <= 10
+                    && request.resource.data.get('offer', '').size() < 20000
+                    && request.resource.data.get('answer', '').size() < 20000;
+      allow delete: if request.auth != null;
+    }
+
+    // Beamer Brawlers: gespeicherte Maps (für alle lesbar, Schreiben mit Login, Größe begrenzt)
+    match /bbMaps/{mapId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+                    && mapId.matches('bbmap_[a-z0-9-]{1,40}')
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() <= 40
+                    && request.resource.data.lines is list
+                    && request.resource.data.lines.size() <= 200
+                    && request.resource.data.spawns is list
+                    && request.resource.data.spawns.size() <= 4;
+      allow delete: if request.auth != null;
+    }
+
     // Quiz Royale Lobbies
     match /quizLobbies/{lobbyId} {
       allow read: if request.auth != null;

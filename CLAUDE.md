@@ -906,14 +906,15 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 
 
 
-### Beamer Brawlers (`beamer-brawlers/`, eigenes Node-Projekt, Kategorie Spiele)
-- Lokaler Platform-Fighter: Laptop = Server + Beamer-Seite (`/display`), Handys = Controller (`/play`). Läuft **nicht** auf GitHub Pages,
-  eigenes `package.json`, Start mit `npm run dev` im Ordner (Port 5190, 5180 belegt der Hitzkopf-Dev-Server). Anleitung: `beamer-brawlers/README.md`.
-- Auf der Hitzkopf-Seite nur als Kachel „Party & Quiz“ → Infoseite `#beamer-brawlers` (`src/projects/BeamerBrawlers/`, Styles unter `.bbw`,
-  Figuren per `import.meta.glob` direkt aus `beamer-brawlers/public/assets/characters/`). Links zeigen auf `main` im GitHub-Repo.
+### Beamer Brawlers (`#beamer-brawlers` = Beamer, `#brawler/CODE` = Handy, Kachel „Party & Quiz“)
+- Platform-Fighter für Beamer + Handys, komplett im Browser: **TypeScript** in `src/projects/BeamerBrawlers/` (wie TimeRun ohne Phaser,
+  eigenes Canvas), React-Hülle `BeamerBrawlers.jsx` lädt Beamer (`display/`) bzw. Handy (`play/`) erst beim Öffnen. Anleitung im README dort.
+- **Beamer-Browser = Server** (`host/hub.ts` + `host/rooms.ts`), Handys verbinden sich per **WebRTC direkt im WLAN** (`net/`).
+  Firestore nur für den Verbindungsaufbau (`bbSignal`: `room_CODE`, `peer_CODE_PID`) und Maps (`bbMaps`, Dok.-ID `bbmap_<slug>`).
+  Keine Notlösung über Firestore (bewusst, zu träge). Test ohne veröffentlichte Regeln: `localStorage.bb_dev_col = 'lobbies'`, danach aufräumen.
+- Raumcodes ohne in Pixelify verwechselbare Zeichen (B/8, Z/2, S/5, O/0, I/1).
 - Design nach Design-Canvas „Projection Brawler“ (Pixelify Sans/Chakra Petch, Schwarz = kein Licht, Spielerfarben Blau/Orange/Gelb/Cyan mit Symbol).
-- TypeScript + Vite (Middleware im eigenen Node-Server) + socket.io. Beamer simuliert (eigene Physik, 60 Hz, Welt 480 × 270, gezeichnet ×4),
-  Handys schicken nur Inputs. Balancing zentral in `shared/config.ts`, Tests `npm test` (Vitest) und `npm run typecheck`.
-- Figuren datengetrieben in `public/assets/characters/<id>/character.json` (+ optional `sprites.png`/`sprites.json`), 8 Platzhalter aus dem Design.
-- Maps als JSON in `beamer-brawlers/maps/`, Koordinaten normalisiert (0..1). Linien > 45° = Wand.
+  Alle Styles unter `.bbx` (`.bbx.bbx .klasse`, damit die globalen button/input/h1-Stile aus App.css nicht greifen), Body-Klassen `bb-…`.
+- Eigene Physik (60 Hz, Welt 480 × 270, gezeichnet ×4), Balancing zentral in `shared/config.ts`, Tests `npm test`, Typprüfung `npm run typecheck:brawlers`.
+- Figuren statisch in `public/beamer-brawlers/characters/<id>/character.json` + Eintrag in `index.json` (optional Sprite-Sheet), 8 Platzhalter aus dem Design.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.

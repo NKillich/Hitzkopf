@@ -1,0 +1,266 @@
+import QRCode from 'qrcode';
+import { PLAYER_COLORS, damageColor, type PlayerInfo, type RoomState } from '../shared/protocol';
+import { figureImage, type CharacterData } from '../common/figure';
+import { icon, SLOT_SYMBOL } from '../common/icons';
+import { esc } from '../common/net';
+import type { Game } from './game/game';
+
+// =====================================================================
+//  Beamer-Screens als DOM über dem Canvas (Koordinaten = 1920 × 1080).
+// =====================================================================
+
+const qrCache = new Map<string, string>();
+export async function qrSvg(url: string): Promise<string> {
+  const hit = qrCache.get(url);
+  if (hit) return hit;
+  const svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#FFFFFF' } });
+  const sized = svg.replace('<svg', '<svg width="380" height="380" shape-rendering="crispEdges"');
+  qrCache.set(url, sized);
+  return sized;
+}
+
+function charOf(chars: Map<string, CharacterData>, id: string) {
+  return chars.get(id) ?? chars.values().next().value!;
+}
+
+export function badge(slot: number, size = 40, withSym = true) {
+  const c = PLAYER_COLORS[slot] ?? PLAYER_COLORS[0];
+  return `<span class="px badge" style="background:${c.main};font-size:${size}px;padding:${size * 0.15}px ${size * 0.3}px">${
+    withSym ? icon(SLOT_SYMBOL[slot] ?? 'circle', Math.round(size * 0.8), '#000') : ''
+  }P${slot + 1}</span>`;
+}
+
+// ---------------------------------------------------------------------
+//  Lobby
+// ---------------------------------------------------------------------
+export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: string): string {
+  const players = st.players;
+  const connected = players.filter((p) => p.connected);
+  const allReady = connected.length > 0 && connected.every((p) => p.ready);
+  const host = players.find((p) => p.id === st.hostId);
+  let status = 'CODE SCANNEN!';
+  if (connected.length) status = allReady ? 'WARTE AUF HOST' : 'WARTE AUF SPIELER';
+  const url = st.joinUrl.replace(/^https?:\/\//, '').replace(/#.*$/, '');
+  const slots = [0, 1, 2, 3]
+    .map((slot) => {
+      const p = players.find((q) => q.slot === slot);
+      return slotHtml(slot, p, p ? charOf(chars, p.figure) : undefined, p?.id === st.hostId);
+    })
+    .join('');
+  return `
+  <div class="abs" style="left:96px;top:70px">
+    <div class="abs burst-red" style="left:760px;top:-60px;width:260px;height:260px"></div>
+    <div class="abs burst-yellow" style="left:815px;top:-5px;width:150px;height:150px"></div>
+    <div class="px rel" style="font-size:84px;line-height:1;letter-spacing:10px">BEAMER</div>
+    <div class="px rel" style="font-size:200px;line-height:.9;text-shadow:8px 8px 0 #FF3B3B,16px 16px 0 #8A1020">BRAWLERS</div>
+  </div>
+  <div class="abs" style="left:100px;top:380px;display:flex;align-items:center;gap:24px">
+    <div class="blink" style="width:28px;height:28px;background:#FF3B3B"></div>
+    <span class="px" style="font-size:56px">${status}</span>
+    <span class="tx" style="font-size:34px;font-weight:600;color:#A0A0C0">${connected.length} / 4 Spieler da</span>
+  </div>
+  <div class="abs tx" style="left:104px;top:470px;font-size:30px;font-weight:600;color:#A0A0C0">
+    Oder: <span class="px" style="color:#fff">${esc(url)}</span> → Beamer Brawlers → Mitspielen${host ? ` · Host: <span class="px" style="color:#FFE14D">${esc(host.name)}</span>` : ''}
+  </div>
+  <div class="abs" style="left:1420px;top:52px;width:400px;height:400px;background:#fff;display:flex;align-items:center;justify-content:center">${qr}</div>
+  <div class="abs px" style="left:1340px;top:30px;background:#FF3B3B;color:#000;font-size:36px;padding:8px 16px;transform:rotate(-8deg)">SCAN MICH!</div>
+  <div class="abs px" style="left:1420px;top:474px;font-size:32px;color:#A0A0C0;letter-spacing:4px">RAUMCODE</div>
+  <div class="abs" style="left:1410px;top:512px;display:flex;gap:14px;transform:scale(.62);transform-origin:0 0">
+    ${st.code
+      .split('')
+      .map((ch) => `<div class="px frame-w" style="width:92px;height:116px;display:flex;align-items:center;justify-content:center;font-size:96px">${ch}</div>`)
+      .join('')}
+  </div>
+  ${slots}
+  <div class="abs tx" style="left:72px;top:1040px;font-size:22px;color:#6A6A88;font-weight:600">F = Vollbild · Klick = Ton an · Esc = zurück · Alle Handys ins selbe WLAN wie dieser Rechner</div>`;
+}
+
+function slotHtml(slot: number, p: PlayerInfo | undefined, c: CharacterData | undefined, isHost: boolean): string {
+  const left = 72 + slot * 452;
+  if (!p || !c) {
+    return `<div class="abs" style="left:${left}px;top:600px;width:420px;height:420px;box-shadow:0 -6px 0 0 #5A5A78,0 6px 0 0 #5A5A78,-6px 0 0 0 #5A5A78,6px 0 0 0 #5A5A78;display:flex;flex-direction:column;align-items:center">
+      <div class="px" style="align-self:stretch;height:64px;background:#1A1A28;color:#5A5A78;display:flex;align-items:center;gap:12px;padding:0 20px;font-size:40px">${icon(SLOT_SYMBOL[slot], 32, '#5A5A78')}P${slot + 1}</div>
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px">
+        <div class="blink">${icon('plus', 96, '#7A7A9A')}</div>
+        <div class="px" style="font-size:56px;color:#7A7A9A">FREI</div>
+        <div class="tx" style="font-size:30px;color:#8A8AA8;font-weight:600">Code scannen</div>
+      </div></div>`;
+  }
+  const col = PLAYER_COLORS[slot].main;
+  const state = !p.connected
+    ? `<div class="px blink" style="font-size:32px;color:#FF5A3D">VERBINDUNG WEG …</div>`
+    : p.ready
+      ? `<div class="px" style="display:flex;align-items:center;gap:10px;font-size:32px">${icon('check', 30, '#fff')}BEREIT</div>`
+      : `<div class="px blink" style="font-size:32px;color:#A0A0C0">WÄHLT FIGUR …</div>`;
+  return `<div class="abs" style="left:${left}px;top:600px;width:420px;height:420px;box-shadow:0 -6px 0 0 ${col},0 6px 0 0 ${col},-6px 0 0 0 ${col},6px 0 0 0 ${col};display:flex;flex-direction:column;align-items:center">
+    <div class="px" style="align-self:stretch;height:64px;background:${col};color:#000;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:40px">
+      <span style="display:flex;align-items:center;gap:12px">${icon(SLOT_SYMBOL[slot], 32, '#000')}P${slot + 1}</span>
+      ${isHost ? `<span style="display:flex;align-items:center;gap:8px">${icon('crown', 34, '#000')}HOST</span>` : ''}
+    </div>
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end">
+      <img src="${figureImage(c, col, 9)}" width="144" height="180" alt="" style="image-rendering:pixelated">
+      <div style="width:220px;height:6px;background:${col};margin-top:4px"></div>
+    </div>
+    <div class="px" style="font-size:56px;line-height:1.1;margin-top:10px">${esc(p.name)}</div>
+    <div style="height:52px;display:flex;align-items:center">${state}</div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------
+//  Editor (live) und Testlauf
+// ---------------------------------------------------------------------
+export function editorHtml(st: RoomState, test: boolean): string {
+  const host = st.players.find((p) => p.id === st.hostId);
+  return `
+  <div class="abs" style="left:48px;top:${st.settings.calibration ? 130 : 40}px;display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;align-items:center;gap:16px">
+      <span class="px" style="font-size:44px">${test ? 'TESTLAUF' : 'MAP-EDITOR'}</span>
+      <span class="px" style="display:flex;align-items:center;gap:10px;font-size:24px;background:#FF3B3B;color:#000;padding:6px 12px"><span class="blink" style="width:12px;height:12px;background:#000"></span>LIVE</span>
+    </div>
+    <div class="tx" style="font-size:28px;font-weight:600;color:#A0A0C0">${
+      test
+        ? `${esc(host?.name ?? 'Host')} testet die Plattformen · Zurück zum Editor am Handy`
+        : `${esc(host?.name ?? 'Host')} zeichnet am Handy · Map „${esc(st.map.name)}“`
+    }</div>
+  </div>
+  <div class="abs px" style="left:48px;bottom:36px;display:flex;align-items:center;gap:40px;font-size:26px;color:#A0A0C0">
+    <span style="display:flex;align-items:center;gap:14px"><span style="width:80px;height:8px;background:#fff"></span>FEST</span>
+    <span style="display:flex;align-items:center;gap:14px"><span style="width:80px;height:8px;background:repeating-linear-gradient(90deg,#fff 0 18px,transparent 18px 28px)"></span>DURCHLÄSSIG</span>
+    <span style="display:flex;align-items:center;gap:14px"><span style="width:8px;height:44px;background:#fff;transform:rotate(20deg)"></span>STEIL = WAND</span>
+    <span style="display:flex;align-items:center;gap:14px"><span style="width:30px;height:30px;background:#3D7BFF"></span>SPAWN</span>
+    <span>WELTMASSSTAB ${st.map.scale.toLocaleString('de-DE')}×</span>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------
+//  Countdown
+// ---------------------------------------------------------------------
+export function countdownHtml(n: number): string {
+  if (n > 0) {
+    return `<div class="abs center" style="left:0;top:0;width:1920px;height:900px">
+      <div class="rel center" style="width:600px;height:600px">
+        <div class="abs" style="left:40px;top:40px;width:520px;height:520px;border:16px solid #fff;transform:rotate(45deg);opacity:.25"></div>
+        <span class="px rel" style="font-size:520px;line-height:1;text-shadow:12px 12px 0 #FF3B3B,24px 24px 0 #8A1020">${n}</span>
+      </div></div>`;
+  }
+  return `<div class="abs center" style="left:0;top:0;width:1920px;height:900px">
+    <div class="rel center" style="width:1300px;height:760px">
+      <div class="abs burst-red" style="left:270px;top:0;width:760px;height:760px"></div>
+      <div class="abs burst-yellow" style="left:390px;top:120px;width:520px;height:520px"></div>
+      <span class="px rel shake" style="font-size:300px;line-height:1;color:#fff;text-shadow:10px 10px 0 #000,20px 20px 0 #8A1020">LOS!</span>
+    </div></div>`;
+}
+
+// ---------------------------------------------------------------------
+//  HUD im Spiel
+// ---------------------------------------------------------------------
+export class Hud {
+  el: HTMLElement;
+  private last = '';
+  constructor(parent: HTMLElement) {
+    this.el = document.createElement('div');
+    this.el.className = 'abs fill';
+    parent.appendChild(this.el);
+  }
+
+  update(game: Game, chars: Map<string, CharacterData>, figureOf: (id: string) => string, paused: boolean) {
+    const n = game.fighters.length;
+    const width = 420,
+      gap = 32;
+    const total = n * width + (n - 1) * gap;
+    const start = Math.round((1920 - total) / 2);
+    const cards = game.fighters
+      .map((f, i) => {
+        const col = PLAYER_COLORS[f.slot].main;
+        const pct = Math.round(f.pct);
+        const dcol = damageColor(pct);
+        const lives = game.opts.test
+          ? `<span class="px" style="font-size:34px;color:#A0A0C0">∞</span>`
+          : Array.from({ length: Math.max(game.opts.lives, f.stocks) }, (_, k) => icon(k < f.stocks ? 'heart' : 'heartEmpty', 30, k < f.stocks ? '#fff' : '#5A5A78')).join('');
+        const out = f.out;
+        const c = charOf(chars, figureOf(f.id));
+        return `<div class="abs ${f.koTimer > 0 ? 'blink' : ''}" style="left:${start + i * (width + gap)}px;top:906px;width:${width}px;height:146px;box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col};display:flex;gap:16px;padding:12px 16px 12px 12px;opacity:${out ? 0.35 : 1}">
+          <div style="width:112px;height:122px;flex:none;background:${col};display:flex;align-items:flex-end;justify-content:center;overflow:hidden">
+            <img src="${figureImage(c, col, 7, 13)}" width="112" height="91" alt="" style="image-rendering:pixelated">
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;min-width:0">
+            <div class="px" style="display:flex;align-items:center;gap:10px;font-size:32px;line-height:1;color:${col}">${icon(SLOT_SYMBOL[f.slot], 26, col)}P${f.slot + 1} <span style="color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span></div>
+            <div style="display:flex;align-items:flex-end;justify-content:space-between">
+              ${
+                out
+                  ? `<span class="px" style="font-size:56px;color:#A0A0C0">RAUS</span>`
+                  : `<div class="${pct >= 120 ? 'wob' : ''}" style="display:flex;align-items:baseline"><span class="px" style="font-size:84px;line-height:.85;color:${dcol}">${pct}</span><span class="px" style="font-size:40px;color:${dcol}">%</span></div>`
+              }
+              <div style="display:flex;gap:6px;padding-bottom:4px">${lives}</div>
+            </div>
+          </div></div>`;
+      })
+      .join('');
+    const tl = game.timeLeft;
+    const timer =
+      tl >= 0
+        ? `<div class="abs px" style="left:0;top:24px;width:1920px;text-align:center;font-size:56px;color:${tl < 10 ? '#FF3B3B' : '#fff'}">${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}</div>`
+        : '';
+    const pause = paused
+      ? `<div class="abs center" style="left:0;top:0;width:1920px;height:880px;background:rgba(0,0,0,.6)"><span class="px" style="font-size:200px;text-shadow:10px 10px 0 #FF3B3B">PAUSE</span></div>`
+      : '';
+    const html = cards + timer + pause;
+    if (html !== this.last) {
+      this.el.innerHTML = html;
+      this.last = html;
+    }
+  }
+
+  clear() {
+    this.el.innerHTML = '';
+    this.last = '';
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Siegerbildschirm
+// ---------------------------------------------------------------------
+export function winnerHtml(st: RoomState, chars: Map<string, CharacterData>): string {
+  const rows = st.results ?? [];
+  const winner = st.players.find((p) => p.id === rows[0]?.id);
+  const tie = rows.length > 1 && rows[1].place === 1;
+  const col = winner ? PLAYER_COLORS[winner.slot].main : '#fff';
+  const confetti = Array.from({ length: 40 }, (_, i) => {
+    const c = PLAYER_COLORS[i % 4].main;
+    const s = [12, 16, 20][i % 3];
+    const x = (i * 467) % 1880,
+      y = (i * 283) % 860;
+    return `<div class="abs" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px;background:${c};transform:rotate(${[0, 20, 45, -30][i % 4]}deg);opacity:.9"></div>`;
+  }).join('');
+  const table = rows
+    .map((r) => {
+      const p = st.players.find((q) => q.id === r.id);
+      if (!p) return '';
+      return `<div class="px" style="display:grid;grid-template-columns:90px 1fr 120px 160px;align-items:center;height:84px;font-size:44px;border-bottom:4px solid #2A2A3D">
+        <span style="color:${r.place === 1 ? '#FFE14D' : '#fff'}">${r.place}.</span>
+        <span style="display:flex;align-items:center;gap:16px">${badge(p.slot, 30)} ${esc(p.name)}</span>
+        <span style="text-align:right">${r.kos}</span>
+        <span style="text-align:right">${r.damage}%</span></div>`;
+    })
+    .join('');
+  const wc = winner ? charOf(chars, winner.figure) : undefined;
+  return `
+  <div class="abs" style="left:-200px;top:-300px;width:1600px;height:1600px;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,122,26,.22) 0deg 9deg,transparent 9deg 22deg)"></div>
+  ${confetti}
+  ${
+    wc && winner
+      ? `<div class="abs" style="left:250px;top:300px;width:300px;height:420px;display:flex;align-items:flex-end;justify-content:center">
+          <img src="${figureImage(wc, col, 18)}" width="288" height="360" alt="" style="image-rendering:pixelated"></div>
+         <div class="abs" style="left:230px;top:730px;width:340px;height:12px;background:${col}"></div>`
+      : ''
+  }
+  <div class="abs px" style="left:96px;top:60px;font-size:150px;line-height:1;color:#fff;text-shadow:8px 8px 0 #FF3B3B,16px 16px 0 #8A1020">${
+    tie ? 'UNENTSCHIEDEN!' : winner ? esc(winner.name) + ' GEWINNT!' : 'SPIELENDE'
+  }</div>
+  <div class="abs" style="left:820px;top:300px;width:1000px">
+    <div class="px" style="display:grid;grid-template-columns:90px 1fr 120px 160px;font-size:28px;color:#A0A0C0;letter-spacing:2px;padding-bottom:10px;border-bottom:4px solid #2A2A3D">
+      <span>#</span><span>SPIELER</span><span style="text-align:right">KOs</span><span style="text-align:right">SCHADEN</span></div>
+    ${table}
+  </div>
+  <div class="abs tx" style="left:820px;top:${320 + 84 * rows.length + 60}px;font-size:32px;font-weight:600;color:#A0A0C0;display:flex;align-items:center;gap:14px">${icon('phone', 32, '#A0A0C0')}Host entscheidet am Handy: Nochmal oder Zur Lobby</div>`;
+}
