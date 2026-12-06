@@ -1,0 +1,58 @@
+{
+  "id": "ketchupkid",
+  "name": "KETCHUP KID",
+  "archetype": "Chaot mit Tube",
+  "weight": 92,
+  "runSpeed": 2.5,
+  "airSpeed": 1.9,
+  "jumpHeight": 54,
+  "doubleJumpHeight": 46,
+  "fallSpeed": 0.98,
+  "damage": 1.0,
+  "knockback": 1.0,
+  "projectile": "hotdog",
+  "recovery": "sprung",
+  "weapon": {
+    "kind": "ketchup",
+    "moves": {
+      "jab": { "startup": 3, "active": 3, "recovery": 8, "damage": 4, "hitbox": { "x": 4, "y": -14, "w": 17, "h": 6 } },
+      "sweep": { "startup": 6, "active": 4, "recovery": 13, "damage": 7, "hitbox": { "x": -17, "y": -6, "w": 34, "h": 7 } },
+      "smash": { "startup": 9, "active": 5, "recovery": 24, "damage": 15, "kbGrowth": 1.05, "hitbox": { "x": 4, "y": -17, "w": 22, "h": 12 } }
+    }
+  },
+  "placeholder": {
+    "note": "T = Spielerfarbe (Oberteil). 16 x 20 Pixel.",
+    "palette": {
+      "a": "#C8281E",
+      "b": "#000000",
+      "f": "#F2C29B",
+      "g": "#FFFFFF",
+      "e": "#7A2E2E",
+      "o": "#D9825B",
+      "p": "#3E5C8A",
+      "d": "#F4F1E8"
+    },
+    "pixels": [
+      "................",
+      "....aaaaaaaa....",
+      "...aaaaaaaaaa...",
+      "..aaaaaaaaaaaa..",
+      "..ffffffffffff..",
+      "..fffbbffbbfff..",
+      "..fffbgffbgfff..",
+      "..ffoffffffoff..",
+      "...ffffeeffff...",
+      "....ffffffff....",
+      "......ffff......",
+      "...TTTTTTTTTT...",
+      "..TTTTTTTTTTTT..",
+      ".TTTTTTTTTTTTTT.",
+      ".TTTTTTTTTTTTTT.",
+      ".ff.TTTTTTTT.ff.",
+      "...pppppppppp...",
+      "...pppp..pppp...",
+      "...pppp..pppp...",
+      "..ddddd..ddddd.."
+    ]
+  }
+}
