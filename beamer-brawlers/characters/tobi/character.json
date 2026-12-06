@@ -1,0 +1,50 @@
+{
+  "id": "tobi",
+  "name": "TOBI",
+  "archetype": "Schwer & stark",
+  "weight": 125,
+  "runSpeed": 1.9,
+  "airSpeed": 1.5,
+  "jumpHeight": 46,
+  "doubleJumpHeight": 38,
+  "fallSpeed": 1.15,
+  "damage": 1.25,
+  "knockback": 1.15,
+  "projectile": "stein",
+  "recovery": "sprung",
+  "placeholder": {
+    "note": "T = Spielerfarbe (Oberteil). 16 x 20 Pixel.",
+    "palette": {
+      "a": "#FF3B3B",
+      "b": "#4C4C70",
+      "c": "#000000",
+      "d": "#6B4226",
+      "e": "#F4F1E8",
+      "f": "#7A2E2E",
+      "g": "#C98A5E",
+      "h": "#FFFFFF"
+    },
+    "pixels": [
+      "................",
+      "....aaaaaaaa....",
+      "...aaaaaaaaaa...",
+      "...aaaaaaaaaaaaa",
+      "...ddggggggdd...",
+      "...ggccggccgg...",
+      "...ggchggchgg...",
+      "...gggggggggg...",
+      "...ggggffgggg...",
+      "....gggggggg....",
+      "......gggg......",
+      "...TTTTTTTTTT...",
+      "..TTTTTTTTTTTT..",
+      ".TTTTTTTTTTTTTT.",
+      ".TTTTTTTTTTTTTT.",
+      ".gg.TTTTTTTT.gg.",
+      "...bbbbbbbbbb...",
+      "...bbbb..bbbb...",
+      "...bbbb..bbbb...",
+      "..eeeee..eeeee.."
+    ]
+  }
+}

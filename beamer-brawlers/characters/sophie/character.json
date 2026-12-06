@@ -1,0 +1,49 @@
+{
+  "id": "sophie",
+  "name": "SOPHIE",
+  "archetype": "Fernkämpfer",
+  "weight": 92,
+  "runSpeed": 2.2,
+  "airSpeed": 1.9,
+  "jumpHeight": 52,
+  "doubleJumpHeight": 46,
+  "fallSpeed": 0.95,
+  "damage": 0.9,
+  "knockback": 0.95,
+  "projectile": "bumerang",
+  "recovery": "wirbel",
+  "placeholder": {
+    "note": "T = Spielerfarbe (Oberteil). 16 x 20 Pixel.",
+    "palette": {
+      "a": "#4C4C70",
+      "b": "#000000",
+      "c": "#D9502B",
+      "d": "#F4F1E8",
+      "e": "#7A2E2E",
+      "f": "#F2C29B",
+      "g": "#FFFFFF"
+    },
+    "pixels": [
+      "......cccc......",
+      ".......cc.......",
+      "...cccccccccc...",
+      "..cccccccccccc..",
+      "..ccffffffffcc..",
+      "...ffbbffbbff...",
+      "...ffbgffbgff...",
+      "...ffffffffff...",
+      "...ffffeeffff...",
+      "....ffffffff....",
+      "......ffff......",
+      "...TTTTTTTTTT...",
+      "..TTTTTTTTTTTT..",
+      ".TTTTTTTTTTTTTT.",
+      ".TTTTTTTTTTTTTT.",
+      ".ff.TTTTTTTT.ff.",
+      "...aaaaaaaaaa...",
+      "...aaaa..aaaa...",
+      "...aaaa..aaaa...",
+      "..ddddd..ddddd.."
+    ]
+  }
+}

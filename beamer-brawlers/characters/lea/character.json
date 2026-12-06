@@ -1,0 +1,49 @@
+{
+  "id": "lea",
+  "name": "LEA",
+  "archetype": "Leicht & schnell",
+  "weight": 80,
+  "runSpeed": 2.8,
+  "airSpeed": 2.3,
+  "jumpHeight": 58,
+  "doubleJumpHeight": 50,
+  "fallSpeed": 0.9,
+  "damage": 0.85,
+  "knockback": 0.9,
+  "projectile": "bumerang",
+  "recovery": "diagonal",
+  "placeholder": {
+    "note": "T = Spielerfarbe (Oberteil). 16 x 20 Pixel.",
+    "palette": {
+      "a": "#4C4C70",
+      "b": "#000000",
+      "c": "#7A4E33",
+      "d": "#F4F1E8",
+      "e": "#7A2E2E",
+      "f": "#8D5A3B",
+      "g": "#FFFFFF"
+    },
+    "pixels": [
+      "...cccccccccc...",
+      "..cccccccccccc..",
+      ".cccccccccccccc.",
+      ".cccccccccccccc.",
+      ".cccffffffffccc.",
+      ".ccffbbffbbffcc.",
+      ".ccffbgffbgffcc.",
+      "..cffffffffffc..",
+      "...ffffeeffff...",
+      "....ffffffff....",
+      "......ffff......",
+      "...TTTTTTTTTT...",
+      "..TTTTTTTTTTTT..",
+      ".TTTTTTTTTTTTTT.",
+      ".TTTTTTTTTTTTTT.",
+      ".ff.TTTTTTTT.ff.",
+      "...aaaaaaaaaa...",
+      "...aaaa..aaaa...",
+      "...aaaa..aaaa...",
+      "..ddddd..ddddd.."
+    ]
+  }
+}

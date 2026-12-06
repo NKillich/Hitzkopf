@@ -1,0 +1,50 @@
+{
+  "id": "jonas",
+  "name": "JONAS",
+  "archetype": "Fernkämpfer",
+  "weight": 95,
+  "runSpeed": 2.2,
+  "airSpeed": 1.8,
+  "jumpHeight": 50,
+  "doubleJumpHeight": 44,
+  "fallSpeed": 1.0,
+  "damage": 0.9,
+  "knockback": 0.95,
+  "projectile": "strahl",
+  "recovery": "rakete",
+  "placeholder": {
+    "note": "T = Spielerfarbe (Oberteil). 16 x 20 Pixel.",
+    "palette": {
+      "a": "#4C4C70",
+      "b": "#000000",
+      "c": "#B5651D",
+      "d": "#F4F1E8",
+      "e": "#7A2E2E",
+      "f": "#FF3B3B",
+      "g": "#E8B48A",
+      "h": "#FFFFFF"
+    },
+    "pixels": [
+      "................",
+      "................",
+      "....gggggggg....",
+      "...ffffffffff...",
+      "...gggggggggg...",
+      "...ggbbggbbgg...",
+      "...ggbhggbhgg...",
+      "...cggggggggc...",
+      "...cccceecccc...",
+      "....cccccccc....",
+      "......cccc......",
+      "...TTTTTTTTTT...",
+      "..TTTTTTTTTTTT..",
+      ".TTTTTTTTTTTTTT.",
+      ".TTTTTTTTTTTTTT.",
+      ".gg.TTTTTTTT.gg.",
+      "...aaaaaaaaaa...",
+      "...aaaa..aaaa...",
+      "...aaaa..aaaa...",
+      "..ddddd..ddddd.."
+    ]
+  }
+}
