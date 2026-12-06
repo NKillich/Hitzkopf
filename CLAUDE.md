@@ -32,6 +32,10 @@ Projekte unter `src/projects/`: `Hitzkopf`, `QuizGame`, `SecondSound` (= **Ident
 nachgebaut aus dem Design-Canvas „Niederrhein Moto Redesign“: eine responsive Seite (Desktop ≥ 1100 px, Tablet 700–1099, Mobile < 700),
 Styles nur unter `.nm` in `NiederrheinMoto.css` (neutralisiert die globalen button/input/h1-Stile), Bilder in `public/niederrhein-moto/`.
 Oben steht der Hinweis „Redesign-Konzept – keine offizielle Seite“, die Seite setzt `noindex`.
+Hero = genau erster Bildschirm (`100svh` minus Hinweis + Topbar, per JS als `--nm-top` gemessen; Schrift skaliert mit vh).
+Effekte: Ken-Burns + Fortschrittsbalken im Hero, Zeilen-Einstieg, Einblenden beim Scrollen (`.nm-rv`/`.nm-rv-kids`, per
+`translate`-Animation, damit Hover-`transform` frei bleibt), Zähler, Laufband, feste Kopfzeile nach dem Hero (nicht mobil),
+Mobile-Aktionsleiste erst nach dem Hero; alles aus bei „reduzierter Bewegung“.
 
 
 
