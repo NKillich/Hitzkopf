@@ -33,6 +33,8 @@ const PROJECT_META = {
     niederrheinmoto: { title: 'Niederrhein Moto – Redesign-Konzept', emoji: '🏍️' },
     beamerbrawlers: { title: 'Beamer Brawlers', emoji: '🥊' },
     brawler: { title: 'Beamer Brawlers', emoji: '🎮' },
+    bbbeamer: { title: 'Beamer Brawlers – Beamer', emoji: '🥊' },
+    bbregie: { title: 'Beamer Brawlers – Regie', emoji: '🎬' },
 }
 
 const setPageMeta = (projectId) => {
@@ -69,7 +71,9 @@ const HASH_MAP = {
     testify:   'testify',      // #testify/RAUMCODE – Testify (Wie gut kennt ihr euch?)
     timerun:   'timerun',      // #timerun – Ages Up (Code-Name TimeRun), #timerun/debug mit FPS-Anzeige
     'niederrhein-moto': 'niederrheinmoto', // #niederrhein-moto – Redesign-Konzept der Niederrhein-Moto-Startseite (Kachel „Designs“)
-    'beamer-brawlers': 'beamerbrawlers', // #beamer-brawlers – Beamer-Ansicht (Raum + QR-Code)
+    'beamer-brawlers': 'beamerbrawlers', // #beamer-brawlers – Auswahl Beamer / Regie / Mitspielen
+    'bb-beamer': 'bbbeamer',   // #bb-beamer – Beamer-Ansicht (Raum, Spiel, QR-Code)
+    'bb-regie':  'bbregie',    // #bb-regie – Regie am Laptop (Host)
     brawler:   'brawler',      // #brawler/RAUMCODE – Handy-Controller für Beamer Brawlers
     identify:  'secondsound',  // Identify (früher „Song raten“) – steht zuletzt, damit die Adresse #identify lautet
 }
@@ -186,12 +190,14 @@ function App() {
                 <NiederrheinMoto onBack={handleBackToHub} />
             )}
 
-            {currentProject === 'beamerbrawlers' && (
-                <BeamerBrawlers onBack={handleBackToHub} onPlay={() => handleSelectProject('brawler')} mode="display" />
-            )}
-
-            {currentProject === 'brawler' && (
-                <BeamerBrawlers onBack={handleBackToHub} mode="play" code={hashParam} />
+            {['beamerbrawlers', 'bbbeamer', 'bbregie', 'brawler'].includes(currentProject) && (
+                <BeamerBrawlers
+                    key={currentProject}
+                    onBack={handleBackToHub}
+                    onNavigate={handleSelectProject}
+                    mode={{ beamerbrawlers: 'menu', bbbeamer: 'display', bbregie: 'regie', brawler: 'play' }[currentProject]}
+                    code={hashParam}
+                />
             )}
         </div>
     )

@@ -6,11 +6,24 @@ die der Host per Handy nachzeichnet. Alle spielen mit dem Handy als Controller �
 
 ## Spielen
 
-1. Laptop an den Beamer, `https://nkillich.github.io/Hitzkopf/#beamer-brawlers` öffnen (oder Startseite → Beamer Brawlers).
-   **F** = Vollbild, einmal klicken für Ton.
-2. Alle Handys ins **selbe WLAN** wie den Laptop. QR-Code an der Wand mit der Kamera-App scannen
-   (oder auf der Startseite → Beamer Brawlers → Mitspielen → Raumcode eingeben).
-3. Das erste Handy ist **Host** (Krone): Map zeichnen, Leben/Zeitlimit einstellen, Start drücken.
+Startseite → Party & Quiz → **Beamer Brawlers** → Auswahl:
+
+| Rolle | Adresse | Gerät |
+|---|---|---|
+| **Beamer** | `…/Hitzkopf/#bb-beamer` | Rechner am Beamer: Spiel, Lobby, QR-Code, Regie-PIN. **F** = Vollbild, einmal klicken (Ton + Mikrofon-Freigabe). |
+| **Regie** | `…/Hitzkopf/#bb-regie` | Laptop = Host: Map-Editor mit Maus/Tastatur, Einstellungen, Spielerliste, Testlauf, Start/Pause. |
+| **Mitspielen** | QR-Code → `#brawler/CODE` | Handys = Controller. |
+
+1. Beamer-Seite öffnen. Sie zeigt Raumcode, QR-Code und **Regie-PIN**.
+2. Regie am Laptop öffnen, Raumcode + PIN eingeben → der Laptop ist Host (merkt sich die Kopplung, auch nach Neuladen).
+   Beamer und Regie können zwei Fenster auf demselben Laptop sein.
+3. Spieler treten parallel per QR-Code bei – auch während die Map gebaut wird (am Beamer unten rechts eine kleine Lobby mit QR).
+4. Start in der Regie. Ohne Regie wird wie früher das erste Handy Host (Notlösung).
+
+**Regie-Editor:** Werkzeuge V (Auswahl), L (Zeichnen), P (Spawn), T (Typ), X (Löschen). Ziehen = 1:1, mit Umschalt fein (¼).
+Pfeiltasten = 1 px (Umschalt 10 px), Entf = löschen, Strg+Z/Y, Strg+A = ganze Map, Mausrad = Zoom,
+Leertaste+Ziehen oder rechte Maustaste = verschieben. Alt beim Zeichnen = nicht waagerecht einrasten.
+**Testlauf:** Testfigur am Beamer, gesteuert am Laptop (Pfeile/WASD, Leertaste, J/X, K/C, Esc = Ende).
 
 ## Wie die Verbindung funktioniert
 

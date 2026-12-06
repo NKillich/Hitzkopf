@@ -61,7 +61,8 @@ export function start(el: HTMLElement, opts: PlayOptions): () => void {
       return this.state?.players.find((p) => p.id === this.me);
     },
     isHost() {
-      return !!this.me && this.state?.hostId === this.me;
+      // Ist eine Regie (Laptop) verbunden, ist kein Handy Host.
+      return !!this.me && !this.state?.regie && this.state?.hostId === this.me;
     },
     toast,
     render,
@@ -402,7 +403,7 @@ function roomScreen(): Screen {
             : `<span class="blink" style="color:#A0A0C0">WÄHLT …</span>`;
         return `<div class="row-player px"><div style="width:44px;height:44px;background:${pc};display:flex;align-items:flex-end;justify-content:center;overflow:hidden"><img src="${figureImage(pch, pc, 2.5, 13)}" width="40" height="32.5" alt="" style="image-rendering:pixelated"></div>
           <span class="badge" style="background:${pc};font-size:14px;padding:3px 6px">${icon(SLOT_SYMBOL[s], 11, '#000')}P${s + 1}</span><span>${esc(p.name)}</span>
-          ${p.id === st.hostId ? icon('crown', 14, '#FFE14D') : ''}<span class="grow"></span><span style="font-size:14px">${state}</span></div>`;
+          ${!st.regie && p.id === st.hostId ? icon('crown', 14, '#FFE14D') : ''}<span class="grow"></span><span style="font-size:14px">${state}</span></div>`;
       })
       .join('');
     const canStart = (() => {
@@ -447,7 +448,9 @@ function roomScreen(): Screen {
           : `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-shadow:0 -3px 0 0 #2A2A3D,0 3px 0 0 #2A2A3D,-3px 0 0 0 #2A2A3D,3px 0 0 0 #2A2A3D;margin:3px;padding:28px">
           ${icon('crown', 40, '#FFE14D')}<div class="px blink" style="font-size:26px">WARTE AUF HOST …</div>
           <div style="font-size:15px;color:#A0A0C0;text-align:center">${
-            st.phase === 'editor' || st.phase === 'test' ? `${esc(hostP?.name ?? 'Der Host')} baut gerade die Map – schau an die Wand.` : `${esc(hostP?.name ?? 'Der Host')} stellt gerade das Spiel ein.`
+            st.phase === 'editor' || st.phase === 'test'
+              ? `${st.regie ? 'Die Regie' : esc(hostP?.name ?? 'Der Host')} baut gerade die Map – schau an die Wand.`
+              : `${st.regie ? 'Die Regie' : esc(hostP?.name ?? 'Der Host')} stellt gerade das Spiel ein.`
           }</div></div>`
       }`;
     el.querySelector('[data-edit-fig]')!.addEventListener('click', () => {

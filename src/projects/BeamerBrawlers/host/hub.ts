@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { sanitizeMap } from '../shared/map';
-import type { FighterStatus, HostCommand, InputPacket, Phase, ResultRow, RoomState } from '../shared/protocol';
+import { REGIE_FIGHTER, type FighterStatus, type HostCommand, type InputPacket, type Phase, type ResultRow, type RoomState } from '../shared/protocol';
 import { save, store } from '../common/net';
 import { hostRoom, roomFree } from '../net/signal';
 import type { Link } from '../net/link';
@@ -21,6 +21,9 @@ export class Hub {
   private handlers = new Map<string, Set<Handler>>();
   private stopSignal: (() => void) | null = null;
   private stopped = false;
+  /** PIN zum Koppeln der Regie (steht am Beamer, solange keine Regie verbunden ist) */
+  pin = String(Math.floor(1000 + Math.random() * 9000));
+  private regieLink: Link | null = null;
 
   constructor(private figures: () => string[]) {}
 
@@ -93,7 +96,24 @@ export class Hub {
   private attach(link: Link, pid: string) {
     const room = this.room;
     let playerId: string | null = null;
-    const isHost = () => !!playerId && room.isHost(playerId);
+    let regieId: string | null = null;
+    const isHost = () => (regieId ? room.isHost(regieId) : !!playerId && room.isHost(playerId));
+
+    // Regie (Host-Laptop) koppeln: per PIN vom Beamer oder mit gespeichertem Schlüssel
+    link.on('regie:pair', (data: { pin?: string; token?: string }, ack?: Handler) => {
+      const saved = store<{ id: string; token: string } | null>('bb_regie', null);
+      const byToken = !!data?.token && !!saved && data.token === saved.token;
+      const byPin = !!data?.pin && String(data.pin).trim() === this.pin;
+      if (!byToken && !byPin) return ack?.({ ok: false, error: 'Falsche PIN. Sie steht am Beamer.' });
+      const cred = byToken && saved ? saved : { id: pid, token: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) };
+      save('bb_regie', cred);
+      if (this.regieLink && this.regieLink !== link) this.regieLink.close();
+      this.regieLink = link;
+      regieId = cred.id;
+      this.peers.set('regie:' + cred.id, link);
+      room.setRegie(cred.id, true);
+      ack?.({ ok: true, token: cred.token, state: room.state() });
+    });
 
     link.on('join', (data: { playerId?: string; name: string }, ack?: Handler) => {
       // Die Spieler-ID kommt aus dem Verbindungsaufbau (pid) – dieselbe wie im localStorage des Handys.
@@ -109,10 +129,13 @@ export class Hub {
     link.on('profile', (data) => playerId && room.profile(playerId, data ?? {}));
     link.on('settings', (data) => isHost() && room.updateSettings(data ?? {}));
     link.on('i', (p: InputPacket) => {
-      if (playerId && Array.isArray(p)) this.toDisplay('i', playerId, p);
+      if (!Array.isArray(p)) return;
+      if (regieId) this.toDisplay('i', REGIE_FIGHTER, p);
+      else if (playerId) this.toDisplay('i', playerId, p);
     });
     link.on('cmd', (cmd: HostCommand) => {
       if (!isHost() || !cmd) return;
+      if (cmd.type === 'kick') this.peers.get(cmd.id)?.close();
       if (room.command(cmd)) this.toDisplay('cmd', cmd);
     });
     link.on('editor:map', (data: { map: unknown; sel: unknown }) => {
@@ -145,6 +168,11 @@ export class Hub {
     link.on('ping:rt', (t: number, ack?: Handler) => ack?.(t));
 
     link.on('disconnect', () => {
+      if (regieId && this.regieLink === link) {
+        this.regieLink = null;
+        this.peers.delete('regie:' + regieId);
+        room.setRegie(regieId, false);
+      }
       if (playerId && this.peers.get(playerId) === link) {
         this.peers.delete(playerId);
         room.disconnect(playerId);

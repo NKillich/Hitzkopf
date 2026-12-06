@@ -34,7 +34,7 @@ export function badge(slot: number, size = 40, withSym = true) {
 // ---------------------------------------------------------------------
 //  Lobby
 // ---------------------------------------------------------------------
-export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: string, lan: LanState = 'granted'): string {
+export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: string, lan: LanState = 'granted', pin = ''): string {
   const players = st.players;
   const connected = players.filter((p) => p.connected);
   const allReady = connected.length > 0 && connected.every((p) => p.ready);
@@ -73,8 +73,48 @@ export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: 
       .join('')}
   </div>
   ${lanHint(lan)}
+  ${regieBox(st, pin)}
   ${slots}
-  <div class="abs tx" style="left:72px;top:1040px;font-size:22px;color:#6A6A88;font-weight:600">F = Vollbild · Klick = Ton an · Esc = zurück · Alle Handys ins selbe WLAN wie dieser Rechner</div>`;
+  <div class="abs tx" style="left:72px;top:1040px;font-size:22px;color:#6A6A88;font-weight:600">Regie am Laptop: Beamer Brawlers → Regie → Raumcode + PIN · F = Vollbild · Klick = Ton an · Esc = zurück · Alle ins selbe WLAN, VPN aus</div>`;
+}
+
+/** Kopplung der Regie (Host-Laptop): PIN, solange keine Regie verbunden ist. */
+function regieBox(st: RoomState, pin: string): string {
+  if (st.regie) {
+    return `<div class="abs px" style="left:1700px;top:474px;display:flex;flex-direction:column;gap:6px;font-size:22px;color:#FFE14D">
+      <span style="display:flex;align-items:center;gap:8px">${icon('crown', 22, '#FFE14D')}REGIE</span><span style="font-size:26px">VERBUNDEN</span></div>`;
+  }
+  return `<div class="abs px" style="left:1700px;top:474px;display:flex;flex-direction:column;gap:4px">
+    <span style="display:flex;align-items:center;gap:8px;font-size:22px;color:#FFE14D;letter-spacing:2px">${icon('crown', 22, '#FFE14D')}REGIE-PIN</span>
+    <span style="font-size:64px;line-height:1;letter-spacing:4px">${esc(pin)}</span></div>`;
+}
+
+/** Kleine Lobby unten rechts (während Editor/Test), damit man weiter beitreten kann. */
+function miniLobby(st: RoomState, chars: Map<string, CharacterData>, qr: string): string {
+  const rows = [0, 1, 2, 3]
+    .map((slot) => {
+      const p = st.players.find((q) => q.slot === slot);
+      const col = PLAYER_COLORS[slot].main;
+      if (!p) return `<div class="px" style="display:flex;align-items:center;gap:8px;height:34px;font-size:20px;color:#5A5A78">${icon(SLOT_SYMBOL[slot], 16, '#5A5A78')}P${slot + 1} FREI</div>`;
+      const c = charOf(chars, p.figure);
+      return `<div class="px" style="display:flex;align-items:center;gap:8px;height:34px;font-size:20px">
+        <img src="${figureImage(c, col, 2, 13)}" width="32" height="26" alt="" style="image-rendering:pixelated;background:${col}">
+        <span style="color:${col}">P${slot + 1}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
+        ${!p.connected ? `<span style="color:#FF5A3D;font-size:16px">OFFLINE</span>` : p.ready ? icon('check', 18, '#fff') : `<span class="blink" style="color:#A0A0C0;font-size:16px">…</span>`}</div>`;
+    })
+    .join('');
+  const small = qr.replace(/width="380" height="380"/, 'width="132" height="132"');
+  return `<div class="abs" style="left:1520px;top:660px;width:370px;padding:14px;background:#000;box-shadow:0 -3px 0 0 #3A3A55,0 3px 0 0 #3A3A55,-3px 0 0 0 #3A3A55,3px 0 0 0 #3A3A55;display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;gap:14px;align-items:center">
+      <div style="background:#fff;padding:4px;display:flex">${small}</div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span class="px" style="font-size:18px;color:#A0A0C0;letter-spacing:2px">MITSPIELEN</span>
+        <span class="px" style="font-size:52px;line-height:1;letter-spacing:4px">${esc(st.code)}</span>
+        <span class="tx" style="font-size:16px;color:#A0A0C0">${st.players.filter((p) => p.connected).length} / 4 Spieler</span>
+      </div>
+    </div>
+    ${rows}
+  </div>`;
 }
 
 /** Hinweis zur WLAN-Freigabe (Mikrofon), damit Handys den Beamer direkt finden. */
@@ -126,9 +166,11 @@ function slotHtml(slot: number, p: PlayerInfo | undefined, c: CharacterData | un
 // ---------------------------------------------------------------------
 //  Editor (live) und Testlauf
 // ---------------------------------------------------------------------
-export function editorHtml(st: RoomState, test: boolean): string {
+export function editorHtml(st: RoomState, test: boolean, chars: Map<string, CharacterData>, qr: string): string {
   const host = st.players.find((p) => p.id === st.hostId);
-  return `
+  const who = st.regie ? 'Die Regie' : (host?.name ?? 'Host');
+  const where = st.regie ? 'am Laptop' : 'am Handy';
+  return `${miniLobby(st, chars, qr)}
   <div class="abs" style="left:48px;top:${st.settings.calibration ? 130 : 40}px;display:flex;flex-direction:column;gap:10px">
     <div style="display:flex;align-items:center;gap:16px">
       <span class="px" style="font-size:44px">${test ? 'TESTLAUF' : 'MAP-EDITOR'}</span>
@@ -136,8 +178,8 @@ export function editorHtml(st: RoomState, test: boolean): string {
     </div>
     <div class="tx" style="font-size:28px;font-weight:600;color:#A0A0C0">${
       test
-        ? `${esc(host?.name ?? 'Host')} testet die Plattformen · Zurück zum Editor am Handy`
-        : `${esc(host?.name ?? 'Host')} zeichnet am Handy · Map „${esc(st.map.name)}“`
+        ? `${esc(who)} testet die Plattformen · Zurück zum Editor ${where}`
+        : `${esc(who)} zeichnet ${where} · Map „${esc(st.map.name)}“`
     }</div>
   </div>
   <div class="abs px" style="left:48px;bottom:36px;display:flex;align-items:center;gap:40px;font-size:26px;color:#A0A0C0">

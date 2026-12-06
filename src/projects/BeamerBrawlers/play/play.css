@@ -561,3 +561,38 @@ body.bb-need-landscape #bb-rotate {
   text-align: left;
   min-height: 52px;
 }
+
+/* Auswahlseite (Beamer / Regie / Mitspielen) */
+.bbx.bbx .bb-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 18px;
+}
+.bbx.bbx .bb-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 18px 20px;
+  margin: 4px;
+  text-align: left;
+  background: var(--panel);
+  box-shadow: 0 -4px 0 0 var(--line-2), 0 4px 0 0 var(--line-2), -4px 0 0 0 var(--line-2), 4px 0 0 0 var(--line-2);
+}
+.bbx.bbx .bb-choice:first-child {
+  background: var(--red);
+  color: var(--ink);
+  box-shadow: 0 -4px 0 0 var(--red), 0 4px 0 0 var(--red), -4px 0 0 0 var(--red), 4px 0 0 0 var(--red), 0 10px 0 0 var(--red-dark);
+}
+.bbx.bbx .bb-choice:active {
+  transform: translateY(4px);
+}
+.bbx.bbx .bb-choice-t {
+  font-size: 28px;
+}
+.bbx.bbx .bb-choice-d {
+  font-size: 15px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
