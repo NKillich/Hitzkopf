@@ -11,6 +11,7 @@ import { sfx, unlockAudio, audioReady } from './audio';
 import { Fx } from './fx';
 import type { FighterInfo, GameEvent } from './game/fighter';
 import { Game } from './game/game';
+import { analyzeMap, type Analysis } from '../shared/analyze';
 import { Renderer, type RenderOpts } from './render';
 import { countdownHtml, editorHtml, Hud, lobbyHtml, qrSvg, winnerHtml } from './screens';
 
@@ -194,7 +195,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         const qr = await qrSvg(s.joinUrl);
         if (st !== s || !alive) return;
         html = editorHtml(s, s.phase === 'test', chars, qr);
-        key += JSON.stringify([s.map.name, s.map.scale, s.settings.calibration, s.hostId, s.regie, s.players]);
+        key += JSON.stringify([s.map.name, s.map.scale, s.settings.calibration, s.hostId, s.regie, s.players, s.settings.hud]);
         break;
       }
       case 'countdown':
@@ -310,7 +311,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     if (game && now - statusT > 1000 / 10 && (st?.phase === 'game' || st?.phase === 'countdown' || st?.phase === 'test')) {
       statusT = now;
       hub.status(game.status());
-      if (st.phase !== 'test') hud.update(game, chars, figureOf, st.paused);
+      if (st.phase !== 'test') hud.update(game, chars, figureOf, st.paused, st.settings.hud);
     }
     raf = requestAnimationFrame(frameLoop);
   }
@@ -318,6 +319,18 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
 
   function figureOf(id: string) {
     return st?.players.find((p) => p.id === id)?.figure ?? '';
+  }
+
+  // Analyse nur neu rechnen, wenn sich die Map ändert
+  let anaKey = '';
+  let anaVal: Analysis | null = null;
+  function analysisOf(m: MapData): Analysis {
+    const k = JSON.stringify([m.lines, m.boxes, m.scale]);
+    if (k !== anaKey || !anaVal) {
+      anaKey = k;
+      anaVal = analyzeMap(m);
+    }
+    return anaVal;
   }
 
   function draw() {
@@ -328,7 +341,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     switch (st.phase) {
       case 'editor':
       case 'test':
-        ro = { platforms: 'editor', spawns: true, sel: editorSel, calibration: st.settings.calibration };
+        ro = { platforms: 'editor', spawns: true, sel: editorSel, calibration: st.settings.calibration, analysis: st.phase === 'editor' ? analysisOf(map) : null };
         break;
       case 'countdown':
         ro = { platforms: 'faint', fighterAlpha: countdown.n > 0 ? 0.45 : 1 };

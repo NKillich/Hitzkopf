@@ -19,7 +19,7 @@ function game(map: MapData, n = 1) {
 const run = (g: Game, frames: number) => {
   for (let i = 0; i < frames; i++) g.step();
 };
-const mapOf = (lines: MapData['lines'], spawn: { x: number; y: number }): MapData => ({ name: 't', scale: 1, lines, spawns: [spawn] });
+const mapOf = (lines: MapData['lines'], spawn: { x: number; y: number }): MapData => ({ name: 't', scale: 1, boxes: [], lines, spawns: [spawn] });
 
 afterEach(() => applyFeel());
 

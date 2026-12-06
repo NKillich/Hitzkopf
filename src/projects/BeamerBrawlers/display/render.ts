@@ -1,5 +1,7 @@
+import type { Analysis } from '../shared/analyze';
 import { WORLD } from '../shared/config';
 import { resolveSpawns, toSegments, type MapData } from '../shared/map';
+import { HANDLES, handlePos } from '../shared/boxes';
 import { PLAYER_COLORS, type EditorSelection } from '../shared/protocol';
 import { drawFrame, frameAt, placeholderSheet, type CharacterData, type Sheet } from '../common/figure';
 import type { Fighter, Projectile } from './game/fighter';
@@ -14,6 +16,8 @@ export interface RenderOpts {
   fighterAlpha?: number;
   calibration?: boolean;
   spawns?: boolean;
+  /** Spielbarkeits-Analyse (nur im Editor: nicht erreichbare Plattformen markieren) */
+  analysis?: Analysis | null;
 }
 
 const K = WORLD.RENDER_SCALE; // 4 Beamer-Pixel pro Welt-Pixel
@@ -51,7 +55,9 @@ export class Renderer {
     ctx.translate(off.x * K, off.y * K);
 
     if (opts.calibration) this.drawCalibration();
+    this.drawBoxes(map, opts.platforms, opts.sel ?? null);
     if (opts.platforms !== 'hidden') this.drawPlatforms(map, opts.platforms, opts.sel ?? null);
+    if (opts.platforms === 'editor' && opts.analysis) this.drawIssues(opts.analysis);
     if (opts.spawns) this.drawSpawns(map, opts.sel ?? null);
 
     if (game) {
@@ -151,6 +157,113 @@ export class Renderer {
           ctx.fillText(label, lx, ly);
         }
       }
+    }
+  }
+
+  /** Kästen: virtuelle immer als Licht, echte nur im Editor bzw. als feine Kontur. */
+  private drawBoxes(map: MapData, mode: PlatformMode, sel: EditorSelection | null) {
+    const ctx = this.ctx;
+    for (const b of map.boxes ?? []) {
+      const x = b.x * SW,
+        y = b.y * SH,
+        w = b.w * SW,
+        h = b.h * SH;
+      const editor = mode === 'editor';
+      const selected = editor && (sel?.all || sel?.box === b.id);
+      if (b.virtual) {
+        // Gibt es nicht an der Wand → immer sichtbar: helle Fläche, Lichtkante oben
+        const col = selected ? '#FF3DA5' : editor ? '#6FF2FF' : '#FFFFFF';
+        ctx.fillStyle = editor ? 'rgba(111,242,255,0.16)' : 'rgba(255,255,255,0.14)';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = col;
+        const th = Math.max(6, Math.min(12, h * 0.4));
+        if (b.top === 'pass') {
+          for (let dx = 0; dx < w; dx += 36) ctx.fillRect(x + dx, y, Math.min(24, w - dx), th);
+        } else ctx.fillRect(x, y, w, th);
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(x, y, 3, h);
+        ctx.fillRect(x + w - 3, y, 3, h);
+        ctx.globalAlpha = 1;
+      } else if (mode === 'hidden') {
+        continue;
+      } else {
+        const strong = editor;
+        ctx.fillStyle = strong ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.03)';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = selected ? '#FF3DA5' : strong ? '#FFFFFF' : 'rgba(255,255,255,0.24)';
+        ctx.lineWidth = strong ? 8 : 4;
+        ctx.setLineDash(b.top === 'solid' ? [] : [36, 20]);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = b.walls ? (strong ? 6 : 3) : 2;
+        ctx.globalAlpha = b.walls ? 1 : 0.4;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + h);
+        ctx.moveTo(x + w, y);
+        ctx.lineTo(x + w, y + h);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y + h);
+        ctx.lineTo(x + w, y + h);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      if (editor && selected && !sel?.all) {
+        ctx.fillStyle = '#FF3DA5';
+        ctx.strokeStyle = '#FF3DA5';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x, y, w, h);
+        for (const hd of HANDLES) {
+          const p = handlePos(hd, x, y, w, h);
+          const big = sel?.handle === hd;
+          const sz = big ? 34 : 22;
+          ctx.fillStyle = '#000';
+          ctx.fillRect(p.x - sz / 2 - 4, p.y - sz / 2 - 4, sz + 8, sz + 8);
+          ctx.fillStyle = big ? '#FF3DA5' : '#FFFFFF';
+          ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+        }
+        const H = 18 * map.scale;
+        const label = `${b.virtual ? 'PLATTFORM' : 'KASTEN'} · ${fmtH((b.w * WORLD.W) / H)} × ${fmtH((b.h * WORLD.H) / H)} H · ${b.top === 'solid' ? 'FEST' : 'DURCHLÄSSIG'}${b.walls ? ' · WÄNDE' : ''}`;
+        ctx.font = "700 30px 'Pixelify Sans', monospace";
+        ctx.textAlign = 'center';
+        const tw = ctx.measureText(label).width + 24;
+        const lx = Math.max(tw / 2 + 8, Math.min(SW - tw / 2 - 8, x + w / 2));
+        const ly = Math.max(60, y - 40);
+        ctx.fillStyle = '#FF3DA5';
+        ctx.fillRect(lx - tw / 2, ly - 30, tw, 42);
+        ctx.fillStyle = '#000';
+        ctx.fillText(label, lx, ly);
+        ctx.textAlign = 'left';
+      }
+    }
+  }
+
+  /** Nicht erreichbare Plattformen rot markieren (nur im Editor). */
+  private drawIssues(a: Analysis) {
+    const ctx = this.ctx;
+    for (const s of a.surfaces) {
+      if (a.reachable.has(s.id)) continue;
+      const x = s.x1 * K,
+        w = (s.x2 - s.x1) * K,
+        y = s.y * K;
+      ctx.strokeStyle = '#FF2E2E';
+      ctx.lineWidth = 6;
+      ctx.setLineDash([16, 12]);
+      ctx.strokeRect(x - 14, y - 36, w + 28, 64);
+      ctx.setLineDash([]);
+      ctx.font = "700 24px 'Pixelify Sans', monospace";
+      ctx.textAlign = 'center';
+      const label = 'NICHT ERREICHBAR';
+      const tw = ctx.measureText(label).width + 16;
+      ctx.fillStyle = '#FF2E2E';
+      ctx.fillRect(x + w / 2 - tw / 2, y + 34, tw, 32);
+      ctx.fillStyle = '#000';
+      ctx.fillText(label, x + w / 2, y + 58);
+      ctx.textAlign = 'left';
     }
   }
 
@@ -318,4 +431,8 @@ export class Renderer {
       }
     }
   }
+}
+
+function fmtH(n: number): string {
+  return (Math.round(n * 10) / 10).toLocaleString('de-DE');
 }

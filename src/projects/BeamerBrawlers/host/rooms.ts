@@ -1,4 +1,5 @@
 import { NET, RULES, sanitizeFeel } from '../shared/config';
+import { DEFAULT_HUD, sanitizeHud } from '../shared/hud';
 import { demoMap, sanitizeMap, type MapData } from '../shared/map';
 import type { HostCommand, Phase, PlayerInfo, ResultRow, RoomState, Settings } from '../shared/protocol';
 
@@ -30,7 +31,7 @@ export class Room {
   regieId: string | null = null;
   regieConnected = false;
   players: PlayerInfo[] = [];
-  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {} };
+  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {}, hud: { ...DEFAULT_HUD, pos: [null, null, null, null] } };
   map: MapData = demoMap();
   results: ResultRow[] | null = null;
   displayConnected = false;
@@ -179,6 +180,7 @@ export class Room {
     if (typeof data.timeLimit === 'number' && (RULES.timeLimits as readonly number[]).includes(data.timeLimit)) s.timeLimit = data.timeLimit;
     if (typeof data.showPlatforms === 'boolean') s.showPlatforms = data.showPlatforms;
     if (typeof data.calibration === 'boolean') s.calibration = data.calibration;
+    if (data.hud !== undefined) s.hud = sanitizeHud(data.hud);
     if (data.feel !== undefined) s.feel = data.feel === null ? {} : sanitizeFeel(data.feel);
     this.onChange();
   }

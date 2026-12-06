@@ -437,3 +437,35 @@
   background: transparent;
   cursor: pointer;
 }
+
+.bbx.bbx .rg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bbx.bbx .rg-chipsm {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  background: var(--panel-2);
+  font-family: 'Pixelify Sans', monospace;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+}
+.bbx.bbx .rg-chipsm.bad {
+  background: #5a1020;
+  color: #ffb0b0;
+}
+.bbx.bbx .rg-issue {
+  font-size: 12px;
+  line-height: 1.35;
+  padding: 6px 8px;
+  background: #2e2a12;
+  color: #ffe14d;
+  cursor: pointer;
+}
+.bbx.bbx .rg-issue.bad {
+  background: #3a1018;
+  color: #ffb0b0;
+}

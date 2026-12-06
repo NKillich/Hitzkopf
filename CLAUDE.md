@@ -921,6 +921,9 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Steuerung/Bewegung: Spieler haben keinen Namen (Name = Figurenname), Joystick oder Steuerkreuz (`bb_ctrl` im Handy, Bit `BTN.DPAD` = digital),
   Gehen/Rennen, Kantenbremse, Walljump, Kantengriff. „Feel“-Werte (`FEEL`, `FEEL_LIMITS` in `shared/config.ts`) stellt die Regie live per Schieberegler ein
   (`settings.feel`, vom Beamer per `applyFeel` übernommen).
+- Map-Bau: Karte hat `lines` und `boxes` (Kästen: Oberseite = Plattform, Seiten = Wände, `virtual` = im Spiel sichtbar, `gen` = vom Generator).
+  Maße in H (Figurenhöhe) und Erreichbarkeits-Check in `shared/analyze.ts` (Sprungweite per Simulation), Generator `shared/generate.ts`,
+  HUD-Größe/-Position `shared/hud.ts` (`settings.hud`), Kasten-Hilfen `shared/boxes.ts`.
 - Eigene Physik (60 Hz, Welt 480 × 270, gezeichnet ×4), Balancing zentral in `shared/config.ts`, Tests `npm test`, Typprüfung `npm run typecheck:brawlers`.
 - Figuren statisch in `public/beamer-brawlers/characters/<id>/character.json` + Eintrag in `index.json` (optional Sprite-Sheet), 8 Platzhalter aus dem Design.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.

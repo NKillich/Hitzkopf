@@ -25,7 +25,7 @@ describe('Map-Geometrie', () => {
   it('erkennt Böden und Wände am Winkel', () => {
     const segs = toSegments({
       name: 't',
-      scale: 1,
+      scale: 1, boxes: [],
       spawns: [],
       lines: [L('f', 0.1, 0.5, 0.4, 0.55), L('w', 0.5, 0.2, 0.52, 0.8)],
     });
@@ -34,14 +34,14 @@ describe('Map-Geometrie', () => {
   });
 
   it('verteilt Spawnpunkte automatisch über den längsten Plattformen', () => {
-    const sp = resolveSpawns({ name: 't', scale: 1, spawns: [], lines: [L('a', 0.2, 0.7, 0.8, 0.7), L('b', 0.1, 0.4, 0.2, 0.4)] });
+    const sp = resolveSpawns({ name: 't', scale: 1, boxes: [], spawns: [], lines: [L('a', 0.2, 0.7, 0.8, 0.7), L('b', 0.1, 0.4, 0.2, 0.4)] });
     expect(sp).toHaveLength(4);
     for (const p of sp) expect(p.y).toBeLessThan(0.7 * 270);
   });
 });
 
 describe('Bewegung & Plattformen', () => {
-  const map: MapData = { name: 't', scale: 1, spawns: [{ x: 0.5, y: 0.3 }], lines: [L('floor', 0.2, 0.7, 0.8, 0.7, 'pass'), L('top', 0.4, 0.55, 0.6, 0.55, 'pass')] };
+  const map: MapData = { name: 't', scale: 1, boxes: [], spawns: [{ x: 0.5, y: 0.3 }], lines: [L('floor', 0.2, 0.7, 0.8, 0.7, 'pass'), L('top', 0.4, 0.55, 0.6, 0.55, 'pass')] };
 
   it('landet auf einer Plattform', () => {
     const g = game(map);
@@ -117,7 +117,7 @@ describe('Bewegung & Plattformen', () => {
 });
 
 describe('Kampf', () => {
-  const map: MapData = { name: 't', scale: 1, spawns: [{ x: 0.485, y: 0.6 }, { x: 0.515, y: 0.6 }], lines: [L('floor', 0.1, 0.7, 0.9, 0.7, 'solid')] };
+  const map: MapData = { name: 't', scale: 1, boxes: [], spawns: [{ x: 0.485, y: 0.6 }, { x: 0.515, y: 0.6 }], lines: [L('floor', 0.1, 0.7, 0.9, 0.7, 'solid')] };
 
   it('Schlag macht Schaden, Knockback wächst mit Prozent', () => {
     const g = game(map, 2);

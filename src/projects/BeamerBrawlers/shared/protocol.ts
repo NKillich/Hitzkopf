@@ -1,4 +1,5 @@
 import type { Feel } from './config';
+import type { HudSettings } from './hud';
 import type { MapData } from './map';
 
 export type Phase = 'lobby' | 'editor' | 'test' | 'countdown' | 'game' | 'results';
@@ -23,6 +24,8 @@ export interface Settings {
   calibration: boolean;
   /** Abweichungen vom Standard-„Feel“ (Regie-Schieberegler) */
   feel: Partial<Feel>;
+  /** Größe und Position der Prozent-/Leben-Anzeigen */
+  hud: HudSettings;
 }
 
 export interface ResultRow {
@@ -65,6 +68,9 @@ export interface EditorSelection {
   point: 'a' | 'b' | null;
   spawn: number | null;
   all: boolean;
+  /** ausgewählter Kasten und ggf. dessen Anfasser (tl, t, tr, l, r, bl, b, br) */
+  box?: string | null;
+  handle?: string | null;
 }
 
 /** Kompakter Input: [x, y, Buttons]. x/y = -100..100, Buttons als Bitmaske. */
