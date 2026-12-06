@@ -16,6 +16,7 @@
     "typecheck:timerun": "tsc -p src/projects/TimeRun"
   },
   "dependencies": {
+    "@fontsource/chakra-petch": "^5.3.1",
     "@fontsource/pixelify-sans": "^5.3.0",
     "@fontsource/silkscreen": "^5.3.0",
     "firebase": "^12.6.0",

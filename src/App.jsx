@@ -12,6 +12,7 @@ import IdentifyStudio from './projects/IdentifyStudio/IdentifyStudio'
 import Testify from './projects/Testify/Testify'
 import TimeRun from './projects/TimeRun/TimeRun'
 import NiederrheinMoto from './projects/NiederrheinMoto/NiederrheinMoto'
+import BeamerBrawlers from './projects/BeamerBrawlers/BeamerBrawlers'
 import { lobbyCollection as testifyCollection } from './projects/Testify/store'
 import { getApp } from 'firebase/app'
 import { getAuth, signInAnonymously } from 'firebase/auth'
@@ -30,6 +31,7 @@ const PROJECT_META = {
     testify:     { title: 'Testify', emoji: '🧩' },
     timerun:     { title: 'Ages Up', emoji: '🧬' },
     niederrheinmoto: { title: 'Niederrhein Moto – Redesign-Konzept', emoji: '🏍️' },
+    beamerbrawlers: { title: 'Beamer Brawlers', emoji: '🥊' },
 }
 
 const setPageMeta = (projectId) => {
@@ -66,6 +68,7 @@ const HASH_MAP = {
     testify:   'testify',      // #testify/RAUMCODE – Testify (Wie gut kennt ihr euch?)
     timerun:   'timerun',      // #timerun – Ages Up (Code-Name TimeRun), #timerun/debug mit FPS-Anzeige
     'niederrhein-moto': 'niederrheinmoto', // #niederrhein-moto – Redesign-Konzept der Niederrhein-Moto-Startseite (Kachel „Designs“)
+    'beamer-brawlers': 'beamerbrawlers', // #beamer-brawlers – Infoseite + Anleitung (Spiel läuft lokal, Ordner beamer-brawlers/)
     identify:  'secondsound',  // Identify (früher „Song raten“) – steht zuletzt, damit die Adresse #identify lautet
 }
 const ID_TO_HASH = Object.fromEntries(Object.entries(HASH_MAP).map(([h, id]) => [id, h]))
@@ -179,6 +182,10 @@ function App() {
 
             {currentProject === 'niederrheinmoto' && (
                 <NiederrheinMoto onBack={handleBackToHub} />
+            )}
+
+            {currentProject === 'beamerbrawlers' && (
+                <BeamerBrawlers onBack={handleBackToHub} />
             )}
         </div>
     )

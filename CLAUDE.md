@@ -909,6 +909,8 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 ### Beamer Brawlers (`beamer-brawlers/`, eigenes Node-Projekt, Kategorie Spiele)
 - Lokaler Platform-Fighter: Laptop = Server + Beamer-Seite (`/display`), Handys = Controller (`/play`). Läuft **nicht** auf GitHub Pages,
   eigenes `package.json`, Start mit `npm run dev` im Ordner (Port 5190, 5180 belegt der Hitzkopf-Dev-Server). Anleitung: `beamer-brawlers/README.md`.
+- Auf der Hitzkopf-Seite nur als Kachel „Party & Quiz“ → Infoseite `#beamer-brawlers` (`src/projects/BeamerBrawlers/`, Styles unter `.bbw`,
+  Figuren per `import.meta.glob` direkt aus `beamer-brawlers/public/assets/characters/`). Links zeigen auf `main` im GitHub-Repo.
 - Design nach Design-Canvas „Projection Brawler“ (Pixelify Sans/Chakra Petch, Schwarz = kein Licht, Spielerfarben Blau/Orange/Gelb/Cyan mit Symbol).
 - TypeScript + Vite (Middleware im eigenen Node-Server) + socket.io. Beamer simuliert (eigene Physik, 60 Hz, Welt 480 × 270, gezeichnet ×4),
   Handys schicken nur Inputs. Balancing zentral in `shared/config.ts`, Tests `npm test` (Vitest) und `npm run typecheck`.
