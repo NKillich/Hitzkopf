@@ -28,6 +28,11 @@ Projekte unter `src/projects/`: `Hitzkopf`, `QuizGame`, `SecondSound` (= **Ident
 
 `MusicVoter` (= Amplify 1.0), `Amplify2` (= **Amplify**, intern „Amplify 2.0“), `Testify`, `TimeRun` (= **Ages Up**). Ordner- und Code-Namen bleiben so.
 
+`NiederrheinMoto` (Kachel-Gruppe „Designs“, `#niederrhein-moto`) ist kein Spiel, sondern ein Redesign-Konzept der Startseite von Niederrhein Moto,
+nachgebaut aus dem Design-Canvas „Niederrhein Moto Redesign“: eine responsive Seite (Desktop ≥ 1100 px, Tablet 700–1099, Mobile < 700),
+Styles nur unter `.nm` in `NiederrheinMoto.css` (neutralisiert die globalen button/input/h1-Stile), Bilder in `public/niederrhein-moto/`.
+Oben steht der Hinweis „Redesign-Konzept – keine offizielle Seite“, die Seite setzt `noindex`.
+
 
 
 Startseite: `src/components/ProjectHub.jsx` (Raumcode/QR → erst Amplify, dann Testify; Spiele-Liste, Zahnrad = Hell/Dunkel),
