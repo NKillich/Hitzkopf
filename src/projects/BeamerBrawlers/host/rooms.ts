@@ -1,4 +1,4 @@
-import { NET, RULES } from '../shared/config';
+import { NET, RULES, sanitizeFeel } from '../shared/config';
 import { demoMap, sanitizeMap, type MapData } from '../shared/map';
 import type { HostCommand, Phase, PlayerInfo, ResultRow, RoomState, Settings } from '../shared/protocol';
 
@@ -30,7 +30,7 @@ export class Room {
   regieId: string | null = null;
   regieConnected = false;
   players: PlayerInfo[] = [];
-  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false };
+  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {} };
   map: MapData = demoMap();
   results: ResultRow[] | null = null;
   displayConnected = false;
@@ -44,6 +44,8 @@ export class Room {
     public code: string,
     private onChange: () => void,
     private figures: () => string[],
+    /** Anzeigename einer Figur – Spieler haben keinen eigenen Namen, sie heißen wie ihre Figur */
+    private nameOf: (figureId: string) => string = (id) => id.toUpperCase(),
   ) {}
 
   state(): RoomState {
@@ -78,6 +80,7 @@ export class Room {
     if (existing) {
       existing.connected = true;
       if (clean) existing.name = clean;
+      else existing.name = this.nameOf(existing.figure) || existing.name;
       const t = this.removeTimers.get(existing.id);
       if (t) clearTimeout(t);
       this.removeTimers.delete(existing.id);
@@ -92,7 +95,7 @@ export class Room {
     const figure = figs.find((f) => !used.has(f)) ?? figs[0] ?? 'niklas';
     const player: PlayerInfo = {
       id: id && /^[a-z0-9]{6,20}$/.test(id) ? id : randomId(),
-      name: clean || 'Spieler ' + (slot + 1),
+      name: clean || this.nameOf(figure) || 'Spieler ' + (slot + 1),
       slot,
       figure,
       ready: false,
@@ -154,19 +157,18 @@ export class Room {
     this.remove(id);
   }
 
-  profile(id: string, data: Partial<Pick<PlayerInfo, 'name' | 'slot' | 'figure' | 'ready'>>) {
+  profile(id: string, data: Partial<Pick<PlayerInfo, 'slot' | 'figure' | 'ready'>>) {
     const p = this.get(id);
     if (!p) return;
-    if (typeof data.name === 'string') {
-      const n = cleanName(data.name);
-      if (n) p.name = n;
-    }
     if (typeof data.slot === 'number' && data.slot >= 0 && data.slot < MAX_PLAYERS) {
       const other = this.players.find((q) => q.slot === data.slot && q.id !== id);
       if (!other) p.slot = data.slot;
       this.players.sort((a, b) => a.slot - b.slot);
     }
-    if (typeof data.figure === 'string' && this.figures().includes(data.figure)) p.figure = data.figure;
+    if (typeof data.figure === 'string' && this.figures().includes(data.figure)) {
+      p.figure = data.figure;
+      p.name = this.nameOf(data.figure) || p.name; // der Name folgt der Figur
+    }
     if (typeof data.ready === 'boolean') p.ready = data.ready;
     this.onChange();
   }
@@ -177,6 +179,7 @@ export class Room {
     if (typeof data.timeLimit === 'number' && (RULES.timeLimits as readonly number[]).includes(data.timeLimit)) s.timeLimit = data.timeLimit;
     if (typeof data.showPlatforms === 'boolean') s.showPlatforms = data.showPlatforms;
     if (typeof data.calibration === 'boolean') s.calibration = data.calibration;
+    if (data.feel !== undefined) s.feel = data.feel === null ? {} : sanitizeFeel(data.feel);
     this.onChange();
   }
 

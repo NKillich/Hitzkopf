@@ -918,6 +918,9 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Raumcodes ohne in Pixelify verwechselbare Zeichen (B/8, Z/2, S/5, O/0, I/1).
 - Design nach Design-Canvas „Projection Brawler“ (Pixelify Sans/Chakra Petch, Schwarz = kein Licht, Spielerfarben Blau/Orange/Gelb/Cyan mit Symbol).
   Alle Styles unter `.bbx` (`.bbx.bbx .klasse`, damit die globalen button/input/h1-Stile aus App.css nicht greifen), Body-Klassen `bb-…`.
+- Steuerung/Bewegung: Spieler haben keinen Namen (Name = Figurenname), Joystick oder Steuerkreuz (`bb_ctrl` im Handy, Bit `BTN.DPAD` = digital),
+  Gehen/Rennen, Kantenbremse, Walljump, Kantengriff. „Feel“-Werte (`FEEL`, `FEEL_LIMITS` in `shared/config.ts`) stellt die Regie live per Schieberegler ein
+  (`settings.feel`, vom Beamer per `applyFeel` übernommen).
 - Eigene Physik (60 Hz, Welt 480 × 270, gezeichnet ×4), Balancing zentral in `shared/config.ts`, Tests `npm test`, Typprüfung `npm run typecheck:brawlers`.
 - Figuren statisch in `public/beamer-brawlers/characters/<id>/character.json` + Eintrag in `index.json` (optional Sprite-Sheet), 8 Platzhalter aus dem Design.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.

@@ -1,3 +1,4 @@
+import type { Feel } from './config';
 import type { MapData } from './map';
 
 export type Phase = 'lobby' | 'editor' | 'test' | 'countdown' | 'game' | 'results';
@@ -20,6 +21,8 @@ export interface Settings {
   showPlatforms: boolean;
   /** Kalibrier-Rahmen und Gitter im Editor */
   calibration: boolean;
+  /** Abweichungen vom Standard-„Feel“ (Regie-Schieberegler) */
+  feel: Partial<Feel>;
 }
 
 export interface ResultRow {
@@ -67,7 +70,8 @@ export interface EditorSelection {
 /** Kompakter Input: [x, y, Buttons]. x/y = -100..100, Buttons als Bitmaske. */
 export type InputPacket = [number, number, number];
 
-export const BTN = { JUMP: 1, ATTACK: 2, SPECIAL: 4 } as const;
+/** DPAD = Eingabe kommt von Tasten (Steuerkreuz/Tastatur): Richtung ist digital (Gehen, dann Rennen) */
+export const BTN = { JUMP: 1, ATTACK: 2, SPECIAL: 4, DPAD: 8 } as const;
 
 /** Spieler-ID der Testfigur, die die Regie per Tastatur steuert */
 export const REGIE_FIGHTER = 'regie';

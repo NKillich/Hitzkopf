@@ -596,3 +596,34 @@ body.bb-need-landscape #bb-rotate {
   line-height: 1.4;
   opacity: 0.85;
 }
+
+/* Steuerkreuz am Handy */
+.bbx.bbx .pad-zone {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(3, var(--ps, 78px));
+  grid-template-rows: repeat(3, var(--ps, 78px));
+  grid-template-areas: '. u .' 'l m r' '. d .';
+  gap: 4px;
+  touch-action: none;
+  z-index: 2;
+}
+.bbx.bbx .pad-c {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-2);
+  box-shadow: 0 -3px 0 0 var(--line-2), 0 3px 0 0 var(--line-2), -3px 0 0 0 var(--line-2), 3px 0 0 0 var(--line-2);
+  pointer-events: none;
+}
+.bbx.bbx .pad-c.mid {
+  background: transparent;
+  box-shadow: none;
+}
+.bbx.bbx .pad-c.on {
+  background: var(--text);
+  box-shadow: 0 -3px 0 0 var(--text), 0 3px 0 0 var(--text), -3px 0 0 0 var(--text), 3px 0 0 0 var(--text);
+}
+.bbx.bbx .pad-c.on svg path {
+  fill: var(--ink);
+}

@@ -103,6 +103,27 @@ export class Fx {
       case 'skid':
         this.dust(e.x, e.y, 3, -e.dir);
         break;
+      case 'walljump':
+        // Staub an der Wand, in Richtung weg von der Wand
+        for (let i = 0; i < 5; i++)
+          this.add({
+            x: e.x,
+            y: e.y + (Math.random() * 8 - 2) * s,
+            vx: -e.dir * (0.4 + Math.random() * 0.9) * s,
+            vy: (Math.random() * 0.8 - 0.4) * s,
+            life: 14 + Math.random() * 8,
+            size: (2 + Math.round(Math.random() * 2)) * s,
+            grow: 0.05,
+            color: Math.random() < 0.5 ? '#6A6A80' : '#8A8AA0',
+            drag: 0.92,
+          });
+        break;
+      case 'ledge':
+        this.add({ kind: 'ring', x: e.x, y: e.y, life: 10, size: 3 * s, grow: 0.6 * s, color: '#FFFFFF' });
+        break;
+      case 'getup':
+        this.dust(e.x, e.y, 3);
+        break;
       case 'drop':
         this.dust(e.x, e.y, 2);
         break;

@@ -25,7 +25,10 @@ export class Hub {
   pin = String(Math.floor(1000 + Math.random() * 9000));
   private regieLink: Link | null = null;
 
-  constructor(private figures: () => string[]) {}
+  constructor(
+    private figures: () => string[],
+    private nameOf?: (figureId: string) => string,
+  ) {}
 
   on(ev: string, fn: Handler) {
     if (!this.handlers.has(ev)) this.handlers.set(ev, new Set());
@@ -48,7 +51,7 @@ export class Hub {
       this.toDisplay('error', 'Keine Verbindung zu Firestore – Internet prüfen.', e);
       throw e;
     }
-    this.room = new Room(code, () => this.broadcast(), this.figures);
+    this.room = new Room(code, () => this.broadcast(), this.figures, this.nameOf);
     this.room.joinUrl = `${joinBase}#brawler/${code}`;
     this.room.displayConnected = true;
     // Raum nach Neuladen des Beamers wiederherstellen (Spieler verbinden sich neu)

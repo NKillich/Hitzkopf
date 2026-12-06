@@ -64,10 +64,21 @@ Hitzkopf-Sammlung) – danach die Dokumente mit `kind` `bbroom`/`bbpeer`/`bbmap`
 | Typ | durchlässig (gestrichelt) ↔ fest (durchgezogen). Steiler als 45° = Wand. |
 | Löschen | Linie oder Spawn antippen. |
 
-Weltmaßstab (Optionen) skaliert Figuren, Sprunghöhe, Tempo und Hitboxen. Test-Knopf: Testfigur für den Host.
+Weltmaßstab (Optionen, 0,25× bis 3×) skaliert Figuren, Sprunghöhe, Tempo und Hitboxen. Test-Knopf: Testfigur für den Host.
 Maps werden in Firestore (`bbMaps`, geräteübergreifend) und als Kopie im Beamer-Browser gespeichert.
 
 ## Steuerung
+
+Links Joystick **oder Steuerkreuz** (Wahl bei der Figurenauswahl, zum Wechseln auch oben im Controller), rechts **SPRUNG**, **ANGRIFF**, **SPEZIAL**.
+Spieler geben **keinen Namen** ein: Man heißt wie die gewählte Figur (gleiche Figur doppelt ist erlaubt, die Farbe unterscheidet).
+
+**Laufen:** Leichte Joystick-Auslenkung = langsam gehen (stufenlos), voller Anschlag = Rennen. Beim Steuerkreuz gehst du erst,
+nach kurzem Halten oder Doppeltipp in eine Richtung rennst du. Beim **Gehen** bleibt man an Plattformkanten stehen (Kantenbremse),
+beim Rennen, Springen oder Fallenlassen (runter) kann man abspringen.
+
+**Wand und Kante:** An steilen Linien (Wänden) rutscht man langsam, wenn man zur Wand drückt, und kann mit SPRUNG abspringen
+(3 Wandsprünge pro Luftaufenthalt, kein Doppelsprung verbraucht). An freien Plattformenden greift man automatisch die Kante
+(kurz unverwundbar): Hoch oder zur Plattform = hochklettern, SPRUNG = Kantensprung, Runter oder weg = loslassen.
 
 | Eingabe | Move |
 |---|---|
@@ -77,10 +88,14 @@ Maps werden in Firestore (`bbMaps`, geräteübergreifend) und als Kopie im Beame
 | ANGRIFF halten | Smash-Schlag aufladen (bis ~1 s, ×1,5) |
 | SPEZIAL | Projektil (je Figur anders) |
 | SPEZIAL + hoch | Recovery, einmal pro Luftaufenthalt, danach hilflos |
-| Joystick runter | schneller fallen / durch durchlässige Plattformen fallen |
+| runter | schneller fallen / durch durchlässige Plattformen fallen |
 
-Am Beamer mit `?kb` in der Adresse (z. B. `…/Hitzkopf/?kb#beamer-brawlers`) steuert die Tastatur Spieler 1
-(Pfeile, Z = Sprung, X = Angriff, C = Spezial).
+**Steuergefühl live einstellen:** In der Regie gibt es einen Bereich „Steuergefühl“ mit Schiebereglern (Gehtempo, Renn-Schwelle,
+Steuerkreuz-Rennen, Beschleunigung, Bremskraft, Luftsteuerung, Sprunghöhe, Hit-Freeze) und Schaltern (Kantenbremse, Walljump,
+Kantengriff). Die Werte wirken sofort (am besten im Testlauf ausprobieren) und gelten für den Raum. Standardwerte: `FEEL_DEFAULTS`
+in `shared/config.ts`.
+
+Am Beamer mit `?kb` in der Adresse steuert die Tastatur Spieler 1 (Pfeile, Z = Sprung, X = Angriff, C = Spezial; wie ein Steuerkreuz).
 
 ## Neue Figur
 

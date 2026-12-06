@@ -1,7 +1,7 @@
 import { BLAST, FPS, KB, MOVES, PROJECTILES, RULES, WORLD } from '../../shared/config';
 import { resolveSpawns, toSegments, type MapData, type Segment } from '../../shared/map';
 import type { FighterStatus, ResultRow } from '../../shared/protocol';
-import { Fighter, type FighterInfo, type GameEvent, type Projectile } from './fighter';
+import { Fighter, resetLedges, type FighterInfo, type GameEvent, type Projectile } from './fighter';
 import { PlayerInput } from './input';
 
 export interface GameOptions {
@@ -34,6 +34,7 @@ export class Game {
     players: FighterInfo[],
     public opts: GameOptions,
   ) {
+    resetLedges();
     this.segs = toSegments(map);
     this.spawns = resolveSpawns(map);
     this.scale = map.scale || 1;

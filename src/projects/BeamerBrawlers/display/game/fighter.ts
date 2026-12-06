@@ -1,4 +1,5 @@
 import {
+  FEEL,
   KB,
   MOVES,
   PHYS,
@@ -10,11 +11,11 @@ import {
   type MoveDef,
   type MoveId,
 } from '../../shared/config';
-import type { Segment } from '../../shared/map';
+import { floorYAt, type Segment } from '../../shared/map';
 import { BTN } from '../../shared/protocol';
 import type { AnimName } from '../../common/figure';
 import { deadzone, stickDir, type PlayerInput } from './input';
-import { moveBody, type Body } from './physics';
+import { floorNear, ledgesOf, moveBody, wallSideAt, type Body, type Ledge } from './physics';
 
 export type GameEvent =
   | { type: 'hit'; x: number; y: number; dmg: number; kb: number; attacker: string; defender: string; strong: boolean; projectile: boolean }
@@ -28,7 +29,16 @@ export type GameEvent =
   | { type: 'projectile'; x: number; y: number; id: string; kind: string }
   | { type: 'recovery'; x: number; y: number; id: string }
   | { type: 'drop'; x: number; y: number; id: string }
-  | { type: 'skid'; x: number; y: number; id: string; dir: number };
+  | { type: 'skid'; x: number; y: number; id: string; dir: number }
+  | { type: 'walljump'; x: number; y: number; id: string; dir: number }
+  | { type: 'ledge'; x: number; y: number; id: string }
+  | { type: 'getup'; x: number; y: number; id: string };
+
+/** Wer hängt gerade an welcher Kante (pro Kante nur einer). */
+const ledgeOwner = new Map<string, Fighter>();
+export function resetLedges() {
+  ledgeOwner.clear();
+}
 
 type ActionKind = MoveId | 'pending' | 'charge';
 
@@ -99,6 +109,18 @@ export class Fighter implements Body {
   landLag = 0;
   specialCd = 0;
   spin = 0;
+  // Wand und Kante
+  wallSide: -1 | 0 | 1 = 0;
+  wallGrace = 0;
+  wallJumps = 0;
+  sliding = false;
+  ledge: Ledge | null = null;
+  ledgeT = 0;
+  ledgeCd = 0;
+  // Laufen
+  moveHeld = 0;
+  heldDir = 0;
+  running = false;
 
   pct = 0;
   stocks: number;
@@ -140,6 +162,8 @@ export class Fighter implements Body {
     this.invuln = invuln;
     this.pct = 0;
     this.spin = 0;
+    this.releaseLedge();
+    this.wallJumps = this.wallGrace = 0;
   }
 
   // -------------------------------------------------------------------
@@ -155,10 +179,18 @@ export class Fighter implements Body {
     if (this.invuln > 0) this.invuln--;
     if (this.specialCd > 0) this.specialCd--;
     if (this.landLag > 0) this.landLag--;
+    if (this.ledgeCd > 0) this.ledgeCd--;
 
     const s = this.s;
     const ix = deadzone(inp.x),
       iy = deadzone(inp.y);
+
+    // --- Am Rand hängen ---
+    if (this.ledge) {
+      this.stepLedge(inp, ix, iy, frame, emit);
+      this.updateAnim(iy);
+      return;
+    }
 
     // --- Steuerung ---
     if (this.hitstun > 0) {
@@ -176,19 +208,42 @@ export class Fighter implements Body {
     const air = !this.ground;
     const busy = !!this.action || this.hitstun > 0 || this.landLag > 0;
     if (!air) {
-      const target = busy ? 0 : ix * this.char.runSpeed * s;
-      const accel = ix && !busy ? PHYS.runAccel * s : PHYS.groundFriction * s;
+      let target = 0;
+      if (!busy && ix) {
+        target = Math.sign(ix) * this.groundSpeed(inp, Math.abs(ix)) * s;
+        if (Math.sign(ix) !== this.heldDir) {
+          this.heldDir = Math.sign(ix);
+          this.moveHeld = 0;
+        }
+        this.moveHeld++;
+      } else {
+        this.moveHeld = 0;
+        this.heldDir = 0;
+        this.running = false;
+      }
+      // Beschleunigen oder bremsen (Richtungswechsel und Abbremsen nutzen die Bremskraft)
+      const braking = Math.abs(target) < Math.abs(this.vx) || (target !== 0 && Math.sign(target) !== Math.sign(this.vx) && this.vx !== 0);
+      const accel = (braking ? FEEL.brake : FEEL.accel) * s;
       if (!busy && ix && Math.sign(ix) !== Math.sign(this.vx) && Math.abs(this.vx) > 1.2 * s) {
         emit({ type: 'skid', x: this.x, y: this.y, id: this.id, dir: Math.sign(this.vx) });
       }
       this.vx = approach(this.vx, target, accel);
       if (!busy && ix) this.facing = ix > 0 ? 1 : -1;
       this.vy = 0;
+      // Kantenbremse: beim Gehen (nicht Rennen) an der Plattformkante stehen bleiben
+      if (FEEL.edgeStop && !busy && ix && !this.running && this.ground && this.vx !== 0) {
+        const g = this.ground;
+        const nx = this.x + this.vx;
+        if ((nx < g.x1 || nx > g.x2) && !floorNear(segs, nx, this.y, PHYS.snapDown, g)) {
+          this.x = Math.max(g.x1, Math.min(g.x2, this.x));
+          this.vx = 0;
+        }
+      }
     } else {
       const maxAir = this.char.airSpeed * s;
       if (this.hitstun <= 0 && ix) {
         if (Math.abs(this.vx) < maxAir || Math.sign(ix) !== Math.sign(this.vx)) {
-          this.vx = clamp(this.vx + ix * PHYS.airAccel * s, -maxAir, maxAir);
+          this.vx = clamp(this.vx + ix * FEEL.airControl * s, -maxAir, maxAir);
         }
       } else {
         this.vx = approach(this.vx, 0, PHYS.airFriction * s);
@@ -201,6 +256,20 @@ export class Fighter implements Body {
       const cap = (this.fastFall ? PHYS.fastFall : PHYS.maxFall) * s * this.char.fallSpeed;
       if (this.fastFall) this.vy = Math.max(this.vy, cap);
       if (this.vy > cap) this.vy = cap;
+      // Wand: Kontakt merken, an der Wand langsam rutschen (wenn man zur Wand drückt)
+      this.sliding = false;
+      if (FEEL.wallJump) {
+        const ws = wallSideAt(this, segs);
+        if (ws) {
+          this.wallSide = ws;
+          this.wallGrace = PHYS.wallCoyote;
+          if (this.hitstun <= 0 && !this.helpless && this.vy > 0 && ix * ws > 0.3) {
+            this.vy = Math.min(this.vy, PHYS.wallSlide * s);
+            this.fastFall = false;
+            this.sliding = true;
+          }
+        } else if (this.wallGrace > 0) this.wallGrace--;
+      }
     }
 
     // Durch durchlässige Plattformen fallen (Joystick unten halten)
@@ -245,7 +314,105 @@ export class Fighter implements Body {
         this.onLand(emit, vyBefore);
       }
     }
+    if (!this.ground) this.tryGrabLedge(segs, iy, emit);
     this.updateAnim(iy);
+  }
+
+  /** Gehtempo am Boden: Teil-Auslenkung = langsam, Anschlag = Rennen; Steuerkreuz: gehen, nach Halten/Doppeltipp rennen. */
+  private groundSpeed(inp: PlayerInput, mx: number): number {
+    const t = clamp((mx - PHYS.stickDeadzone) / (1 - PHYS.stickDeadzone), 0, 1);
+    const top = this.char.runSpeed;
+    const walk = FEEL.walkSpeed * top;
+    if (inp.digital) {
+      this.running = inp.dash || this.moveHeld >= FEEL.runHold;
+      return this.running ? top : walk;
+    }
+    this.running = t >= FEEL.runAt;
+    if (this.running) return top;
+    const t0 = Math.max(0.2, FEEL.runAt - 0.15);
+    if (t <= t0) return walk * (t / t0); // von 0 bis Gehtempo stufenlos
+    return walk + (top - walk) * ((t - t0) / (FEEL.runAt - t0));
+  }
+
+  // -------------------------------------------------------------------
+  //  Kantengriff
+  // -------------------------------------------------------------------
+  private tryGrabLedge(segs: Segment[], iy: number, emit: (e: GameEvent) => void) {
+    if (!FEEL.ledge || this.ledge || this.ledgeCd > 0 || this.hitstun > 0 || iy > 0.5) return;
+    if (this.action && this.action.kind !== 'recovery') return;
+    if (this.vy < -0.8 * this.s) return; // beim schnellen Aufsteigen nicht greifen
+    const s = this.s;
+    const head = this.y - this.h;
+    for (const L of ledgesOf(segs)) {
+      const o = ledgeOwner.get(L.key);
+      if (o && o !== this && o.ledge && o.alive) continue;
+      const out = (this.x - L.x) * L.side; // > 0 = außerhalb der Plattform
+      if (out < -2 * s || out > this.w / 2 + PHYS.ledgeReachX * s) continue;
+      if (head < L.y - 8 * s || head > L.y + 12 * s) continue;
+      this.ledge = L;
+      this.ledgeT = 0;
+      ledgeOwner.set(L.key, this);
+      this.action = null;
+      this.helpless = false;
+      this.fastFall = false;
+      this.vx = this.vy = this.lvx = this.lvy = 0;
+      this.jumps = 1;
+      this.usedRecovery = false;
+      this.invuln = Math.max(this.invuln, PHYS.ledgeInvuln);
+      this.facing = (-L.side) as 1 | -1;
+      this.placeAtLedge();
+      emit({ type: 'ledge', x: L.x, y: L.y, id: this.id });
+      return;
+    }
+  }
+
+  private placeAtLedge() {
+    const L = this.ledge!;
+    this.x = L.x + L.side * (this.w / 2 + 1.5 * this.s);
+    this.y = L.y + this.h + 2 * this.s;
+  }
+
+  private releaseLedge() {
+    if (this.ledge && ledgeOwner.get(this.ledge.key) === this) ledgeOwner.delete(this.ledge.key);
+    this.ledge = null;
+  }
+
+  private stepLedge(inp: PlayerInput, ix: number, iy: number, frame: number, emit: (e: GameEvent) => void) {
+    const L = this.ledge!;
+    const s = this.s;
+    const inward = -L.side; // Richtung zur Plattform
+    this.ledgeT++;
+    this.vx = this.vy = this.lvx = this.lvy = 0;
+    this.placeAtLedge();
+    this.facing = inward as 1 | -1;
+    // Ledge-Sprung
+    if (inp.consume(BTN.JUMP, frame)) {
+      this.releaseLedge();
+      this.ledgeCd = PHYS.ledgeCooldown;
+      this.vy = -Math.sqrt(2 * PHYS.gravity * s * this.char.jumpHeight * FEEL.jumpMult * 1.1 * s);
+      this.vx = inward * 1.4 * s;
+      this.ground = null;
+      emit({ type: 'jump', x: this.x, y: this.y, id: this.id, double: false });
+      return;
+    }
+    // Hochklettern: hoch oder zur Plattform drücken
+    if (iy < -0.6 || ix * inward > 0.6) {
+      this.releaseLedge();
+      this.ledgeCd = PHYS.ledgeCooldown;
+      this.x = L.x + inward * (this.w / 2 + 2 * s);
+      this.y = floorYAt(L.seg, this.x) ?? L.y;
+      this.ground = L.seg;
+      this.invuln = Math.max(this.invuln, 20);
+      this.landLag = 8;
+      emit({ type: 'getup', x: this.x, y: this.y, id: this.id });
+      return;
+    }
+    // Loslassen: runter, weg von der Plattform oder zu lange gehangen
+    if (iy > 0.6 || ix * inward < -0.6 || this.ledgeT > PHYS.ledgeMax) {
+      this.releaseLedge();
+      this.ledgeCd = PHYS.ledgeCooldown;
+      this.ground = null;
+    }
   }
 
   private onLand(emit: (e: GameEvent) => void, vy: number) {
@@ -255,6 +422,9 @@ export class Fighter implements Body {
     this.fastFall = false;
     this.jumps = 1;
     this.usedRecovery = false;
+    this.wallJumps = 0;
+    this.wallGrace = 0;
+    this.sliding = false;
     if (this.helpless) this.landLag = PHYS.landingLag * 3;
     else if (!this.action) this.landLag = PHYS.landingLag;
     this.helpless = false;
@@ -275,14 +445,26 @@ export class Fighter implements Body {
     // Sprung
     if (inp.consume(BTN.JUMP, frame)) {
       if (this.ground || this.coyote > 0) {
-        this.vy = -Math.sqrt(2 * PHYS.gravity * s * this.char.jumpHeight * s);
+        this.vy = -Math.sqrt(2 * PHYS.gravity * s * this.char.jumpHeight * FEEL.jumpMult * s);
         this.ground = null;
         this.coyote = 0;
         this.fastFall = false;
+        this.wallJumps = 0;
         emit({ type: 'jump', x: this.x, y: this.y, id: this.id, double: false });
+      } else if (FEEL.wallJump && this.wallGrace > 0 && this.wallSide && this.wallJumps < PHYS.wallJumps) {
+        // Wandsprung: von der Wand weg, zählt nicht als Doppelsprung
+        const side = this.wallSide;
+        this.vy = -Math.sqrt(2 * PHYS.gravity * s * PHYS.wallJumpHeight * FEEL.jumpMult * s);
+        this.vx = -side * PHYS.wallJumpPush * s;
+        this.facing = (-side) as 1 | -1;
+        this.wallJumps++;
+        this.wallGrace = 0;
+        this.sliding = false;
+        this.fastFall = false;
+        emit({ type: 'walljump', x: this.x + side * (this.w / 2), y: this.y - this.h / 2, id: this.id, dir: side });
       } else if (this.jumps > 0) {
         this.jumps--;
-        this.vy = -Math.sqrt(2 * PHYS.gravity * s * this.char.doubleJumpHeight * s);
+        this.vy = -Math.sqrt(2 * PHYS.gravity * s * this.char.doubleJumpHeight * FEEL.jumpMult * s);
         this.fastFall = false;
         if (ix) {
           this.vx = ix * this.char.airSpeed * s;
@@ -445,6 +627,7 @@ export class Fighter implements Body {
     this.vx = 0;
     this.vy = 0;
     if (lvy < 0) this.ground = null;
+    this.releaseLedge();
     this.hitstun = Math.floor(kb * KB.hitstunPerKb);
     this.action = null;
     this.helpless = false;
@@ -454,7 +637,8 @@ export class Fighter implements Body {
     this.lastHitBy = attacker;
     this.lastHitFrame = frame;
     attacker.stats.damage += dmg;
-    const hitlag = Math.min(KB.hitlagMax, Math.floor(KB.hitlagBase + dmg * KB.hitlagPerDamage));
+    const raw = KB.hitlagBase + dmg * KB.hitlagPerDamage + (kb >= KB.smokeTrailKb ? KB.hitlagStrong : 0);
+    const hitlag = Math.min(Math.round(KB.hitlagMax * FEEL.freeze), Math.floor(raw * FEEL.freeze));
     return { dmg, kb, hitlag };
   }
 
@@ -466,6 +650,7 @@ export class Fighter implements Body {
     let a: AnimName;
     const act = this.action;
     if (this.hitstun > 0) a = 'hurt';
+    else if (this.ledge) a = 'ledge';
     else if (act) {
       switch (act.kind) {
         case 'pending':
@@ -495,6 +680,7 @@ export class Fighter implements Body {
           break;
       }
     } else if (this.helpless) a = 'helpless';
+    else if (this.sliding) a = 'wall';
     else if (!this.ground) a = this.vy < 0 ? 'jump' : 'fall';
     else if (Math.abs(this.vx) > 0.3 * this.s) a = 'run';
     else a = 'idle';

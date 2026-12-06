@@ -1,6 +1,6 @@
 import '../common/base.css';
 import './regie.css';
-import { RULES } from '../shared/config';
+import { FEEL_DEFAULTS, FEEL_LIMITS, RULES, type Feel } from '../shared/config';
 import { demoMap, emptyMap, MAX_SPAWNS, resolveSpawns, SCALE_STEPS, toSegments, type MapData, type NPoint } from '../shared/map';
 import { BTN, PLAYER_COLORS, damageColor, type EditorSelection, type FighterStatus, type InputPacket, type MapListEntry, type RoomState } from '../shared/protocol';
 import { figureImage, loadCharacters, type CharacterData } from '../common/figure';
@@ -39,6 +39,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   const status = new Map<string, FighterStatus>();
   let mapList: MapListEntry[] | null = null;
   let alive = true;
+  let feelDrag = false;
 
   // Editor-Zustand
   let map: MapData = emptyMap();
@@ -782,7 +783,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   function sendTestInput() {
     const x = (keysDown.has('ArrowRight') || keysDown.has('KeyD') ? 100 : 0) - (keysDown.has('ArrowLeft') || keysDown.has('KeyA') ? 100 : 0);
     const y = (keysDown.has('ArrowDown') || keysDown.has('KeyS') ? 100 : 0) - (keysDown.has('ArrowUp') || keysDown.has('KeyW') ? 100 : 0);
-    const b = (keysDown.has('Space') ? BTN.JUMP : 0) | (keysDown.has('KeyJ') || keysDown.has('KeyX') ? BTN.ATTACK : 0) | (keysDown.has('KeyK') || keysDown.has('KeyC') ? BTN.SPECIAL : 0);
+    const b = BTN.DPAD | (keysDown.has('Space') ? BTN.JUMP : 0) | (keysDown.has('KeyJ') || keysDown.has('KeyX') ? BTN.ATTACK : 0) | (keysDown.has('KeyK') || keysDown.has('KeyC') ? BTN.SPECIAL : 0);
     const p: InputPacket = [x, y, b];
     const k = p.join(',');
     if (k === lastInput) return;
@@ -870,7 +871,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   //  Seitenleiste
   // -------------------------------------------------------------------
   function renderSide() {
-    if (!sideEl || !st || !alive) return;
+    if (!sideEl || !st || !alive || feelDrag) return; // während des Ziehens an einem Regler nicht neu aufbauen
     const s = st;
     const scaleIdx = Math.max(0, SCALE_STEPS.indexOf(map.scale));
     const players = [0, 1, 2, 3]
@@ -890,6 +891,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       .map((t) => `<button type="button" class="rg-btn sm ${s.settings.timeLimit === t ? 'on' : ''}" data-time="${t}">${t ? t / 60 + ' MIN' : 'AUS'}</button>`)
       .join('');
     const can = canStart();
+    const feel: Feel = { ...FEEL_DEFAULTS, ...s.settings.feel };
     sideEl.innerHTML = `
       <section class="rg-sec" data-selsec></section>
       <section class="rg-sec">
@@ -930,6 +932,19 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           <button type="button" class="rg-btn icon sm" data-mz="-1" title="kleiner">${icon('minus', 12, '#F4F1E8')}</button>
           <button type="button" class="rg-btn icon sm" data-mz="1" title="größer">${icon('plus', 12, '#F4F1E8')}</button></div>
       </section>
+      <section class="rg-sec" data-feelsec>
+        <div class="rg-h">STEUERGEFÜHL (LIVE)</div>
+        ${FEEL_LIMITS.map((l) => {
+          const v = feel[l.key] as number;
+          return `<label class="rg-feel"><span class="rg-feel-top"><span class="name">${l.label}</span><span class="rg-feel-v" data-fv="${l.key}">${fmtFeel(l.key, v)}</span></span>
+            <input type="range" data-feel="${l.key}" min="${l.min}" max="${l.max}" step="${l.step}" value="${v}" aria-label="${l.label}"><span class="rg-hint">${l.hint}</span></label>`;
+        }).join('')}
+        ${toggleRow('Kantenbremse beim Gehen', 'f:edgeStop', feel.edgeStop)}
+        ${toggleRow('Walljump', 'f:wallJump', feel.wallJump)}
+        ${toggleRow('Kantengriff', 'f:ledge', feel.ledge)}
+        <div class="rg-row"><button type="button" class="rg-btn sm" data-feel-reset>STANDARD</button></div>
+        <div class="rg-hint">Wirkt sofort – am besten im Testlauf ausprobieren. Gespeichert wird für diesen Raum.</div>
+      </section>
       <section class="rg-sec">
         <div class="rg-h">TESTLAUF</div>
         <div class="rg-hint">„Testen“ oben: Eine Testfigur erscheint am Beamer. Steuerung hier am Laptop:
@@ -951,9 +966,40 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     );
     q('[data-lives]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { lives: s.settings.lives + Number(b.dataset.lives) })));
     q('[data-time]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { timeLimit: Number(b.dataset.time) })));
+    q('[data-feel]').forEach((inp) => {
+      const input = inp as unknown as HTMLInputElement;
+      const key = input.dataset.feel as keyof Feel;
+      let last = 0;
+      input.addEventListener('pointerdown', () => (feelDrag = true));
+      input.addEventListener('input', () => {
+        feelDrag = true;
+        const v = Number(input.value);
+        const out = sideEl!.querySelector(`[data-fv="${key}"]`);
+        if (out) out.textContent = fmtFeel(key, v);
+        const now = performance.now();
+        if (now - last > 80) {
+          last = now;
+          client.emit('settings', { feel: { ...st!.settings.feel, [key]: v } });
+        }
+      });
+      input.addEventListener('change', () => {
+        client.emit('settings', { feel: { ...st!.settings.feel, [key]: Number(input.value) } });
+        feelDrag = false;
+        setTimeout(renderSide, 150);
+      });
+      input.addEventListener('pointerup', () => {
+        feelDrag = false;
+      });
+    });
+    sideEl.querySelector('[data-feel-reset]')?.addEventListener('click', () => client.emit('settings', { feel: null }));
     q('[data-toggle]').forEach((b) =>
       b.addEventListener('click', () => {
         const k = b.dataset.toggle;
+        if (k?.startsWith('f:')) {
+          const key = k.slice(2) as 'edgeStop' | 'wallJump' | 'ledge';
+          client.emit('settings', { feel: { ...s.settings.feel, [key]: !feel[key] } });
+          return;
+        }
         if (k === 'calib') client.emit('settings', { calibration: !s.settings.calibration });
         if (k === 'plat') client.emit('settings', { showPlatforms: !s.settings.showPlatforms });
         if (k === 'snap') {
@@ -1153,6 +1199,12 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     document.body.classList.remove('bb-regie-on');
     root.innerHTML = '';
   };
+}
+
+function fmtFeel(key: keyof Feel, v: number): string {
+  if (key === 'runHold') return `${Math.round(v)} F`;
+  if (key === 'walkSpeed' || key === 'runAt') return `${Math.round(v * 100)} %`;
+  return v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 }
 
 function clamp01(v: number) {
