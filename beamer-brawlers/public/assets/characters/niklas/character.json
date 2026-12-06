@@ -1,0 +1,49 @@
+{
+  "id": "niklas",
+  "name": "NIKLAS",
+  "archetype": "Allrounder",
+  "weight": 100,
+  "runSpeed": 2.3,
+  "airSpeed": 1.8,
+  "jumpHeight": 52,
+  "doubleJumpHeight": 44,
+  "fallSpeed": 1.0,
+  "damage": 1.0,
+  "knockback": 1.0,
+  "projectile": "feuerball",
+  "recovery": "rakete",
+  "placeholder": {
+    "note": "T = Spielerfarbe (Oberteil). 16 x 20 Pixel.",
+    "palette": {
+      "a": "#4C4C70",
+      "b": "#000000",
+      "c": "#8A5A3B",
+      "d": "#F4F1E8",
+      "e": "#7A2E2E",
+      "f": "#F2C29B",
+      "g": "#FFFFFF"
+    },
+    "pixels": [
+      "..c.c..c..c.c...",
+      "..cccccccccccc..",
+      "..cccccccccccc..",
+      "..cccccccccccc..",
+      "..ccffffffffcc..",
+      "..cffbbffbbffc..",
+      "...ffbgffbgff...",
+      "...ffffffffff...",
+      "...ffffeeffff...",
+      "....ffffffff....",
+      "......ffff......",
+      "...TTTTTTTTTT...",
+      "..TTTTTTTTTTTT..",
+      ".TTTTTTTTTTTTTT.",
+      ".TTTTTTTTTTTTTT.",
+      ".ff.TTTTTTTT.ff.",
+      "...aaaaaaaaaa...",
+      "...aaaa..aaaa...",
+      "...aaaa..aaaa...",
+      "..ddddd..ddddd.."
+    ]
+  }
+}

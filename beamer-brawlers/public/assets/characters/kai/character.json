@@ -1,0 +1,49 @@
+{
+  "id": "kai",
+  "name": "KAI",
+  "archetype": "Allrounder",
+  "weight": 102,
+  "runSpeed": 2.4,
+  "airSpeed": 1.9,
+  "jumpHeight": 50,
+  "doubleJumpHeight": 44,
+  "fallSpeed": 1.05,
+  "damage": 1.0,
+  "knockback": 1.0,
+  "projectile": "feuerball",
+  "recovery": "wirbel",
+  "placeholder": {
+    "note": "T = Spielerfarbe (Oberteil). 16 x 20 Pixel.",
+    "palette": {
+      "a": "#4C4C70",
+      "b": "#000000",
+      "c": "#FF3DA5",
+      "d": "#F4F1E8",
+      "e": "#7A2E2E",
+      "f": "#F2C29B",
+      "g": "#FFFFFF"
+    },
+    "pixels": [
+      ".......cc.......",
+      "......cccc......",
+      "....ffccccff....",
+      "...fffccccfff...",
+      "...ffffffffff...",
+      "...ffbbffbbff...",
+      "...ffbgffbgff...",
+      "...ffffffffff...",
+      "...ffffeeffff...",
+      "....ffffffff....",
+      "......ffff......",
+      "...TTTTTTTTTT...",
+      "..TTTTTTTTTTTT..",
+      ".TTTTTTTTTTTTTT.",
+      ".TTTTTTTTTTTTTT.",
+      ".ff.TTTTTTTT.ff.",
+      "...aaaaaaaaaa...",
+      "...aaaa..aaaa...",
+      "...aaaa..aaaa...",
+      "..ddddd..ddddd.."
+    ]
+  }
+}
