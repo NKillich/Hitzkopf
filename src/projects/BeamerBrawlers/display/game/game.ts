@@ -1,4 +1,4 @@
-import { BLAST, FPS, KB, MOVES, PROJECTILES, RULES, WORLD } from '../../shared/config';
+import { BLAST, FPS, KB, PROJECTILES, RULES, STAINS, WORLD } from '../../shared/config';
 import { AUTO_LAVA, fanAccel, fanActive, FAN_VEC, lavaLevel, moverFactor, sawPoint, type Lava } from '../../shared/hazards';
 import { resolveSpawns, toSegments, type MapBox, type MapData, type Segment } from '../../shared/map';
 import { PHYS } from '../../shared/config';
@@ -27,8 +27,36 @@ interface MoverState {
  * Eine Spielrunde. Läuft rein logisch mit festem 60-Hz-Takt (`step()`),
  * das Zeichnen übernimmt der Renderer, Effekte/Sound hören auf `events`.
  */
+/** Fleck von einem Hot Dog (Ketchup oder Gurkenscheibe) auf Boden oder Wand */
+export interface Stain {
+  x: number;
+  y: number;
+  kind: 'ketchup' | 'gherkin';
+  /** 'floor' liegt flach, 'wall' klebt seitlich (side = Richtung der Wand) */
+  surface: 'floor' | 'wall';
+  side: number;
+  size: number;
+  born: number;
+}
+
+/** Schnittpunkt zweier Strecken (Welt), sonst null */
+function segHit(ax: number, ay: number, bx: number, by: number, s: Segment): { x: number; y: number } | null {
+  const rx = bx - ax,
+    ry = by - ay,
+    qx = s.x2 - s.x1,
+    qy = s.y2 - s.y1;
+  const den = rx * qy - ry * qx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((s.x1 - ax) * qy - (s.y1 - ay) * qx) / den;
+  const u = ((s.x1 - ax) * ry - (s.y1 - ay) * rx) / den;
+  if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+  return { x: ax + rx * t, y: ay + ry * t };
+}
+
 export class Game {
   frame = 0;
+  /** Flecken auf Boden/Wand (verschwinden nach `STAINS.life` Frames) */
+  stains: Stain[] = [];
   fighters: Fighter[] = [];
   inputs = new Map<string, PlayerInput>();
   projectiles: Projectile[] = [];
@@ -277,13 +305,48 @@ export class Game {
     }
   }
 
+  /** Hot Dog trifft Boden oder Wand → Flecken. Gibt true zurück, wenn er zerplatzt ist. */
+  private splatOnSurface(p: Projectile, ox: number, oy: number, frame: number, emit: (e: GameEvent) => void): boolean {
+    let best: { x: number; y: number; seg: Segment; d: number } | null = null;
+    for (const seg of this.segs) {
+      const horiz = Math.abs(seg.y2 - seg.y1) <= Math.abs(seg.x2 - seg.x1);
+      // Durchlässige Plattformen nur von oben treffen, Wände nur Kästen mit Wand
+      if (horiz && seg.type === 'pass' && p.vy <= 0) continue;
+      const h = segHit(ox, oy, p.x, p.y, seg);
+      if (!h) continue;
+      const d = Math.hypot(h.x - ox, h.y - oy);
+      if (!best || d < best.d) best = { ...h, seg, d };
+    }
+    if (!best) return false;
+    const wall = Math.abs(best.seg.y2 - best.seg.y1) > Math.abs(best.seg.x2 - best.seg.x1);
+    p.dead = true;
+    const s = this.scale;
+    const side = wall ? Math.sign(p.vx) || 1 : 0;
+    const add = (kind: Stain['kind'], dx: number, dy: number, size: number) =>
+      this.stains.push({ x: best!.x + dx * s, y: best!.y + dy * s, kind, surface: wall ? 'wall' : 'floor', side, size: size * s, born: frame });
+    // Ketchup-Klecks (+ Tropfen) und eine Gurkenscheibe, je nach Aufprall leicht versetzt
+    const j = (frame * 7 + Math.round(best.x)) % 5;
+    if (wall) {
+      add('ketchup', 0, 0, 7);
+      add('ketchup', 0, 5 + j, 3);
+      add('gherkin', 0, -5, 3.5);
+    } else {
+      add('ketchup', 0, 0, 8);
+      add('ketchup', -7 + j, 0, 3);
+      add('gherkin', 6 - j, 0, 3.5);
+    }
+    while (this.stains.length > STAINS.max) this.stains.shift();
+    emit({ type: 'splat', x: best.x, y: best.y, wall });
+    return true;
+  }
+
   private resolveHits(frame: number, emit: (e: GameEvent) => void) {
     for (const a of this.fighters) {
       if (!a.alive || a.hitlag > 0) continue;
       const hb = a.activeHitbox();
       if (!hb) continue;
       const act = a.action!;
-      const m = MOVES[act.kind as keyof typeof MOVES];
+      const m = a.move()!;
       for (const d of this.fighters) {
         if (d === a || !d.alive || d.invuln > 0 || act.hit.has(d)) continue;
         if (!overlap(hb, d.hurtbox())) continue;
@@ -309,8 +372,11 @@ export class Game {
   }
 
   private updateProjectiles(frame: number, emit: (e: GameEvent) => void) {
+    this.stains = this.stains.filter((st) => frame - st.born < STAINS.life);
     for (const p of this.projectiles) {
       const def = PROJECTILES[p.kind];
+      const ox = p.x,
+        oy = p.y;
       p.t++;
       if (def.gravity) p.vy += def.gravity * this.scale;
       if (def.returns && p.t > p.life / 2) {
@@ -331,6 +397,7 @@ export class Game {
       }
       p.x += p.vx;
       p.y += p.vy;
+      if (def.splat && this.splatOnSurface(p, ox, oy, frame, emit)) continue;
       if (p.t > p.life * (def.returns ? 2.5 : 1)) p.dead = true;
       if (p.x < BLAST.left || p.x > BLAST.right || p.y > BLAST.bottom || p.y < BLAST.top) p.dead = true;
       if (p.dead) continue;

@@ -196,6 +196,8 @@ export interface ProjectileDef {
   returns?: boolean;
   launchVy?: number;
   cooldown: number;
+  /** Zerplatzt an Boden/Wand und hinterlässt Flecken */
+  splat?: boolean;
 }
 
 export const PROJECTILES: Record<string, ProjectileDef> = {
@@ -203,6 +205,7 @@ export const PROJECTILES: Record<string, ProjectileDef> = {
   wurfstern: { speed: 5.2, damage: 3, angle: 20, kbBase: 1.4, kbGrowth: 0.3, life: 50, w: 6, h: 6, cooldown: 18 },
   stein: { speed: 2.6, damage: 11, angle: 40, kbBase: 3.0, kbGrowth: 0.9, life: 110, w: 9, h: 9, gravity: 0.16, launchVy: -3.2, cooldown: 50 },
   strahl: { speed: 7.5, damage: 5, angle: 10, kbBase: 1.6, kbGrowth: 0.45, life: 45, w: 16, h: 4, cooldown: 36 },
+  hotdog: { speed: 3.0, damage: 7, angle: 35, kbBase: 2.2, kbGrowth: 0.6, life: 90, w: 12, h: 6, gravity: 0.1, launchVy: -1.6, cooldown: 34, splat: true },
   bumerang: { speed: 4.2, damage: 5, angle: 45, kbBase: 1.8, kbGrowth: 0.5, life: 70, w: 8, h: 8, returns: true, cooldown: 40 },
 };
 
@@ -225,6 +228,18 @@ export const RECOVERIES: Record<string, RecoveryDef> = {
   sprung: { vx: 0, vy: -6.2, steer: 0.6 },
 };
 
+/** Waffe einer Figur: Name für die Darstellung + Änderungen an den Nahkampf-Moves */
+export interface WeaponDef {
+  kind: string;
+  moves?: Partial<Record<'jab' | 'up' | 'sweep' | 'smash' | 'stomp', Partial<Omit<MoveDef, 'hitbox'>> & { hitbox?: Partial<MoveDef['hitbox']> }>>;
+}
+
+/** Flecken (Ketchup/Gurke) */
+export const STAINS = {
+  life: 1200, // Frames (20 s)
+  max: 36,
+} as const;
+
 /** Eine Figur aus character.json (alle Werte optional bis auf id/name). */
 export interface CharacterStats {
   id: string;
@@ -240,6 +255,7 @@ export interface CharacterStats {
   knockback: number;
   projectile: string;
   recovery: string;
+  weapon?: WeaponDef;
 }
 
 export const DEFAULT_STATS: Omit<CharacterStats, 'id' | 'name'> = {

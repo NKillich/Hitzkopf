@@ -205,6 +205,13 @@ export class Fx {
         }
         this.shake(e.lava ? 2 : 1.5, 10);
         break;
+      case 'splat':
+        for (let i = 0; i < 12; i++) {
+          const a = (e.wall ? Math.PI : -Math.PI / 2) + (Math.random() - 0.5) * 2.4;
+          const sp = (0.8 + Math.random() * 2.2) * s;
+          this.add({ kind: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 14 + Math.random() * 12, size: (1.5 + Math.round(Math.random() * 2)) * s, color: i % 4 === 0 ? '#FFD23F' : '#D62A1E', grav: 0.1, drag: 0.94 });
+        }
+        break;
       case 'portal':
         for (const [px, py] of [[e.x, e.y], [e.tx, e.ty]]) {
           this.add({ kind: 'ring', x: px, y: py, life: 14, size: 3 * s, grow: 1.1 * s, color: '#6FF2FF' });
