@@ -227,7 +227,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         }
         const qr = await qrSvg(s.joinUrl);
         if (st !== s || !alive) return;
-        html = lobbyHtml(s, chars, qr, lanState());
+        html = lobbyHtml(s, chars, qr);
         key += JSON.stringify([s.players, s.joinUrl, lanState(), s.regie]);
         break;
       }
