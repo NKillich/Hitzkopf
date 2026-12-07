@@ -82,7 +82,7 @@ Zeichne die **echten Objekte** der Wand, der Rest wird ergänzt.
 | Werkzeug | Bedienung |
 |---|---|
 | Auswahl (V) | Kasten, Linie, Endpunkt oder Spawn anklicken, dann ziehen (mit Umschalt fein). Bei einem Kasten: Kante/Ecke ziehen = Größe, Anfasser anklicken + Pfeiltasten = pixelgenau. |
-| **Kasten (K)** | Rechteck aufziehen, z. B. um einen ganzen Bilderrahmen. **Oberseite = Plattform** (durchlässig oder fest), **Seiten = Wände** (Walljump, abschaltbar). Pro Kasten: *echt* (unsichtbar im Spiel, die Wand ist die Plattform) oder *virtuell* (wird im Spiel als Licht gezeichnet). Duplizieren in der Seitenleiste. |
+| **Kasten (K)** | Rechteck aufziehen, z. B. um einen ganzen Bilderrahmen. **Oberseite = Plattform**, **Seiten = Wände** (Walljump, abschaltbar). Mit Wänden ist der Kasten **rundum fest** (niemand kommt hinein); durchlässig geht nur ohne Wände. Figuren und Effekte werden über Kästen nie gezeichnet. Pro Kasten: *echt* (unsichtbar im Spiel, die Wand ist die Plattform) oder *virtuell* (wird im Spiel als Licht gezeichnet). Duplizieren in der Seitenleiste. |
 | Linie (L) | Gerade Linie (Schräge bis 45°, steiler = Wand). Linie/Kasten = Umschalter im Werkzeug ZEICHNEN. |
 | Spawn (P) / Löschen (X) | Typ wechseln: T oder im Inspektor. |
 | **HUD** | Die vier Prozent-/Leben-Karten im Auswahl-Werkzeug auf der Zeichenfläche ziehen (H lässt sie aufleuchten). Größe und feste Plätze im Tab MAP. |
@@ -156,7 +156,7 @@ am Ende Zeitlupe + „GAME!“ (Ansage per Sprachausgabe). Die Final-Smash-Leist
 **Regie – Tab RUNDE:** Modus **Leben** oder **Zeit** (K.O. +1, selbst rausfallen −1; ohne Zeitlimit 2 Min.), **Teams** 2 gegen 2
 (P1+P3 Rot, P2+P4 Blau, Eigentreffer abschaltbar), **Items** (Senfflasche zum Werfen, Burger heilt 25 %), **Final Smash** an/aus.
 **Regie – Spieler:** „+ BOT“ → Dummy (steht), Dummy (springt) (unendlich Leben, zählen nicht fürs Spielende, auch im Testlauf)
-oder CPU (einfacher Computer-Gegner); „Prozent zurücksetzen“ nur, wenn ein Dummy da ist. ✕ entfernt Bots sofort, echte Spieler nach zweitem Tipp. Tastatur im Testlauf: Shift/I = Schild.
+oder CPU (Computer-Gegner: läuft hin, springt über Lücken und auf Kästen, greift an); „Prozent zurücksetzen“ nur, wenn ein Dummy da ist. ✕ entfernt Bots sofort, echte Spieler nach zweitem Tipp. Tastatur im Testlauf: Shift/I = Schild.
 
 **Steuergefühl live einstellen:** Tab STEUERUNG: Presets **ARCADE · SMASH 64 · SCHWER · EIGENE** (`FEEL_PRESETS` in
 `shared/config.ts`, SMASH 64 = Standardwerte; ein bewegter Regler → EIGENE). Unter „Experte“ (zugeklappt) die Schieberegler (Gehtempo, Renn-Schwelle,

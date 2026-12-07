@@ -1511,6 +1511,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     const l = sel.line && !sel.all ? map.lines.find((q) => q.id === sel.line) : null;
     const bx = sel.box && !sel.all ? map.boxes.find((q) => q.id === sel.box) : null;
     if (!l && !bx) return toast('T: erst eine Linie oder einen Kasten auswählen', null, 2000);
+    if (!l && bx && bx.walls && !bx.move) return toast('Kasten mit Wänden ist immer fest', null, 2000);
     snapshot();
     if (l) l.type = l.type === 'pass' ? 'solid' : 'pass';
     if (bx) bx.top = bx.top === 'pass' ? 'solid' : 'pass';
@@ -2471,7 +2472,11 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       ${l ? seg('data-ltype', [['pass', 'DURCHLÄSSIG'], ['solid', 'FEST']], l.type, 'Linientyp') : ''}
       ${
         bx
-          ? `${seg('data-btop', [['pass', 'DURCHLÄSSIG'], ['solid', 'FEST']], bx.top, 'Oberseite')}
+          ? `${
+              bx.walls && !bx.move
+                ? `<div class="rg-row"><span class="name">Oberseite: FEST<small>Kasten mit Wänden ist rundum fest – durchlässig nur ohne Wände</small></span></div>`
+                : seg('data-btop', [['pass', 'DURCHLÄSSIG'], ['solid', 'FEST']], bx.top, 'Oberseite')
+            }
              <div class="rg-row"><span class="name">Wand<small>gibt es den Kasten an der Wand?</small></span></div>
              ${seg('data-breal', [['1', 'ECHT'], ['0', 'VIRTUELL']], bx.virtual ? '0' : '1', 'Wand')}
              ${sw('Seitenwände (Walljump)', 'bwalls', bx.walls)}

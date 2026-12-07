@@ -1,6 +1,7 @@
 import type { Analysis } from '../shared/analyze';
 import { CRACKS, SHIELD, STAINS, WORLD } from '../shared/config';
-import { resolveSpawns, toSegments, type MapData } from '../shared/map';
+import { subtractRect, type Rect4 } from '../shared/boxes';
+import { boxTop, resolveSpawns, toSegments, type MapData } from '../shared/map';
 import { HANDLES, handlePos } from '../shared/boxes';
 import { fanActive, FAN_VEC, sawPoint } from '../shared/hazards';
 import { PLAYER_COLORS, TEAM_COLORS, type EditorSelection } from '../shared/protocol';
@@ -68,11 +69,20 @@ export class Renderer {
     if (opts.spawns) this.drawSpawns(map, opts.sel ?? null);
 
     if (game) {
+      // Risse, Spritzer und Pfützen gehören auf die Oberfläche → nicht ausgeblendet
       ctx.save();
       ctx.scale(K, K);
       this.drawCracks(game);
       this.drawStains(game);
       this.drawPuddles(game);
+      ctx.restore();
+    }
+    // Alles Bewegte wird dort ausgeblendet, wo ein Kasten ist – der Beamer projiziert nichts auf echte Gegenstände
+    ctx.save();
+    if (game && !opts.noMap) this.clipBoxes(map, game);
+    if (game) {
+      ctx.save();
+      ctx.scale(K, K);
       this.drawItems(game);
       for (const p of game.projectiles) this.drawProjectile(p, game.frame);
       ctx.restore();
@@ -86,6 +96,31 @@ export class Renderer {
     ctx.restore();
     fx.drawText(ctx, K);
     ctx.restore();
+    ctx.restore();
+  }
+
+  /** Zeichenbereich = Bildschirm ohne die Kästen (überlappende Kästen vorher in getrennte Rechtecke zerlegt) */
+  private clipBoxes(map: MapData, game: Game) {
+    const boxes = map.boxes ?? [];
+    if (!boxes.length) return;
+    const parts: Rect4[] = [];
+    for (const b of boxes) {
+      let x = b.x * SW,
+        y = b.y * SH;
+      const off = game.moverOffset(b.id);
+      if (off) {
+        x += off.x * SW;
+        y += off.y * SH;
+      }
+      let pieces: Rect4[] = [[x, y, x + b.w * SW, y + b.h * SH]];
+      for (const q of parts) pieces = pieces.flatMap((p) => subtractRect(p, q));
+      parts.push(...pieces);
+    }
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.rect(-SW, -SH, SW * 3, SH * 3);
+    for (const [x1, y1, x2, y2] of parts) ctx.rect(x1, y1, x2 - x1, y2 - y1);
+    ctx.clip('evenodd');
   }
 
   // -----------------------------------------------------------------
@@ -210,7 +245,7 @@ export class Renderer {
         ctx.fillRect(x, y, w, h);
         ctx.fillStyle = col;
         const th = Math.max(6, Math.min(12, h * 0.4));
-        if (b.top === 'pass') {
+        if (boxTop(b) === 'pass') {
           for (let dx = 0; dx < w; dx += 36) ctx.fillRect(x + dx, y, Math.min(24, w - dx), th);
         } else ctx.fillRect(x, y, w, th);
         ctx.globalAlpha = 0.5;
@@ -225,7 +260,7 @@ export class Renderer {
         ctx.fillRect(x, y, w, h);
         ctx.strokeStyle = selected ? '#FF3DA5' : strong ? '#FFFFFF' : 'rgba(255,255,255,0.24)';
         ctx.lineWidth = strong ? 8 : 4;
-        ctx.setLineDash(b.top === 'solid' ? [] : [36, 20]);
+        ctx.setLineDash(boxTop(b) === 'solid' ? [] : [36, 20]);
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + w, y);
@@ -260,7 +295,7 @@ export class Renderer {
           ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
         }
         const H = 18 * map.scale;
-        const label = `${b.virtual ? 'PLATTFORM' : 'KASTEN'} · ${fmtH((b.w * WORLD.W) / H)} × ${fmtH((b.h * WORLD.H) / H)} H · ${b.top === 'solid' ? 'FEST' : 'DURCHLÄSSIG'}${b.walls ? ' · WÄNDE' : ''}`;
+        const label = `${b.virtual ? 'PLATTFORM' : 'KASTEN'} · ${fmtH((b.w * WORLD.W) / H)} × ${fmtH((b.h * WORLD.H) / H)} H · ${boxTop(b) === 'solid' ? 'FEST' : 'DURCHLÄSSIG'}${b.walls ? ' · WÄNDE' : ''}`;
         ctx.font = "700 30px 'Pixelify Sans', monospace";
         ctx.textAlign = 'center';
         const tw = ctx.measureText(label).width + 24;
@@ -700,29 +735,44 @@ export class Renderer {
     drawFrame(this.ctx, { ...sheet, image: c, cols: 1 }, 0, x, y, sc, flip);
   }
 
-  /** Risse in der Plattform: kurze, gezackte Linien, wachsen kurz auf und verblassen */
+  /** Risse in Boden/Wand: gezackte Linien in die Oberfläche hinein; je Stufe länger und mit mehr Ästen, verblassen langsam */
   private drawCracks(game: Game) {
     const ctx = this.ctx;
     for (const c of game.cracks) {
       const age = game.frame - c.born;
-      const grow = Math.min(1, age / 8);
       const fade = Math.min(1, (CRACKS.life - age) / 90);
+      if (fade <= 0) continue;
+      // wächst von der alten auf die neue Stufe
+      const g = Math.min(1, (game.frame - c.grown) / 8);
+      const lvl = c.level - 1 + g;
+      // u = entlang der Oberfläche, v = in die Oberfläche hinein
+      const ux = -c.ny,
+        uy = c.nx,
+        vx = -c.nx,
+        vy = -c.ny;
       ctx.globalAlpha = Math.max(0, fade) * 0.9;
       ctx.strokeStyle = '#D8DCEB';
-      ctx.lineWidth = 1;
-      let seed = c.seed || 1;
-      const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-      for (let b = 0; b < 3; b++) {
-        let x = c.x,
-          y = c.y;
-        const dir = b === 0 ? 0 : b === 1 ? -1 : 1;
+      ctx.lineWidth = c.level >= 3 ? 1.5 : 1;
+      const branches = 1 + 2 * c.level;
+      for (let b = 0; b < branches; b++) {
+        // jeder Ast hat seinen eigenen Zufall → beim Wachsen bleiben die alten Äste gleich
+        let seed = (c.seed * 977 + b * 7919) & 0x7fffffff || 1;
+        const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+        const side = b === 0 ? 0 : b % 2 ? -1 : 1;
+        const born = b < 3 ? 0 : Math.floor((b - 1) / 2); // Äste ab Stufe 2 kommen dazu
+        const grow = born === 0 ? Math.min(1, lvl) : Math.max(0, Math.min(1, lvl - born));
+        if (grow <= 0) continue;
+        const start = b < 3 ? 0 : (rnd() - 0.5) * 6;
+        let u = start,
+          v = 0;
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        const n = 3 + Math.floor(rnd() * 2);
+        ctx.moveTo(c.x + ux * u, c.y + uy * u);
+        const n = 3 + Math.floor(rnd() * 2) + Math.floor(lvl / 2);
+        const len = c.size * (0.5 + 0.2 * lvl) * grow;
         for (let i = 0; i < n; i++) {
-          x += (dir * (2 + rnd() * 3) + (rnd() - 0.5) * 2) * c.size * grow;
-          y += (rnd() - 0.2) * 3 * c.size * grow * (b === 0 ? 1.4 : 0.7);
-          ctx.lineTo(Math.round(x), Math.round(y));
+          u += (side * (2 + rnd() * 3) + (rnd() - 0.5) * 2) * len;
+          v += (rnd() + 0.1) * 1.8 * len * (b === 0 ? 1.4 : 0.6);
+          ctx.lineTo(Math.round(c.x + ux * u + vx * v), Math.round(c.y + uy * u + vy * v));
         }
         ctx.stroke();
       }

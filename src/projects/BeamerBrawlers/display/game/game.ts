@@ -1,11 +1,12 @@
 import { BLAST, CRACKS, FINAL, FPS, ITEMS, KB, PROJECTILES, PUDDLE, RULES, STAINS, WORLD, type GameMode, type SplatterMode } from '../../shared/config';
 import { AUTO_LAVA, fanAccel, fanActive, FAN_VEC, lavaLevel, moverFactor, sawPoint, type Lava } from '../../shared/hazards';
-import { floorYAt, resolveSpawns, toSegments, type MapBox, type MapData, type Segment } from '../../shared/map';
+import { floorYAt, wallXAt, resolveSpawns, solidRects, toSegments, type MapBox, type MapData, type Rect, type Segment } from '../../shared/map';
 import { PHYS } from '../../shared/config';
 import type { FighterStatus, ResultRow } from '../../shared/protocol';
 import { Fighter, resetLedges, type FighterInfo, type GameEvent, type Projectile } from './fighter';
 import { PlayerInput } from './input';
 import { botPacket } from './bots';
+import { pushOutOfRects } from './physics';
 import { Invasion } from './invasion';
 import type { InvasionSettings } from '../../shared/invasion';
 
@@ -79,9 +80,17 @@ export interface Stain {
 export interface Crack {
   x: number;
   y: number;
+  /** Richtung aus der Oberfläche heraus: Boden (0, -1), Wand (±1, 0) */
+  nx: number;
+  ny: number;
+  /** Stufe 1–4: wächst, wenn man mehrmals an dieselbe Stelle haut */
+  level: number;
   size: number;
   seed: number;
+  /** zuletzt getroffen (für Verblassen) */
   born: number;
+  /** zuletzt gewachsen (für die Wachs-Animation) */
+  grown: number;
 }
 
 /** Schnittpunkt zweier Strecken (Welt), sonst null */
@@ -102,6 +111,8 @@ export class Game {
   frame = 0;
   /** Flecken auf Boden/Wand (verschwinden nach `STAINS.life` Frames) */
   stains: Stain[] = [];
+  /** feste Kästen (Welt) – niemand darf hinein */
+  solids: Rect[] = [];
   cracks: Crack[] = [];
   items: Item[] = [];
   puddles: Puddle[] = [];
@@ -139,6 +150,7 @@ export class Game {
   ) {
     resetLedges();
     this.segs = toSegments(map);
+    this.solids = solidRects(map);
     this.initMovers();
     this.spawns = resolveSpawns(map);
     this.scale = map.scale || 1;
@@ -168,6 +180,7 @@ export class Game {
   setMap(map: MapData) {
     this.map = map;
     this.segs = toSegments(map);
+    this.solids = solidRects(map);
     this.initMovers();
     this.spawns = resolveSpawns(map);
     for (const f of this.fighters) {
@@ -252,7 +265,14 @@ export class Game {
         }
         continue;
       }
+      const py = f.y;
       f.update(this.inv?.frozen(f) ? this.idle : this.inputs.get(f.id)!, frame, this.segs, spawnProj, emit);
+      // Niemand darf in einem festen Kasten stecken
+      if (this.solids.length && f.alive && !f.grabbedBy) {
+        const d = pushOutOfRects(f, this.solids, py);
+        if (d === 'left' || d === 'right') f.lvx = 0;
+        else if (d) f.lvy = 0;
+      }
     }
 
     this.resolveGrabs(emit);
@@ -266,15 +286,56 @@ export class Game {
     this.checkEnd();
     for (let i = ev0; i < this.events.length; i++) {
       const e = this.events[i];
-      if (e.type === 'land' && e.hard) this.addCrack(e.x, e.y, 1, frame);
+      if (e.type === 'crack') this.addCrack(e.x, e.y, e.nx, e.ny, frame);
       if (e.type === 'puddle') this.addPuddle(e, frame);
     }
     this.cracks = this.cracks.filter((c) => frame - c.born < CRACKS.life);
   }
 
-  private addCrack(x: number, y: number, size: number, frame: number) {
-    this.cracks.push({ x, y, size: size * this.scale, seed: (frame * 31 + Math.round(x)) % 997, born: frame });
+  /** Riss an (x, y); an derselben Stelle wächst der vorhandene Riss stattdessen */
+  addCrack(x: number, y: number, nx: number, ny: number, frame: number) {
+    const near = this.cracks.find((c) => c.nx === nx && c.ny === ny && Math.hypot(c.x - x, c.y - y) <= CRACKS.merge * this.scale);
+    if (near) {
+      if (near.level < CRACKS.maxLevel) {
+        near.level++;
+        near.grown = frame;
+      }
+      near.born = frame;
+      return;
+    }
+    this.cracks.push({ x, y, nx, ny, level: 1, size: this.scale, seed: ((frame * 31 + Math.round(x * 7 + y)) % 997) + 1, born: frame, grown: frame });
     while (this.cracks.length > CRACKS.max) this.cracks.shift();
+  }
+
+  /** Runter-Angriffe reißen den Boden an, Schläge gegen eine Wand die Wand – einmal pro Angriff */
+  private attackCracks(a: Fighter, hb: { x: number; y: number; w: number; h: number }, emit: (e: GameEvent) => void) {
+    const act = a.action;
+    if (!act || act.cracked) return;
+    const s = this.scale;
+    if (act.kind === 'sweep' || act.kind === 'dsmash' || act.kind === 'stomp') {
+      let best: number | null = null;
+      for (const seg of this.segs) {
+        if (seg.kind !== 'floor' || seg.moving) continue;
+        const fy = floorYAt(seg, a.x);
+        if (fy === null || fy < hb.y || fy > hb.y + hb.h + 1 * s) continue;
+        if (best === null || fy < best) best = fy;
+      }
+      if (best !== null) {
+        act.cracked = true;
+        emit({ type: 'crack', x: a.x, y: best, nx: 0, ny: -1, id: a.id });
+        return;
+      }
+    }
+    for (const seg of this.segs) {
+      if (seg.kind !== 'wall') continue;
+      const py = Math.min(seg.y2, Math.max(seg.y1, hb.y + hb.h / 2));
+      if (py < hb.y || py > hb.y + hb.h) continue;
+      const wx = wallXAt(seg, py);
+      if (wx === null || wx < hb.x || wx > hb.x + hb.w) continue;
+      act.cracked = true;
+      emit({ type: 'crack', x: wx, y: py, nx: a.x < wx ? -1 : 1, ny: 0, id: a.id });
+      return;
+    }
   }
 
   /** Spritzer an Boden und Wand, wenn jemand getroffen wird */
@@ -497,6 +558,7 @@ export class Game {
       if (!a.alive || a.hitlag > 0) continue;
       const hb = a.activeHitbox();
       if (!hb) continue;
+      this.attackCracks(a, hb, emit);
       const act = a.action!;
       const m = a.move()!;
       for (const d of this.fighters) {
@@ -517,7 +579,6 @@ export class Game {
         a.addMeter(r.dmg * FINAL.perDealt, emit);
         d.addMeter(r.dmg * FINAL.perTaken, emit);
         this.bleed(d, g0, dir, r.dmg, r.kb >= 6 || smashy, frame);
-        if (smashy && g0 && !g0.moving) this.addCrack(d.x, floorYAt(g0, d.x) ?? d.y, 1.6, frame);
         const lag = smashy ? Math.min(KB.hitlagMax + 4, r.hitlag + Math.round(act.charge * 6)) : r.hitlag;
         a.hitlag = d.hitlag = lag;
         emit({

@@ -293,8 +293,11 @@ export const SPLATTER_MODES: readonly SplatterMode[] = ['blood', 'ketchup', 'off
 
 /** Risse in Plattformen (nur Optik) */
 export const CRACKS = {
-  life: 420, // Frames (7 s)
+  life: 420, // Frames (7 s) – jeder neue Schlag auf die Stelle setzt die Zeit zurück
   max: 12,
+  merge: 7, // Welt-Pixel: so nah = dieselbe Stelle → Riss wächst
+  maxLevel: 4,
+  wallSlam: 4, // Rückstoß-Tempo (Welt-Pixel/Frame), ab dem ein Aufprall an der Wand reißt
 } as const;
 
 /** Eine Figur aus character.json (alle Werte optional bis auf id/name). */

@@ -97,6 +97,9 @@ export class Fx {
           this.add({ kind: 'ring', x: e.x, y: e.y, life: 12, size: 4 * s, grow: 0.9 * s, color: '#8A8AA0' });
         } else this.dust(e.x, e.y, 4);
         break;
+      case 'crack':
+        this.dust(e.x, e.y, 5);
+        break;
       case 'land':
         this.dust(e.x, e.y, e.hard ? 8 : 4);
         if (e.hard) this.shake(1, 6);

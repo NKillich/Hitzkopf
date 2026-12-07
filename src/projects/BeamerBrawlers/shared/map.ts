@@ -177,13 +177,35 @@ export function toSegments(map: MapData): Segment[] {
       x2 = (b.x + b.w) * WORLD.W,
       y1 = b.y * WORLD.H,
       y2 = (b.y + b.h) * WORLD.H;
-    out.push({ id: b.id + ':t', x1, y1, x2, y2: y1, type: b.top, kind: 'floor', box: b.id, ...(b.move ? { moving: true } : {}) });
+    out.push({ id: b.id + ':t', x1, y1, x2, y2: y1, type: boxTop(b), kind: 'floor', box: b.id, ...(b.move ? { moving: true } : {}) });
     if (b.walls && !b.move) {
       out.push({ id: b.id + ':l', x1, y1, x2: x1, y2, type: 'solid', kind: 'wall', box: b.id });
       out.push({ id: b.id + ':r', x1: x2, y1, x2, y2, type: 'solid', kind: 'wall', box: b.id });
     }
   }
   return out;
+}
+
+/** Kasten mit Seitenwänden ist rundum fest: Oberseite nie durchlässig (sonst fällt man hinein). */
+export function isSolidBox(b: MapBox): boolean {
+  return b.walls && !b.move;
+}
+
+/** Wirksame Oberseite eines Kastens */
+export function boxTop(b: MapBox): LineType {
+  return isSolidBox(b) ? 'solid' : b.top;
+}
+
+export interface Rect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/** Feste Kästen in Welt-Koordinaten (niemand darf hinein) */
+export function solidRects(map: MapData): Rect[] {
+  return (map.boxes ?? []).filter(isSolidBox).map((b) => ({ x1: b.x * WORLD.W, y1: b.y * WORLD.H, x2: (b.x + b.w) * WORLD.W, y2: (b.y + b.h) * WORLD.H }));
 }
 
 /** y-Wert eines Bodensegments an Position x (oder null, wenn außerhalb). */

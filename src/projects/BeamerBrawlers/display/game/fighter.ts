@@ -1,4 +1,5 @@
 import {
+  CRACKS,
   DI_MAX_DEG,
   DODGE,
   FEEL,
@@ -31,6 +32,8 @@ export type GameEvent =
   | { type: 'respawn'; x: number; y: number; id: string }
   | { type: 'jump'; x: number; y: number; id: string; double: boolean }
   | { type: 'land'; x: number; y: number; id: string; hard: boolean }
+  /** Riss in Boden/Wand; (nx, ny) = Richtung aus der Oberfläche heraus */
+  | { type: 'crack'; x: number; y: number; nx: number; ny: number; id: string }
   | { type: 'swing'; x: number; y: number; id: string; move: MoveId }
   | { type: 'smash'; x: number; y: number; id: string; charge: number }
   | { type: 'chargeStart'; id: string }
@@ -98,6 +101,8 @@ type ActionKind = MoveId | 'pending' | 'charge';
 export interface Action {
   kind: ActionKind;
   t: number;
+  /** dieser Angriff hat schon einen Riss gemacht */
+  cracked?: boolean;
   charge: number;
   mult: number;
   hit: Set<Fighter>;
@@ -526,6 +531,10 @@ export class Fighter implements Body {
     if (r.hitWall && this.hitstun > 0) {
       if (this.techable(inp, frame)) this.doTech(emit, true);
       else {
+        // Gegen die Wand geschleudert → Riss (nur bei starkem Rückstoß)
+        if (r.wallSide && Math.hypot(this.lvx, this.lvy) >= CRACKS.wallSlam * this.s) {
+          emit({ type: 'crack', x: this.x + (r.wallSide * this.w) / 2, y: this.y - this.h / 2, nx: -r.wallSide, ny: 0, id: this.id });
+        }
         this.lvx = -this.lvx * 0.6;
         this.vx = -this.vx * 0.6;
       }
@@ -863,6 +872,12 @@ export class Fighter implements Body {
     this.helpless = false;
     if (this.hitstun > 0) this.hitstun = Math.min(this.hitstun, 8);
     if (this.action?.air && this.action.kind !== 'final') {
+      // Stampfer (Luftangriff nach unten) schlägt in den Boden → Riss
+      const a = this.action;
+      if (a.kind === 'stomp' && !a.cracked && a.t >= this.moveDef('stomp').startup && this.ground && !this.ground.moving) {
+        a.cracked = true;
+        emit({ type: 'crack', x: this.x, y: this.y, nx: 0, ny: -1, id: this.id });
+      }
       // Luftangriff endet bei der Landung (kurze Landeverzögerung)
       if (this.action.kind !== 'recovery') this.landLag = 6;
       this.action = null;
