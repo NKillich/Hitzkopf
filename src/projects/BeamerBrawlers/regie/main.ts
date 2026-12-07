@@ -1266,7 +1266,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   function sendTestInput() {
     const x = (keysDown.has('ArrowRight') || keysDown.has('KeyD') ? 100 : 0) - (keysDown.has('ArrowLeft') || keysDown.has('KeyA') ? 100 : 0);
     const y = (keysDown.has('ArrowDown') || keysDown.has('KeyS') ? 100 : 0) - (keysDown.has('ArrowUp') || keysDown.has('KeyW') ? 100 : 0);
-    const b = BTN.DPAD | (keysDown.has('Space') ? BTN.JUMP : 0) | (keysDown.has('KeyJ') || keysDown.has('KeyX') ? BTN.ATTACK : 0) | (keysDown.has('KeyK') || keysDown.has('KeyC') ? BTN.SPECIAL : 0);
+    const b = BTN.DPAD | (keysDown.has('Space') ? BTN.JUMP : 0) | (keysDown.has('KeyJ') || keysDown.has('KeyX') ? BTN.ATTACK : 0) | (keysDown.has('KeyK') || keysDown.has('KeyC') ? BTN.SPECIAL : 0) | (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') || keysDown.has('KeyI') ? BTN.SHIELD : 0);
     const p: InputPacket = [x, y, b];
     const k = p.join(',');
     if (k === lastInput) return;
@@ -1377,7 +1377,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         return `<div class="rg-player"><div class="strip" style="background:${col}"></div>
           ${c ? `<img src="${figureImage(c, col, 2, 13)}" width="32" height="26" alt="" style="image-rendering:pixelated">` : ''}
           <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
-          <span class="st">${!p.connected ? 'OFFLINE' : p.ready ? 'BEREIT' : 'WÄHLT …'}</span>
+          <span class="st">${p.bot ? (p.bot === 'cpu' ? 'COMPUTER' : p.bot === 'jump' ? 'SPRINGT' : 'STEHT') : !p.connected ? 'OFFLINE' : p.ready ? 'BEREIT' : 'WÄHLT …'}</span>
           <button type="button" class="rg-btn icon sm" data-kick="${esc(p.id)}" title="${esc(p.name)} entfernen">${icon('close', 12, '#FF5A3D')}</button></div>`;
       })
       .join('');
@@ -1395,9 +1395,20 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         <div class="rg-h">SPIELER</div>
         ${players}
         <div class="rg-hint">Spieler treten per QR-Code am Beamer bei (Raum ${esc(s.code)}).</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">
+          <button type="button" class="rg-btn sm" data-bot="stand" title="Steht still, unendlich Leben – zum Üben">+ DUMMY (STEHT)</button>
+          <button type="button" class="rg-btn sm" data-bot="jump" title="Springt ab und zu, unendlich Leben">+ DUMMY (SPRINGT)</button>
+          <button type="button" class="rg-btn sm" data-bot="cpu" title="Computer-Gegner, spielt normal mit">+ CPU</button>
+        </div>
+        <button type="button" class="rg-btn sm" data-resetpct ${s.players.some((p) => p.bot && p.bot !== 'cpu') ? '' : 'disabled'}>PROZENT DER DUMMYS ZURÜCKSETZEN</button>
+        <div class="rg-hint">Dummys haben unendlich Leben und zählen nicht fürs Spielende – auch im Testlauf dabei. Entfernen mit ✕.</div>
       </section>
       <section class="rg-sec">
         <div class="rg-h">SPIEL</div>
+        <div class="rg-row"><span class="name">Modus</span>
+          <button type="button" class="rg-btn sm ${s.settings.mode !== 'time' ? 'on' : ''}" data-mode="stock">LEBEN</button>
+          <button type="button" class="rg-btn sm ${s.settings.mode === 'time' ? 'on' : ''}" data-mode="time">ZEIT</button></div>
+        ${s.settings.mode === 'time' ? '<div class="rg-hint">Zeit-Modus: K.O. = +1 Punkt, selbst rausfallen = −1. Ohne Zeitlimit gelten 2 Minuten.</div>' : ''}
         <div class="rg-row"><span class="name">Leben</span>
           <button type="button" class="rg-btn icon sm" data-lives="-1">${icon('minus', 12, '#F4F1E8')}</button>
           <span class="rg-val">${s.settings.lives}</span>
@@ -1407,6 +1418,10 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         <div class="rg-row"><span class="name">Spritzer</span></div>
         <div style="display:flex;flex-wrap:wrap;gap:4px">${(['blood', 'ketchup', 'off'] as const).map((m) => `<button type="button" class="rg-btn sm ${s.settings.splatter === m ? 'on' : ''}" data-splat="${m}">${m === 'blood' ? 'BLUT' : m === 'ketchup' ? 'KETCHUP' : 'AUS'}</button>`).join('')}</div>
         ${toggleRow('Sudden Death (letzte Minute)', 'sd', s.settings.suddenDeath)}
+        ${toggleRow('Teams (2 gegen 2: Rot/Blau)', 'teams', s.settings.teams)}
+        ${s.settings.teams ? toggleRow('Treffer im eigenen Team', 'ff', s.settings.friendlyFire) : ''}
+        ${toggleRow('Items (Senf, Burger)', 'items', s.settings.items)}
+        ${toggleRow('Final Smash (Ketchup-Flut)', 'final', s.settings.finalSmash)}
         <div class="rg-hint">Nur mit Zeitlimit über 90 s: In der letzten Minute alle auf ${RULES.suddenPct} %, Sirene, rotes Pulsieren, Lava steigt von unten (oder deine Lava mit „steigt im Sudden Death“).</div>
         ${can ? `<div class="rg-hint">${esc(can)}</div>` : ''}
       </section>
@@ -1450,7 +1465,10 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       <section class="rg-sec">
         <div class="rg-h">TESTLAUF</div>
         <div class="rg-hint">„Testen“ oben: Eine Testfigur erscheint am Beamer. Steuerung hier am Laptop:
-          Pfeile/WASD = laufen, Leertaste = Sprung, J/X = Angriff, K/C = Spezial, Esc = Ende.</div>
+          Pfeile/WASD = laufen, Leertaste = Sprung, J/X = Angriff, K/C = Spezial, Shift/I = Schild, Esc = Ende.</div>
+        <div class="rg-hint">Angriff antippen = Schlag je Richtung (seitlich/oben/unten), Angriff halten = Smash aufladen (auch nach oben/unten). In der Luft je Richtung eigener Luftangriff.
+          Schild halten = blocken; dazu Angriff = Greifen (dann Richtung = Wurf), seitlich = Rolle, unten = Ausweichen; in der Luft = Luft-Ausweichen.
+          Spezial: neutral = Hot Dog (Final Smash, wenn die Leiste voll ist), seitlich = Ausfall, oben = Rückkehr, unten = Ketchup-Pfütze.</div>
       </section>`;
     renderSelSection();
     renderCheck();
@@ -1470,6 +1488,9 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         client.emit('cmd', { type: 'kick', id: b.dataset.kick });
       }),
     );
+    q('[data-bot]').forEach((b) => b.addEventListener('click', () => client.emit('cmd', { type: 'bot', kind: b.dataset.bot as 'stand' | 'jump' | 'cpu' })));
+    q('[data-resetpct]').forEach((b) => b.addEventListener('click', () => client.emit('cmd', { type: 'resetPct' })));
+    q('[data-mode]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { mode: b.dataset.mode as 'stock' | 'time' })));
     q('[data-splat]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { splatter: b.dataset.splat as 'blood' | 'ketchup' | 'off' })));
     q('[data-lives]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { lives: s.settings.lives + Number(b.dataset.lives) })));
     q('[data-time]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { timeLimit: Number(b.dataset.time) })));
@@ -1510,6 +1531,10 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         }
         if (k === 'calib') client.emit('settings', { calibration: !s.settings.calibration });
         if (k === 'sd') client.emit('settings', { suddenDeath: !s.settings.suddenDeath });
+        if (k === 'teams') client.emit('settings', { teams: !s.settings.teams });
+        if (k === 'ff') client.emit('settings', { friendlyFire: !s.settings.friendlyFire });
+        if (k === 'items') client.emit('settings', { items: !s.settings.items });
+        if (k === 'final') client.emit('settings', { finalSmash: !s.settings.finalSmash });
         if (k === 'plat') client.emit('settings', { showPlatforms: !s.settings.showPlatforms });
         if (k === 'snap') {
           snap = !snap;

@@ -150,6 +150,7 @@ export class Fx {
           });
         }
         this.popup(e.x, e.y - 14 * s, `+${Math.round(e.dmg)}%`, '#FFFFFF', '#FF2E2E', big ? 64 : 44);
+        if ((e.combo ?? 0) >= 2) this.popup(e.x, e.y - 34 * s, `${e.combo} HITS`, '#FFE14D', '#8A1020', 40 + Math.min(30, e.combo! * 4), 0, 40);
         this.shake(e.kb * KB.shakePerKb, big ? 14 : 8);
         break;
       }
@@ -176,6 +177,17 @@ export class Fx {
             grav: 0.05,
           });
         }
+        // Lichtstrahl vom Bildrand ins Feld (in Spielerfarbe)
+        {
+          const cx = WORLD.W / 2,
+            cy = WORLD.H / 2;
+          const ang = Math.atan2(cy - ey, cx - ex);
+          for (let i = 0; i < 26; i++) {
+            const d = i * 7 * s;
+            this.add({ kind: 'sq', x: ex + Math.cos(ang) * d, y: ey + Math.sin(ang) * d, life: 18 + i, size: (9 - i * 0.3) * s, grow: -0.2 * s, color: i % 3 ? col : '#FFFFFF' });
+          }
+        }
+        this.shake(KB.shakeMax, 24);
         // „KO!“ am Bildrand, nach innen versetzt
         const tx = Math.max(60, Math.min(WORLD.W - 60, ex));
         const ty = Math.max(40, Math.min(WORLD.H - 70, ey));
@@ -212,6 +224,40 @@ export class Fx {
           this.add({ kind: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 14 + Math.random() * 12, size: (1.5 + Math.round(Math.random() * 2)) * s, color: i % 4 === 0 ? '#FFD23F' : '#D62A1E', grav: 0.1, drag: 0.94 });
         }
         break;
+      case 'block':
+        this.add({ kind: 'ring', x: e.x, y: e.y, life: 10, size: 8 * s, grow: 0.8 * s, color: colorOf(e.id) });
+        break;
+      case 'shieldBreak':
+        for (let i = 0; i < 20; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = (1 + Math.random() * 3) * s;
+          this.add({ kind: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 24, size: 3 * s, color: colorOf(e.id), drag: 0.92 });
+        }
+        this.popup(e.x, e.y - 20 * s, 'SCHILD WEG!', '#FFFFFF', colorOf(e.id), 50, 0, 60);
+        this.shake(2, 14);
+        break;
+      case 'dodge':
+        this.dust(e.x, e.y, 3);
+        break;
+      case 'tech':
+        this.add({ kind: 'ring', x: e.x, y: e.y - 8 * s, life: 12, size: 4 * s, grow: 1.2 * s, color: '#FFFFFF' });
+        this.popup(e.x, e.y - 24 * s, 'TECH!', '#FFFFFF', '#3D7BFF', 34, 0, 30);
+        break;
+      case 'grab':
+        this.add({ kind: 'diamond', x: e.x, y: e.y, life: 8, size: 5 * s, grow: 0.5 * s, color: '#FFFFFF' });
+        break;
+      case 'trip':
+        this.popup(e.x, e.y - 24 * s, 'RUTSCH!', '#FFFFFF', '#D62A1E', 34, 0, 36);
+        break;
+      case 'heal':
+        this.popup(e.x, e.y - 20 * s, '-25%', '#7CFF6B', '#1E5A16', 44, 0, 40);
+        break;
+      case 'finalReady':
+        break;
+      case 'final':
+        this.popup(WORLD.W / 2, 90, 'KETCHUP-FLUT!', '#FFFFFF', '#D62A1E', 110, -4, 90);
+        this.shake(3, 40);
+        break;
       case 'portal':
         for (const [px, py] of [[e.x, e.y], [e.tx, e.ty]]) {
           this.add({ kind: 'ring', x: px, y: py, life: 14, size: 3 * s, grow: 1.1 * s, color: '#6FF2FF' });
@@ -224,6 +270,12 @@ export class Fx {
         break;
     }
     void game;
+  }
+
+  /** „GAME!“ zum Spielende */
+  gameOver() {
+    this.popup(WORLD.W / 2, WORLD.H / 2 - 10, 'GAME!', '#FFFFFF', '#FF2E2E', 220, -6, 140);
+    this.shake(KB.shakeMax, 30);
   }
 
   popup(x: number, y: number, text: string, color: string, shadow: string, size: number, rot = 0, life = 40) {

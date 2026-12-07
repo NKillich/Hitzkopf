@@ -932,4 +932,11 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - **Optik (Paket D):** Treffer hinterlassen Spritzer auf Boden/Wand (`Game.bleed`, Regie-Schalter `settings.splatter` Blut/Ketchup/Aus, Standard Blut;
   Hot Dog immer Ketchup), harte Landungen und Smash-Treffer machen kurze Risse in der Plattform (`Game.cracks`, nur Optik), Plattformlinien im Modus
   „Plattformen zeigen“ bekommen einen vorgezeichneten Lichtrand (`Renderer.drawGlow`). Szene-Modus (eigene Hintergründe/Themes) ist noch offen.
+- **Smash-Paket (F/G/H + Extras):** Schild (4. Handy-Knopf `BTN.SHIELD`, `SHIELD` in config), Rolle/Ausweichen/Luft-Ausweichen (`DODGE`),
+  Greifen + 4 Würfe (`GRAB`), Luftangriffe je Richtung, Up/Down-Smash, Seiten-/Unten-Spezial (Ketchup-Pfütze `Game.puddles`), DI + Tech,
+  Kanten-Angriff/-Rolle, Wiedereinstiegs-Plattform (`Fighter.revival`), Final Smash „Ketchup-Flut“ (`FINAL`, Projektil `flut`, Leiste `fs`),
+  Items (`Game.items`, Senf/Burger), Teams (`settings.teams`, Team = Slot % 2, `friendlyFire`), Zeit-Modus (`settings.mode`, `Fighter.score`).
+  **Bots** als Spieler mit `bot: 'stand'|'jump'|'cpu'` (Regie-Knöpfe, `Room.addBot`, Eingaben aus `display/game/bots.ts`); Dummys haben
+  unendlich Leben (`infinite`) und zählen nicht fürs Ende. Lobby/Ergebnis am Beamer ohne Map (`RenderOpts.noMap`).
+  Joystick/Kreuz-Schalter `.ctrl-sw` auf jedem Handy-Bildschirm. Tests: `tests/smash.test.ts`.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.

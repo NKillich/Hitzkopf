@@ -7,7 +7,7 @@ import type { App, Screen } from './types';
 
 /**
  * Handy-Controller im Querformat: links ein Floating-Joystick (erscheint, wo der
- * Daumen aufsetzt) oder – als Option – ein Steuerkreuz, rechts SPRUNG / ANGRIFF / SPEZIAL. Inputs gehen nur bei
+ * Daumen aufsetzt) oder – als Option – ein Steuerkreuz, rechts SPRUNG / ANGRIFF / SPEZIAL / SCHILD. Inputs gehen nur bei
  * Änderung raus, dazu ein Heartbeat.
  */
 export type CtrlMode = 'stick' | 'pad';
@@ -28,7 +28,7 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
       <div data-lives style="display:flex;gap:4px"></div>
       ${test ? `<button class="px" data-back style="background:#FF3DA5;color:#000;height:34px;padding:0 10px;font-size:14px">ZURÜCK ZUM EDITOR</button>` : ''}
       ${app.isHost() && !test ? `<button class="icon-btn" data-pause aria-label="Pause">${icon('pause', 20, '#F4F1E8')}</button>` : ''}
-      <button class="icon-btn" data-ctrl aria-label="Steuerung wechseln" title="Steuerung: ${mode === 'stick' ? 'Joystick' : 'Steuerkreuz'} – tippen zum Wechseln">${icon(mode === 'stick' ? 'plus' : 'move', 20, '#F4F1E8')}</button>
+      <div class="ctrl-sw px" role="group" aria-label="Steuerung"><button data-ctrl="stick" class="${mode === 'stick' ? 'on' : ''}">JOYSTICK</button><button data-ctrl="pad" class="${mode === 'pad' ? 'on' : ''}">KREUZ</button></div>
       ${fullscreenSupported ? `<button class="icon-btn" data-fs aria-label="Vollbild">${icon('fullscreen', 20, '#F4F1E8')}</button>` : ''}
     </div>
     ${
@@ -49,6 +49,7 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
     <button class="cbtn" data-btn="${BTN.JUMP}" aria-label="Sprung" style="background:#F4F1E8;box-shadow:inset 0 -12px 0 0 #9A97A8">${icon('jump', 30, '#0B0B12')}<span>Sprung</span></button>
     <button class="cbtn" data-btn="${BTN.ATTACK}" aria-label="Angriff" style="background:#FF3B3B;box-shadow:inset 0 -12px 0 0 #8A1020">${icon('fist', 26, '#0B0B12')}<span>Angriff</span></button>
     <button class="cbtn" data-btn="${BTN.SPECIAL}" aria-label="Spezial" style="background:#B36BFF;box-shadow:inset 0 -12px 0 0 #5B2A9A">${icon('bolt', 26, '#0B0B12')}<span>Spezial</span></button>
+    <button class="cbtn" data-btn="${BTN.SHIELD}" aria-label="Schild" style="background:#3DE0D0;box-shadow:inset 0 -10px 0 0 #1A7A70">${icon('shield', 22, '#0B0B12')}<span>Schild</span></button>
     <div data-pop class="px shake" style="position:absolute;left:0;right:0;top:110px;text-align:center;font-size:80px;color:#fff;text-shadow:4px 4px 0 #FF2E2E,8px 8px 0 #5A0010;display:none;pointer-events:none;z-index:30"></div>
     <div data-over class="overlay" style="display:none"></div>
   `;
@@ -77,7 +78,8 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
     place(btns[0], 40, 38, 156, 22);
     place(btns[1], 242, 26, 116, 17);
     place(btns[2], 166, 200, 116, 17);
-    if (zone) zone.style.width = `${Math.max(240, window.innerWidth - 400 * k - 40)}px`;
+    place(btns[3], 300, 168, 92, 14);
+    if (zone) zone.style.width = `${Math.max(240, window.innerWidth - 410 * k - 40)}px`;
     if (padEl) {
       const S = 78 * k;
       padEl.style.setProperty('--ps', `${S}px`);
@@ -232,14 +234,17 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
   }
 
   el.querySelector('[data-fs]')?.addEventListener('click', () => void toggleFullscreen());
-  el.querySelector('[data-ctrl]')?.addEventListener('click', () => {
-    try {
-      localStorage.setItem('bb_ctrl', JSON.stringify(mode === 'stick' ? 'pad' : 'stick'));
-    } catch {
-      /* privater Modus */
-    }
-    app.render();
-  });
+  el.querySelectorAll<HTMLElement>('[data-ctrl]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (b.dataset.ctrl === mode) return;
+      try {
+        localStorage.setItem('bb_ctrl', JSON.stringify(b.dataset.ctrl));
+      } catch {
+        /* privater Modus */
+      }
+      app.render();
+    }),
+  );
   el.querySelector('[data-pause]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'pause' }));
   el.querySelector('[data-back]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'testEnd' }));
 

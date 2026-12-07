@@ -201,6 +201,20 @@ function screenKey(): string {
   }
 }
 
+/** Umschalter Joystick/Kreuz – steht auf jedem Handy-Bildschirm */
+function ctrlSwitchHtml(): string {
+  const m = ctrlMode();
+  return `<div class="ctrl-sw px" role="group" aria-label="Steuerung"><button data-ctrl="stick" class="${m === 'stick' ? 'on' : ''}">JOYSTICK</button><button data-ctrl="pad" class="${m === 'pad' ? 'on' : ''}">KREUZ</button></div>`;
+}
+function wireCtrlSwitch(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>('.ctrl-sw [data-ctrl]').forEach((b) =>
+    b.addEventListener('click', () => {
+      save('bb_ctrl', b.dataset.ctrl);
+      app.render();
+    }),
+  );
+}
+
 /** Steuerung dieses Handys: Joystick oder Steuerkreuz (bleibt gespeichert) */
 function ctrlMode(): CtrlMode {
   return store<CtrlMode>('bb_ctrl', 'stick') === 'pad' ? 'pad' : 'stick';
@@ -398,7 +412,9 @@ function roomScreen(): Screen {
         if (!p) return `<div class="row-free px">${icon(SLOT_SYMBOL[s], 16, '#5A5A78')}<span>P${s + 1}</span><span class="grow"></span><span>FREI</span></div>`;
         const pc = PLAYER_COLORS[s].main;
         const pch = app.chars.find((x) => x.id === p.figure) ?? app.chars[0];
-        const state = !p.connected
+        const state = p.bot
+          ? `<span style="color:#3DE0D0">${p.bot === 'cpu' ? 'COMPUTER' : 'DUMMY'}</span>`
+          : !p.connected
           ? `<span class="blink" style="color:#FF5A3D">OFFLINE</span>`
           : p.ready
             ? `<span style="display:flex;align-items:center;gap:6px">${icon('check', 16, '#F4F1E8')}BEREIT</span>`
@@ -429,6 +445,7 @@ function roomScreen(): Screen {
           <span class="px" style="font-size:15px;display:flex;align-items:center;gap:6px">${me.ready ? icon('check', 16, '#F4F1E8') + 'BEREIT' : 'NICHT BEREIT'} <span style="color:#A0A0C0;font-size:12px;margin-left:auto">${esc(c.name)} · ändern</span></span>
         </div>
       </button>
+      <div style="display:flex;align-items:center;gap:10px"><div class="label" style="flex:1">STEUERUNG</div>${ctrlSwitchHtml()}</div>
       <div class="label">SPIELER ${st.players.filter((p) => p.connected).length} / 4</div>
       <div style="display:flex;flex-direction:column;gap:6px">${others}</div>
       ${
@@ -455,6 +472,7 @@ function roomScreen(): Screen {
               : `${st.regie ? 'Die Regie' : esc(hostP?.name ?? 'Der Host')} stellt gerade das Spiel ein.`
           }</div></div>`
       }`;
+    wireCtrlSwitch(el);
     el.querySelector('[data-edit-fig]')!.addEventListener('click', () => {
       app.socket.emit('profile', { ready: false });
       app.view = 'figure';
@@ -480,7 +498,9 @@ function waitScreen(): Screen {
     el.className = 'portrait tx';
     el.innerHTML = `<div class="grow"></div><div style="display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
       ${icon('eye', 48, '#A0A0C0')}<div class="px" style="font-size:30px">SPIEL LÄUFT</div>
-      <p class="hint" style="font-size:16px">Du bist in der nächsten Runde dabei. Schau solange an die Wand!</p></div><div class="grow"></div>`;
+      <p class="hint" style="font-size:16px">Du bist in der nächsten Runde dabei. Schau solange an die Wand!</p>
+      <div class="label">STEUERUNG</div>${ctrlSwitchHtml()}</div><div class="grow"></div>`;
+    wireCtrlSwitch(el);
   });
 }
 
@@ -505,6 +525,7 @@ function endScreen(): Screen {
                  <div class="px" style="font-size:20px;color:#A0A0C0">${mine.kos} KOs · ${mine.damage} % Schaden</div>`
               : `<div class="px" style="font-size:48px">SPIELENDE</div>`
           }
+          <div style="margin-top:6px">${ctrlSwitchHtml()}</div>
           ${me ? `<div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span class="px badge" style="background:${PLAYER_COLORS[me.slot].main};font-size:16px;padding:4px 10px">P${me.slot + 1}</span><span class="px" style="font-size:20px">${esc(me.name)}</span></div>` : ''}
         </div>
         <div style="flex:1.2;display:flex;flex-direction:column;gap:6px;min-width:0">
@@ -527,6 +548,7 @@ function endScreen(): Screen {
               : `<div class="px blink" style="text-align:center;font-size:20px;color:#A0A0C0;padding:10px">WARTE AUF HOST …</div>`
           }
         </div></div>`;
+      wireCtrlSwitch(el);
       el.querySelector('[data-again]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'again' }));
       el.querySelector('[data-lobby]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'lobby' }));
     },

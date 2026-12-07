@@ -1,4 +1,4 @@
-import type { Feel, SplatterMode } from './config';
+import type { BotKind, Feel, GameMode, SplatterMode } from './config';
 import type { HudSettings } from './hud';
 import type { MapData } from './map';
 
@@ -12,6 +12,8 @@ export interface PlayerInfo {
   figure: string;
   ready: boolean;
   connected: boolean;
+  /** Computer-Spieler: stand = Dummy steht, jump = Dummy springt, cpu = einfacher Gegner */
+  bot?: BotKind;
 }
 
 export interface Settings {
@@ -30,6 +32,14 @@ export interface Settings {
   suddenDeath: boolean;
   /** Spritzer bei Treffern */
   splatter: SplatterMode;
+  /** Leben oder Zeit mit Punkten (K.O. +1, Absturz −1) */
+  mode: GameMode;
+  /** 2 gegen 2 (Team = Farb-Slot gerade/ungerade) */
+  teams: boolean;
+  /** Treffer gegen das eigene Team */
+  friendlyFire: boolean;
+  items: boolean;
+  finalSmash: boolean;
 }
 
 export interface ResultRow {
@@ -64,6 +74,10 @@ export interface FighterStatus {
   /** ok = im Spiel, ko = wartet auf Respawn, out = ausgeschieden */
   state: 'ok' | 'ko' | 'out';
   respawnIn: number;
+  /** Punkte im Zeit-Modus */
+  score?: number;
+  /** Final Smash bereit */
+  final?: boolean;
 }
 
 export interface EditorSelection {
@@ -84,7 +98,7 @@ export interface EditorSelection {
 export type InputPacket = [number, number, number];
 
 /** DPAD = Eingabe kommt von Tasten (Steuerkreuz/Tastatur): Richtung ist digital (Gehen, dann Rennen) */
-export const BTN = { JUMP: 1, ATTACK: 2, SPECIAL: 4, DPAD: 8 } as const;
+export const BTN = { JUMP: 1, ATTACK: 2, SPECIAL: 4, DPAD: 8, SHIELD: 16 } as const;
 
 /** Spieler-ID der Testfigur, die die Regie per Tastatur steuert */
 export const REGIE_FIGHTER = 'regie';
@@ -97,7 +111,9 @@ export type HostCommand =
   | { type: 'lobby' }
   | { type: 'pause' }
   | { type: 'editor'; open: boolean }
-  | { type: 'kick'; id: string };
+  | { type: 'kick'; id: string }
+  | { type: 'bot'; kind: BotKind }
+  | { type: 'resetPct' };
 
 export interface MapListEntry {
   name: string;
@@ -121,6 +137,10 @@ export function damageColor(pct: number): string {
   if (pct >= 30) return '#FFD9A8';
   return '#FFFFFF';
 }
+
+/** Teamfarben (Team = Slot % 2) */
+export const TEAM_COLORS = ['#FF3B3B', '#3D7BFF'] as const;
+export const TEAM_NAMES = ['ROT', 'BLAU'] as const;
 
 export const UI = {
   black: '#000000',

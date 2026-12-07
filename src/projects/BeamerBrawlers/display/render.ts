@@ -1,9 +1,9 @@
 import type { Analysis } from '../shared/analyze';
-import { CRACKS, STAINS, WORLD } from '../shared/config';
+import { CRACKS, SHIELD, STAINS, WORLD } from '../shared/config';
 import { resolveSpawns, toSegments, type MapData } from '../shared/map';
 import { HANDLES, handlePos } from '../shared/boxes';
 import { fanActive, FAN_VEC, sawPoint } from '../shared/hazards';
-import { PLAYER_COLORS, type EditorSelection } from '../shared/protocol';
+import { PLAYER_COLORS, TEAM_COLORS, type EditorSelection } from '../shared/protocol';
 import { drawFrame, frameAt, placeholderSheet, type CharacterData, type Sheet } from '../common/figure';
 import type { Fighter, Projectile } from './game/fighter';
 import type { Game } from './game/game';
@@ -19,6 +19,8 @@ export interface RenderOpts {
   spawns?: boolean;
   /** Spielbarkeits-Analyse (nur im Editor: nicht erreichbare Plattformen markieren) */
   analysis?: Analysis | null;
+  /** Map gar nicht zeichnen (Lobby, Ergebnis) */
+  noMap?: boolean;
 }
 
 const K = WORLD.RENDER_SCALE; // 4 Beamer-Pixel pro Welt-Pixel
@@ -56,9 +58,11 @@ export class Renderer {
     ctx.translate(off.x * K, off.y * K);
 
     if (opts.calibration) this.drawCalibration();
-    this.drawHazards(game, map, opts.platforms === 'editor', opts.sel ?? null);
-    this.drawBoxes(map, opts.platforms, opts.sel ?? null, game);
-    if (opts.platforms !== 'hidden') this.drawPlatforms(map, opts.platforms, opts.sel ?? null);
+    if (!opts.noMap) {
+      this.drawHazards(game, map, opts.platforms === 'editor', opts.sel ?? null);
+      this.drawBoxes(map, opts.platforms, opts.sel ?? null, game);
+      if (opts.platforms !== 'hidden') this.drawPlatforms(map, opts.platforms, opts.sel ?? null);
+    }
     if (opts.platforms === 'editor' && opts.analysis) this.drawIssues(opts.analysis);
     if (opts.spawns) this.drawSpawns(map, opts.sel ?? null);
 
@@ -67,6 +71,8 @@ export class Renderer {
       ctx.scale(K, K);
       this.drawCracks(game);
       this.drawStains(game);
+      this.drawPuddles(game);
+      this.drawItems(game);
       for (const p of game.projectiles) this.drawProjectile(p, game.frame);
       ctx.restore();
       for (const f of game.fighters) this.drawFighter(f, game, charOf(f), opts.fighterAlpha ?? 1);
@@ -568,7 +574,32 @@ export class Renderer {
     const px = Math.round(f.x) * K,
       py = Math.round(f.y) * K;
     let a = alpha;
-    if (f.invuln > 0 && (game.frame >> 2) % 2 === 0) a *= 0.3;
+    if (f.invuln > 0 && f.revival <= 0 && (game.frame >> 2) % 2 === 0) a *= 0.3;
+    if (f.intangible()) a *= 0.45;
+
+    // Wiedereinstieg: schwebende Plattform unter den Füßen
+    if (f.revival > 0) {
+      const pw = 30 * game.scale * K;
+      ctx.save();
+      ctx.globalAlpha = alpha * (0.6 + 0.4 * Math.sin(game.frame * 0.2));
+      ctx.fillStyle = f.color;
+      ctx.fillRect(px - pw / 2, py, pw, 3 * K);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(px - pw / 2 + K, py, pw - 2 * K, K);
+      ctx.restore();
+    }
+    // Final Smash bereit: pulsierender Ring in Regenbogenfarben
+    if (f.finalReady) {
+      const r = (16 + Math.sin(game.frame * 0.25) * 2) * game.scale * K;
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.strokeStyle = `hsl(${(game.frame * 8) % 360},100%,60%)`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(px, py - (f.h / 2) * K, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Aufladen: pulsierende Rauten in Spielerfarbe
     if (f.action?.kind === 'charge') {
@@ -602,11 +633,44 @@ export class Renderer {
     else drawFrame(ctx, sheet, idx, px, py, sc, f.facing === -1);
     ctx.restore();
     if (f.char.weapon) this.drawWeapon(f, game, px, py, a);
+    // Item in der Hand (Senfflasche)
+    if (f.heldItem) {
+      const u = K * game.scale;
+      ctx.fillStyle = '#FFD23F';
+      ctx.fillRect(px - f.facing * 6 * u - 2 * u, py - 14 * u, 4 * u, 7 * u);
+      ctx.fillStyle = '#C8281E';
+      ctx.fillRect(px - f.facing * 6 * u - u, py - 16 * u, 2 * u, 2 * u);
+    }
+    // Schild: Blase in Spielerfarbe, schrumpft mit den Schild-Punkten
+    if (f.shielding) {
+      const k = Math.max(0.25, f.shieldHp / SHIELD.max);
+      const r = (6 + 9 * k) * game.scale * K;
+      ctx.save();
+      ctx.globalAlpha = alpha * (0.25 + 0.35 * k);
+      ctx.fillStyle = f.color;
+      ctx.beginPath();
+      ctx.arc(px, py - (f.h / 2) * K, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Betäubt (Schild zerbrochen): Sterne über dem Kopf
+    if (f.dizzy > 0) {
+      const u = K * game.scale;
+      ctx.fillStyle = '#FFE14D';
+      for (let i = 0; i < 3; i++) {
+        const ang = game.frame * 0.15 + (i * Math.PI * 2) / 3;
+        ctx.fillRect(px + Math.cos(ang) * 8 * u - u, py - (f.h + 4) * u + Math.sin(ang) * 2 * u, 2 * u, 2 * u);
+      }
+    }
 
     // Spieler-Markierung über dem Kopf
     const top = py - (f.h + 8) * K;
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = f.color;
+    ctx.fillStyle = f.team >= 0 ? TEAM_COLORS[f.team] : f.color;
     ctx.beginPath();
     ctx.moveTo(px - 10, top - 10);
     ctx.lineTo(px + 10, top - 10);
@@ -615,7 +679,7 @@ export class Renderer {
     ctx.fill();
     ctx.font = "700 24px 'Pixelify Sans', monospace";
     ctx.textAlign = 'center';
-    ctx.fillText('P' + (f.slot + 1), px, top - 16);
+    ctx.fillText(f.bot ? (f.bot === 'cpu' ? 'CPU' : 'DUMMY') : 'P' + (f.slot + 1), px, top - 16);
     ctx.globalAlpha = 1;
   }
 
@@ -661,6 +725,60 @@ export class Renderer {
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** Ketchup-Pfützen (Spezial unten) */
+  private drawPuddles(game: Game) {
+    const ctx = this.ctx;
+    for (const p of game.puddles) {
+      const w = p.w,
+        x = Math.round(p.x - w / 2),
+        y = Math.round(p.y);
+      ctx.fillStyle = '#8E1212';
+      ctx.fillRect(x - 1, y - 2, w + 2, 3);
+      ctx.fillStyle = '#D62A1E';
+      ctx.fillRect(x, y - 2, w, 2);
+      ctx.fillStyle = '#F05A4A';
+      ctx.fillRect(x + 2, y - 2, Math.round(w / 4), 1);
+    }
+  }
+
+  /** Items: Senfflasche und Burger, beim Fallen mit kleinem Fallschirm */
+  private drawItems(game: Game) {
+    const ctx = this.ctx;
+    const u = game.scale;
+    for (const it of game.items) {
+      const x = Math.round(it.x),
+        y = Math.round(it.y);
+      if (!it.landed) {
+        ctx.fillStyle = '#F4F1E8';
+        ctx.fillRect(x - 7 * u, y - 20 * u, 14 * u, 2 * u);
+        ctx.fillRect(x - 5 * u, y - 22 * u, 10 * u, 2 * u);
+        ctx.fillRect(x - 6 * u, y - 18 * u, 1, 8 * u);
+        ctx.fillRect(x + 6 * u, y - 18 * u, 1, 8 * u);
+      }
+      if ((game.frame >> 3) % 2 === 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fillRect(x - 6 * u, y - 11 * u, 12 * u, 11 * u);
+      }
+      if (it.kind === 'senf') {
+        ctx.fillStyle = '#B08A00';
+        ctx.fillRect(x - 3 * u, y - 9 * u, 6 * u, 9 * u);
+        ctx.fillStyle = '#FFD23F';
+        ctx.fillRect(x - 2 * u, y - 8 * u, 4 * u, 8 * u);
+        ctx.fillStyle = '#C8281E';
+        ctx.fillRect(x - u, y - 11 * u, 2 * u, 2 * u);
+      } else {
+        ctx.fillStyle = '#C88A3A';
+        ctx.fillRect(x - 5 * u, y - 8 * u, 10 * u, 3 * u);
+        ctx.fillStyle = '#6FBF3A';
+        ctx.fillRect(x - 5 * u, y - 5 * u, 10 * u, u);
+        ctx.fillStyle = '#6B3A1E';
+        ctx.fillRect(x - 5 * u, y - 4 * u, 10 * u, 2 * u);
+        ctx.fillStyle = '#C88A3A';
+        ctx.fillRect(x - 5 * u, y - 2 * u, 10 * u, 2 * u);
+      }
+    }
   }
 
   /** Weicher Lichtrand um die Plattformlinien – einmal pro Karte vorgezeichnet */
@@ -739,7 +857,7 @@ export class Renderer {
         const m = f.moveDef(a.kind);
         const p = Math.min(1, a.t / Math.max(1, m.startup + m.active));
         const ease = p * p * (3 - 2 * p);
-        if (a.kind === 'jab') {
+        if (a.kind === 'jab' || a.kind === 'fair' || a.kind === 'nair' || a.kind === 'sspecial' || a.kind === 'ledgeatk' || a.kind === 'grab') {
           deg = -40 + 40 * ease;
           reach = 4 * ease;
         } else if (a.kind === 'smash') {
@@ -749,7 +867,14 @@ export class Renderer {
           deg = 80 - 90 * ease;
           hy = -5;
           reach = 4 * ease;
-        } else if (a.kind === 'up') {
+        } else if (a.kind === 'bair') {
+          deg = 220 - 40 * ease;
+          reach = -2 * ease;
+        } else if (a.kind === 'dsmash') {
+          deg = 80 - 90 * ease;
+          hy = -5;
+          reach = 4 * ease;
+        } else if (a.kind === 'up' || a.kind === 'uair' || a.kind === 'usmash') {
           deg = -100 + 20 * ease;
           reach = 2 * ease;
         } else if (a.kind === 'stomp') {
@@ -797,6 +922,36 @@ export class Renderer {
         ctx.fillStyle = '#C8C8D8';
         ctx.fillRect(x - w / 2 + 1, y - h / 2 + 1, Math.ceil(w / 2), Math.ceil(h / 3));
         break;
+      case 'flut': {
+        // Ketchup-Welle über die ganze Höhe
+        const fw = 40,
+          left = x - fw / 2;
+        ctx.fillStyle = '#7A0E0A';
+        ctx.fillRect(left - 4, -40, fw + 8, WORLD.H + 80);
+        ctx.fillStyle = '#C8281E';
+        ctx.fillRect(left, -40, fw, WORLD.H + 80);
+        ctx.fillStyle = '#F05A4A';
+        for (let yy = 0; yy < WORLD.H; yy += 18) {
+          const o = Math.sin((yy + frame * 6) * 0.08) * 6;
+          ctx.fillRect(left + fw / 2 + o * p.dir, yy, 6, 9);
+        }
+        ctx.fillStyle = '#6FBF3A';
+        for (let yy = 10; yy < WORLD.H; yy += 46) ctx.fillRect(left + ((yy * 7) % fw), yy, 5, 3);
+        break;
+      }
+      case 'senf': {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((frame * 0.3) % (Math.PI * 2));
+        ctx.fillStyle = '#B08A00';
+        ctx.fillRect(-w / 2 - 1, -h / 2 - 1, w + 2, h + 2);
+        ctx.fillStyle = '#FFD23F';
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.fillStyle = '#C8281E';
+        ctx.fillRect(-1, -h / 2 - 2, 2, 2);
+        ctx.restore();
+        break;
+      }
       case 'hotdog': {
         ctx.save();
         ctx.translate(x, y);

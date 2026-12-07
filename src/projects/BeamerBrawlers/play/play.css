@@ -627,3 +627,26 @@ body.bb-need-landscape #bb-rotate {
 .bbx.bbx .pad-c.on svg path {
   fill: var(--ink);
 }
+
+/* Umschalter Joystick / Kreuz (auf jedem Handy-Bildschirm) */
+.bbx.bbx .ctrl-sw {
+  display: inline-flex;
+  flex-shrink: 0;
+  box-shadow: 0 -2px 0 0 #2A2A3D, 0 2px 0 0 #2A2A3D, -2px 0 0 0 #2A2A3D, 2px 0 0 0 #2A2A3D;
+}
+.bbx.bbx .ctrl-sw button {
+  height: 32px;
+  padding: 0 10px;
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 13px;
+  background: #171725;
+  color: #A0A0C0;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  width: auto;
+}
+.bbx.bbx .ctrl-sw button.on {
+  background: #FFE14D;
+  color: #0B0B12;
+}

@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { HUD_BASE, hudRects, type HudSettings } from '../shared/hud';
-import { PLAYER_COLORS, damageColor, type PlayerInfo, type RoomState } from '../shared/protocol';
+import { PLAYER_COLORS, TEAM_COLORS, TEAM_NAMES, damageColor, type PlayerInfo, type RoomState } from '../shared/protocol';
+import { FINAL } from '../shared/config';
 import { figureImage, type CharacterData } from '../common/figure';
 import { icon, SLOT_SYMBOL } from '../common/icons';
 import { esc } from '../common/net';
@@ -247,9 +248,13 @@ export class Hud {
         const col = PLAYER_COLORS[f.slot].main;
         const pct = Math.round(f.pct);
         const dcol = damageColor(pct);
-        const lives = game.opts.test
+        const timeMode = game.opts.mode === 'time';
+        const hurt = game.frame - f.lastHurt < 18;
+        const lives = game.opts.test || f.infinite
           ? `<span class="px" style="font-size:34px;color:#A0A0C0">∞</span>`
-          : Array.from({ length: Math.max(game.opts.lives, f.stocks) }, (_, k) => icon(k < f.stocks ? 'heart' : 'heartEmpty', 30, k < f.stocks ? '#fff' : '#5A5A78')).join('');
+          : timeMode
+            ? `<span class="px" style="font-size:44px;color:${f.score > 0 ? '#7CFF6B' : f.score < 0 ? '#FF5A3D' : '#fff'}">${f.score > 0 ? '+' : ''}${f.score}</span>`
+            : Array.from({ length: Math.max(game.opts.lives, f.stocks) }, (_, k) => icon(k < f.stocks ? 'heart' : 'heartEmpty', 30, k < f.stocks ? '#fff' : '#5A5A78')).join('');
         const out = f.out;
         const c = charOf(chars, figureOf(f.id));
         return `<div class="abs ${f.koTimer > 0 ? 'blink' : ''}" style="left:${Math.round(rc.x)}px;top:${Math.round(rc.y)}px;transform:scale(${hud.size});transform-origin:0 0;width:${HUD_BASE.w}px;height:${HUD_BASE.h}px;box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col};display:flex;gap:16px;padding:12px 16px 12px 12px;opacity:${out ? 0.35 : 1}">
@@ -262,11 +267,14 @@ export class Hud {
               ${
                 out
                   ? `<span class="px" style="font-size:56px;color:#A0A0C0">RAUS</span>`
-                  : `<div class="${pct >= 120 ? 'wob' : ''}" style="display:flex;align-items:baseline"><span class="px" style="font-size:84px;line-height:.85;color:${dcol}">${pct}</span><span class="px" style="font-size:40px;color:${dcol}">%</span></div>`
+                  : `<div class="${pct >= 120 || hurt ? 'wob' : ''}" style="display:flex;align-items:baseline"><span class="px" style="font-size:84px;line-height:.85;color:${dcol}">${pct}</span><span class="px" style="font-size:40px;color:${dcol}">%</span></div>`
               }
               <div style="display:flex;gap:6px;padding-bottom:4px">${lives}</div>
             </div>
-          </div></div>`;
+          </div>
+          ${f.finalEnabled ? `<div style="position:absolute;left:12px;right:12px;bottom:-14px;height:8px;background:#2A2A3D"><div style="height:100%;width:${Math.round((f.fs / FINAL.max) * 100)}%;background:${f.finalReady ? '#FFE14D' : col}"></div></div>` : ''}
+          ${f.team >= 0 ? `<div class="px" style="position:absolute;right:10px;top:-22px;font-size:20px;color:${TEAM_COLORS[f.team]}">TEAM ${TEAM_NAMES[f.team]}</div>` : ''}
+          </div>`;
       })
       .join('');
     const tl = game.timeLeft;

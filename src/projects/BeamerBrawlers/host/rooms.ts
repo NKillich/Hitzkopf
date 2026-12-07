@@ -1,4 +1,4 @@
-import { NET, RULES, SPLATTER_MODES, sanitizeFeel } from '../shared/config';
+import { NET, RULES, SPLATTER_MODES, sanitizeFeel, type BotKind } from '../shared/config';
 import { DEFAULT_HUD, sanitizeHud } from '../shared/hud';
 import { demoMap, sanitizeMap, type MapData } from '../shared/map';
 import type { HostCommand, Phase, PlayerInfo, ResultRow, RoomState, Settings } from '../shared/protocol';
@@ -31,7 +31,7 @@ export class Room {
   regieId: string | null = null;
   regieConnected = false;
   players: PlayerInfo[] = [];
-  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {}, hud: { ...DEFAULT_HUD, pos: [null, null, null, null] }, suddenDeath: true, splatter: 'blood' };
+  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {}, hud: { ...DEFAULT_HUD, pos: [null, null, null, null] }, suddenDeath: true, splatter: 'blood', mode: 'stock', teams: false, friendlyFire: false, items: false, finalSmash: true };
   map: MapData = demoMap();
   results: ResultRow[] | null = null;
   displayConnected = false;
@@ -134,7 +134,7 @@ export class Room {
   reassignHost() {
     const host = this.hostId ? this.get(this.hostId) : undefined;
     if (host?.connected) return;
-    const next = this.players.find((p) => p.connected);
+    const next = this.players.find((p) => p.connected && !p.bot);
     this.hostId = next?.id ?? host?.id ?? null;
     if (!this.regieConnected && (this.phase === 'editor' || this.phase === 'test')) this.phase = 'lobby';
     this.onChange();
@@ -150,6 +150,20 @@ export class Room {
     this.regieId = id;
     this.regieConnected = connected;
     this.onChange();
+  }
+
+  /** Computer-Spieler hinzufügen (Dummy oder CPU) – belegt einen freien Farb-Slot */
+  addBot(kind: BotKind): boolean {
+    const slot = this.freeSlot();
+    if (slot < 0) return false;
+    const figs = this.figures();
+    const figure = figs[0] ?? 'ketchupkid';
+    const n = this.players.filter((p) => p.bot === kind).length + 1;
+    const label = kind === 'cpu' ? 'CPU' : 'DUMMY';
+    this.players.push({ id: 'bot' + randomId(), name: `${label} ${n}`, slot, figure, ready: true, connected: true, bot: kind });
+    this.players.sort((a, b) => a.slot - b.slot);
+    this.onChange();
+    return true;
   }
 
   /** Spieler entfernen (Regie) */
@@ -183,6 +197,11 @@ export class Room {
     if (data.hud !== undefined) s.hud = sanitizeHud(data.hud);
     if (typeof data.suddenDeath === 'boolean') s.suddenDeath = data.suddenDeath;
     if (typeof data.splatter === 'string' && (SPLATTER_MODES as readonly string[]).includes(data.splatter)) s.splatter = data.splatter;
+    if (data.mode === 'stock' || data.mode === 'time') s.mode = data.mode;
+    if (typeof data.teams === 'boolean') s.teams = data.teams;
+    if (typeof data.friendlyFire === 'boolean') s.friendlyFire = data.friendlyFire;
+    if (typeof data.items === 'boolean') s.items = data.items;
+    if (typeof data.finalSmash === 'boolean') s.finalSmash = data.finalSmash;
     if (data.feel !== undefined) s.feel = data.feel === null ? {} : sanitizeFeel(data.feel);
     this.onChange();
   }
@@ -239,6 +258,12 @@ export class Room {
       case 'kick':
         this.kick(cmd.id);
         return false;
+      case 'bot':
+        if (cmd.kind !== 'stand' && cmd.kind !== 'jump' && cmd.kind !== 'cpu') return false;
+        this.addBot(cmd.kind);
+        return false;
+      case 'resetPct':
+        return true; // nur an den Beamer weiterreichen
       case 'pause':
         if (this.phase !== 'game') return false;
         this.paused = !this.paused;

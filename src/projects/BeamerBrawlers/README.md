@@ -97,7 +97,7 @@ unten rechts eine kleine Lobby mit QR-Code.
 
 ## Steuerung
 
-Links Joystick **oder Steuerkreuz** (Wahl bei der Figurenauswahl, zum Wechseln auch oben im Controller), rechts **SPRUNG**, **ANGRIFF**, **SPEZIAL**.
+Links Joystick **oder Steuerkreuz** (Schalter „JOYSTICK | KREUZ“ auf jedem Handy-Bildschirm, auch oben im Controller), rechts **SPRUNG**, **ANGRIFF**, **SPEZIAL**, **SCHILD**.
 Spieler geben **keinen Namen** ein: Man heißt wie die gewählte Figur (gleiche Figur doppelt ist erlaubt, die Farbe unterscheidet).
 
 **Laufen:** Leichte Joystick-Auslenkung = langsam gehen (stufenlos), voller Anschlag = Rennen. Beim Steuerkreuz gehst du erst,
@@ -112,18 +112,36 @@ beim Rennen, Springen oder Fallenlassen (runter) kann man abspringen.
 |---|---|
 | ANGRIFF | schneller Schlag |
 | ANGRIFF + hoch | Uppercut |
-| ANGRIFF + runter | Feger am Boden, Stampfer in der Luft |
-| ANGRIFF halten | Smash-Schlag aufladen (bis ~1 s, ×1,5) |
-| SPEZIAL | Projektil (je Figur anders) |
+| ANGRIFF + runter | Feger am Boden |
+| ANGRIFF halten (+ hoch/runter) | Smash aufladen (seitlich, Up-Smash, Down-Smash; bis ~1 s, ×1,5) |
+| ANGRIFF in der Luft | neutral / vorne / hinten / oben (Uair) / unten (Stampfer) |
+| SPEZIAL | Hot Dog (Projektil) – bei voller Leiste **Final Smash** „Ketchup-Flut“ |
+| SPEZIAL + seitlich | Ausfall nach vorn (einmal pro Luftaufenthalt) |
 | SPEZIAL + hoch | Recovery, einmal pro Luftaufenthalt, danach hilflos |
+| SPEZIAL + runter | Ketchup-Pfütze (Gegner rutschen aus, max. 3) |
+| SCHILD halten | Blocken (Blase schrumpft, bei 0 bricht sie → betäubt) |
+| SCHILD + ANGRIFF | Greifen; dann ANGRIFF = Schläge, Richtung = Wurf (vor/zurück/hoch/runter) |
+| SCHILD + seitlich / runter | Rolle / Ausweichen auf der Stelle (kurz unverwundbar) |
+| SCHILD in der Luft | Luft-Ausweichen (einmal pro Sprung) |
+| SCHILD kurz vor dem Aufprall | Tech: sofort wieder stehen statt wegprallen |
 | runter | schneller fallen / durch durchlässige Plattformen fallen |
+
+**Wie Smash Bros:** Joystick-Richtung beim Wegfliegen verschiebt den Flugwinkel leicht (DI). An der Kante: ANGRIFF = Kantenangriff,
+SCHILD = Rolle auf die Plattform; Kantengriff macht kurz unverwundbar. Nach einem K.O. kommt man auf einer schwebenden Plattform
+zurück (kurz unverwundbar, verschwindet nach Bewegung oder 2,5 s). Treffer-Serien zeigen „n HITS“, K.O.s einen Strahl vom Rand,
+am Ende Zeitlupe + „GAME!“ (Ansage per Sprachausgabe). Die Final-Smash-Leiste unter dem HUD füllt sich durch Austeilen und Einstecken.
+
+**Regie – Spiel:** Modus **Leben** oder **Zeit** (K.O. +1, selbst rausfallen −1; ohne Zeitlimit 2 Min.), **Teams** 2 gegen 2
+(P1+P3 Rot, P2+P4 Blau, Eigentreffer abschaltbar), **Items** (Senfflasche zum Werfen, Burger heilt 25 %), **Final Smash** an/aus.
+**Regie – Spieler:** „+ DUMMY (STEHT)“, „+ DUMMY (SPRINGT)“ (unendlich Leben, zählen nicht fürs Spielende, auch im Testlauf)
+und „+ CPU“ (einfacher Computer-Gegner); „Prozent der Dummys zurücksetzen“. Entfernen mit ✕. Tastatur im Testlauf: Shift/I = Schild.
 
 **Steuergefühl live einstellen:** In der Regie gibt es einen Bereich „Steuergefühl“ mit Schiebereglern (Gehtempo, Renn-Schwelle,
 Steuerkreuz-Rennen, Beschleunigung, Bremskraft, Luftsteuerung, Sprunghöhe, Hit-Freeze) und Schaltern (Kantenbremse, Walljump,
 Kantengriff). Die Werte wirken sofort (am besten im Testlauf ausprobieren) und gelten für den Raum. Standardwerte: `FEEL_DEFAULTS`
 in `shared/config.ts`.
 
-Am Beamer mit `?kb` in der Adresse steuert die Tastatur Spieler 1 (Pfeile, Z = Sprung, X = Angriff, C = Spezial; wie ein Steuerkreuz).
+Am Beamer mit `?kb` in der Adresse steuert die Tastatur Spieler 1 (Pfeile, Z = Sprung, X = Angriff, C = Spezial, V = Schild; wie ein Steuerkreuz).
 
 ## Neue Figur
 
