@@ -164,6 +164,27 @@ Steuerkreuz-Rennen, Beschleunigung, Bremskraft, Luftsteuerung, Sprunghöhe, Hit-
 Kantengriff). Die Werte wirken sofort (am besten im Testlauf ausprobieren) und gelten für den Raum. Standardwerte: `FEEL_DEFAULTS`
 in `shared/config.ts`.
 
+## Modus Invasion (Koop)
+
+Zweiter Spielmodus neben Smash (Regie → Tab RUNDE → Modus **INVASION**): Alle zusammen gegen Wellen von Invasoren,
+Roguelike-Upgrades nach jeder Welle. Logik in `display/game/invasion.ts` (Daten/Rechenhilfen in `shared/invasion.ts`),
+Zeichnen in `display/invRender.ts`, Anzeigen (Welle, Kern, Karten, Bauphase) in `screens.ts` (`invHud`).
+
+- **Gegner** kommen überraschend (rote Pfeile kurz vorher): Krabbler, Kletterer (klettern Wände hoch, auch alle anderen nach
+  kurzem Festhängen), Springer, Flieger (stürzen sich auf den Kern), Bohrer (zerlegen gebaute Wände), Elite (größer, gelber Rand,
+  bessere Karten danach). **Boss** (Mutterschiff) alle 5 Wellen und im Finale: schwebt, ruft Krabbler, wirft Bomben, stampft.
+- **Kern** (Kristall auf dem breitesten Boden) verteidigen – Regie-Schalter „Kern verteidigen“ aus = nur überleben.
+- **Leben statt Prozent:** 100 LP, kleiner Rückstoß. Bei 0 liegt man am Boden; ein Mitspieler stellt sich 2,5 s daneben →
+  wieder da. Nach jeder Welle stehen alle wieder auf. Aus dem Bild fallen = zurück zum Start, −15 LP. Spieler treffen sich nicht.
+- **Karten** nach jeder Welle: 3 pro Spieler (Seltenheit Normal/Selten/Episch), Auswahl **an der Wand** per Stick + ANGRIFF
+  (Handy zeigt die Karten zusätzlich klein an). Spieler-Karten (Schaden, Tempo, Lebensraub, Kettenblitz, Explosiv, Schockwelle …),
+  Team-Karten (Kern reparieren, Erste Hilfe) und höchstens eine Bau-Karte.
+- **Bauphase** (Regie: an/aus, 30/60/90 s): echten Gegenstand an die Wand stellen/kleben (Karton, Bilderrahmen, Tasse, Post-it)
+  und mit dem Cursor nachzeichnen: Stick bewegt, ANGRIFF = Ecke 1 / Ecke 2, SPRUNG = neu, SPEZIAL = später, SCHILD = fein.
+  Wand (blockt, Gegner greifen sie an), Geschützturm (schießt), Stromfalle (Schaden), Heilstation (heilt daneben).
+- **Regie:** Wellen 5/10/15/20/∞, Schwierigkeit, Gegnermenge Wenige/Viele/Horde (50/110/200 gleichzeitig), Kern, Bauen + Bauzeit.
+  Bots spielen nicht mit. **#bb-check** misst nach der normalen Bildrate 10 s eine volle Horde und empfiehlt die Gegnermenge.
+
 Am Beamer mit `?kb` in der Adresse steuert die Tastatur Spieler 1 (Pfeile, Z = Sprung, X = Angriff, C = Spezial, V = Schild; wie ein Steuerkreuz).
 
 ## Neue Figur

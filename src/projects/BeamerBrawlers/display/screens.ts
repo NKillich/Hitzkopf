@@ -6,6 +6,7 @@ import { figureImage, type CharacterData } from '../common/figure';
 import { icon, SLOT_SYMBOL } from '../common/icons';
 import { esc } from '../common/net';
 import type { Game } from './game/game';
+import { BUILDS, RARITY_COLOR, RARITY_NAME, type BuildKind } from '../shared/invasion';
 
 // =====================================================================
 //  Beamer-Screens als DOM über dem Canvas (Koordinaten = 1920 × 1080).
@@ -221,6 +222,23 @@ export class Hud {
             : Array.from({ length: Math.max(game.opts.lives, f.stocks) }, (_, k) => icon(k < f.stocks ? 'heart' : 'heartEmpty', 30, k < f.stocks ? '#fff' : '#5A5A78')).join('');
         const out = f.out;
         const c = charOf(chars, figureOf(f.id));
+        if (game.inv) {
+          const frac = f.maxHp ? Math.max(0, f.hp / f.maxHp) : 0;
+          const hcol = f.down ? '#FF3B3B' : frac < 0.3 ? '#FF5A3D' : '#7CFF6B';
+          return `<div class="abs ${f.down ? 'blink' : ''}" style="left:${Math.round(rc.x)}px;top:${Math.round(rc.y)}px;transform:scale(${hud.size});transform-origin:0 0;width:${HUD_BASE.w}px;height:${HUD_BASE.h}px;box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col};display:flex;gap:16px;padding:12px 16px 12px 12px">
+          <div style="width:112px;height:122px;flex:none;background:${col};display:flex;align-items:flex-end;justify-content:center;overflow:hidden">
+            <img src="${figureImage(c, col, 7, 13)}" width="112" height="91" alt="" style="image-rendering:pixelated">
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;min-width:0">
+            <div class="px" style="display:flex;align-items:center;gap:10px;font-size:32px;line-height:1;color:${col}">${icon(SLOT_SYMBOL[f.slot], 26, col)}P${f.slot + 1} <span style="color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span></div>
+            <div style="display:flex;align-items:flex-end;justify-content:space-between">
+              ${f.down ? `<span class="px" style="font-size:40px;color:#FF3B3B;white-space:nowrap">AM BODEN</span>` : `<div class="${hurt ? 'wob' : ''}" style="display:flex;align-items:baseline;gap:8px"><span class="px" style="font-size:40px;color:${hcol}">♥</span><span class="px" style="font-size:76px;line-height:.85;color:${hcol}">${Math.ceil(f.hp)}</span></div>`}
+              <span class="px" style="font-size:30px;color:#A0A0C0;padding-bottom:4px">☠ ${f.stats.kos}</span>
+            </div>
+          </div>
+          <div style="position:absolute;left:12px;right:12px;bottom:-14px;height:8px;background:#2A2A3D"><div style="height:100%;width:${Math.round(frac * 100)}%;background:${hcol}"></div></div>
+          </div>`;
+        }
         return `<div class="abs ${f.koTimer > 0 ? 'blink' : ''}" style="left:${Math.round(rc.x)}px;top:${Math.round(rc.y)}px;transform:scale(${hud.size});transform-origin:0 0;width:${HUD_BASE.w}px;height:${HUD_BASE.h}px;box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col};display:flex;gap:16px;padding:12px 16px 12px 12px;opacity:${out ? 0.35 : 1}">
           <div style="width:112px;height:122px;flex:none;background:${col};display:flex;align-items:flex-end;justify-content:center;overflow:hidden">
             <img src="${figureImage(c, col, 7, 13)}" width="112" height="91" alt="" style="image-rendering:pixelated">
@@ -253,7 +271,7 @@ export class Hud {
       ? `<div class="abs sd-border" style="inset:0;box-shadow:inset 0 0 0 14px #FF2E2E,inset 0 0 120px 30px rgba(255,46,46,.55)"></div>
          <div class="abs px blink" style="left:0;top:96px;width:1920px;text-align:center;font-size:44px;color:#FF2E2E;letter-spacing:8px">SUDDEN DEATH</div>`
       : '';
-    const html = suddenHtml + cards + timer + pause;
+    const html = suddenHtml + cards + (game.inv ? invHud(game) : timer) + pause;
     if (html !== this.last) {
       this.el.innerHTML = html;
       this.last = html;
@@ -267,10 +285,84 @@ export class Hud {
 }
 
 // ---------------------------------------------------------------------
+//  Invasion: Welle, Kern, Kartenwahl, Bauphase (DOM über dem Spielbild)
+// ---------------------------------------------------------------------
+const BUILD_HINT: Record<BuildKind, string> = {
+  wall: 'Einen Karton oder Bilderrahmen',
+  turret: 'Eine Tasse, Dose oder Figur',
+  trap: 'Ein Post-it',
+  heal: 'Einen kleinen Gegenstand',
+};
+
+function invHud(game: Game): string {
+  const inv = game.inv!;
+  const total = inv.s.waves;
+  const waveTxt = `WELLE ${inv.wave}${total ? ' / ' + total : ''}`;
+  const core = inv.core;
+  const coreBar = core
+    ? `<div style="display:flex;align-items:center;gap:14px"><span class="px" style="font-size:26px;color:#6FF2FF">KERN</span>
+        <div style="width:360px;height:16px;background:#2A2A3D"><div style="height:100%;width:${Math.round((core.hp / core.max) * 100)}%;background:${core.hp / core.max > 0.5 ? '#6FF2FF' : core.hp / core.max > 0.25 ? '#FFE14D' : '#FF3B3B'}"></div></div></div>`
+    : '';
+  const top = `<div class="abs" style="left:0;top:18px;width:1920px;display:flex;justify-content:center;align-items:center;gap:40px">
+    <span class="px" style="font-size:44px;color:#fff">${waveTxt}</span>
+    ${inv.phase === 'wave' ? `<span class="px" style="font-size:30px;color:#FF5A3D">☠ ${inv.remaining}</span>` : ''}
+    ${coreBar}</div>`;
+  let mid = '';
+  if (inv.phase === 'warn') {
+    const p = inv.plan;
+    const title = p.final ? 'FINALE!' : p.boss ? 'BOSS-WELLE' : `WELLE ${inv.wave}`;
+    mid = `<div class="abs center" style="left:0;top:300px;width:1920px;flex-direction:column;gap:10px">
+      <div class="px" style="font-size:150px;line-height:1;color:#fff;text-shadow:8px 8px 0 #FF3B3B,16px 16px 0 #8A1020">${title}</div>
+      <div class="px blink" style="font-size:48px;color:#FF5A3D">SIE KOMMEN IN ${inv.secsLeft} …</div></div>`;
+  } else if (inv.phase === 'pick') {
+    const cols = game.fighters
+      .map((f) => {
+        const pk = inv.picks.get(f.id);
+        if (!pk) return '';
+        const col = PLAYER_COLORS[f.slot].main;
+        const cards = pk.cards
+          .map((c, i) => {
+            const on = pk.done ? pk.chosen === c.id : i === pk.sel;
+            const rc = RARITY_COLOR[c.rarity];
+            return `<div style="height:150px;padding:14px 18px;background:${on ? '#2A2140' : '#14141F'};box-shadow:0 0 0 ${on ? 6 : 3}px ${on ? rc : '#2A2A3D'};opacity:${pk.done && !on ? 0.3 : 1};display:flex;flex-direction:column;gap:6px">
+              <div style="display:flex;justify-content:space-between;align-items:center"><span class="px" style="font-size:30px;color:${rc}">${esc(c.name)}</span>${c.kind === 'build' ? `<span class="px" style="font-size:18px;color:#FFE14D">BAUEN</span>` : c.kind === 'team' ? `<span class="px" style="font-size:18px;color:#6FF2FF">TEAM</span>` : ''}</div>
+              <div class="tx" style="font-size:22px;line-height:1.2;color:#F4F1E8">${esc(c.text)}</div>
+              <div class="px" style="margin-top:auto;font-size:16px;color:${rc};opacity:.8">${RARITY_NAME[c.rarity]}</div></div>`;
+          })
+          .join('');
+        return `<div style="width:420px;display:flex;flex-direction:column;gap:18px">
+          <div class="px" style="font-size:34px;color:${col};display:flex;gap:10px;align-items:center">${icon(SLOT_SYMBOL[f.slot], 26, col)}P${f.slot + 1} ${esc(f.name)}${pk.done ? ' <span style="color:#7CFF6B">✓</span>' : ''}</div>${cards}</div>`;
+      })
+      .join('');
+    mid = `<div class="abs" style="left:0;top:0;width:1920px;height:1080px;background:rgba(0,0,0,.72)"></div>
+      <div class="abs center" style="left:0;top:96px;width:1920px;flex-direction:column;gap:12px">
+        <div class="px" style="font-size:64px;color:#fff;text-shadow:5px 5px 0 #8A1020">WÄHLT EURE KARTE · ${inv.secsLeft}</div>
+        <div class="tx" style="font-size:26px;color:#A0A0C0">Stick hoch/runter wechselt · ANGRIFF nimmt die Karte</div>
+        <div style="display:flex;gap:40px;margin-top:20px">${cols}</div></div>`;
+  } else if (inv.phase === 'build') {
+    const rows = [...inv.cursors.values()]
+      .map((c) => {
+        const f = game.fighters.find((q) => q.id === c.id);
+        if (!f) return '';
+        const col = PLAYER_COLORS[f.slot].main;
+        const kind = inv.players.get(c.id)?.builds[0];
+        return `<div class="px" style="font-size:28px;color:${col}">P${f.slot + 1} ${c.done ? '<span style="color:#7CFF6B">FERTIG ✓</span>' : `${BUILDS[kind ?? 'wall'].name}: <span class="tx" style="color:#F4F1E8;font-size:24px">${BUILD_HINT[kind ?? 'wall']} an die Wand stellen, Cursor an die Ecken – ANGRIFF setzt die Ecke</span>`}</div>`;
+      })
+      .join('');
+    mid = `<div class="abs" style="left:0;top:90px;width:1920px;display:flex;flex-direction:column;align-items:center;gap:8px">
+      <div class="px" style="font-size:54px;color:#FFE14D;text-shadow:4px 4px 0 #000">BAUPHASE · ${inv.secsLeft}</div>
+      <div style="background:rgba(0,0,0,.75);padding:12px 24px;display:flex;flex-direction:column;gap:6px">${rows}
+      <div class="tx" style="font-size:20px;color:#A0A0C0">SPRUNG = Ecke neu · SPEZIAL = später bauen · SCHILD halten = feiner</div></div></div>`;
+  }
+  return top + mid;
+}
+
+// ---------------------------------------------------------------------
 //  Siegerbildschirm
 // ---------------------------------------------------------------------
 export function winnerHtml(st: RoomState, chars: Map<string, CharacterData>): string {
   const rows = st.results ?? [];
+  if (rows[0]?.wave !== undefined) return invResultHtml(st, chars);
   const winner = st.players.find((p) => p.id === rows[0]?.id);
   const tie = rows.length > 1 && rows[1].place === 1;
   const col = winner ? PLAYER_COLORS[winner.slot].main : '#fff';
@@ -312,4 +404,43 @@ export function winnerHtml(st: RoomState, chars: Map<string, CharacterData>): st
     ${table}
   </div>
   <div class="abs tx" style="left:820px;top:${320 + 84 * rows.length + 60}px;font-size:32px;font-weight:600;color:#A0A0C0;display:flex;align-items:center;gap:14px">${icon('phone', 32, '#A0A0C0')}Host entscheidet am Handy: Nochmal oder Zur Lobby</div>`;
+}
+
+/** Ergebnis im Modus Invasion: gemeinsam gewonnen oder überrannt */
+function invResultHtml(st: RoomState, chars: Map<string, CharacterData>): string {
+  const rows = st.results ?? [];
+  const won = !!rows[0]?.won;
+  const waves = rows[0]?.wave ?? 0;
+  const figs = rows
+    .map((r, i) => {
+      const p = st.players.find((q) => q.id === r.id);
+      if (!p) return '';
+      const col = PLAYER_COLORS[p.slot].main;
+      const c = charOf(chars, p.figure);
+      return `<div class="abs" style="left:${200 + i * 180}px;top:${won ? 470 : 560}px;width:160px;display:flex;flex-direction:column;align-items:center;gap:8px;${won ? '' : 'opacity:.55;filter:grayscale(.6)'}">
+        <img src="${figureImage(c, col, 10)}" width="160" height="200" alt="" style="image-rendering:pixelated${won ? '' : ';transform:rotate(90deg) translateX(60px)'}">
+        <div style="width:150px;height:10px;background:${col}"></div></div>`;
+    })
+    .join('');
+  const table = rows
+    .map((r) => {
+      const p = st.players.find((q) => q.id === r.id);
+      if (!p) return '';
+      return `<div class="px" style="display:grid;grid-template-columns:1fr 200px 160px;align-items:center;height:84px;font-size:44px;border-bottom:4px solid #2A2A3D">
+        <span style="display:flex;align-items:center;gap:16px">${badge(p.slot, 30)} ${esc(p.name)}</span>
+        <span style="text-align:right">${r.kos}</span>
+        <span style="text-align:right">${r.falls}</span></div>`;
+    })
+    .join('');
+  return `
+  <div class="abs" style="left:-200px;top:-300px;width:1600px;height:1600px;background:repeating-conic-gradient(from 0deg at 50% 50%,${won ? 'rgba(124,255,107,.16)' : 'rgba(255,59,59,.16)'} 0deg 9deg,transparent 9deg 22deg)"></div>
+  ${figs}
+  <div class="abs px" style="left:96px;top:60px;font-size:150px;line-height:1;color:#fff;text-shadow:8px 8px 0 ${won ? '#2E9A3A' : '#FF3B3B'},16px 16px 0 ${won ? '#145A1E' : '#8A1020'}">${won ? 'GESCHAFFT!' : 'ÜBERRANNT!'}</div>
+  <div class="abs px" style="left:100px;top:240px;font-size:52px;color:${won ? '#7CFF6B' : '#FF5A3D'}">${waves} ${waves === 1 ? 'WELLE' : 'WELLEN'} ÜBERSTANDEN</div>
+  <div class="abs" style="left:980px;top:300px;width:840px">
+    <div class="px" style="display:grid;grid-template-columns:1fr 200px 160px;font-size:28px;color:#A0A0C0;letter-spacing:2px;padding-bottom:10px;border-bottom:4px solid #2A2A3D">
+      <span>TEAM</span><span style="text-align:right">BESIEGT</span><span style="text-align:right">AM BODEN</span></div>
+    ${table}
+  </div>
+  <div class="abs tx" style="left:980px;top:${320 + 84 * rows.length + 60}px;font-size:32px;font-weight:600;color:#A0A0C0;display:flex;align-items:center;gap:14px">${icon('phone', 32, '#A0A0C0')}Host entscheidet am Handy: Nochmal oder Zur Lobby</div>`;
 }

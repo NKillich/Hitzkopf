@@ -1,5 +1,6 @@
 import { NET, RULES, SPLATTER_MODES, sanitizeFeel, type BotKind } from '../shared/config';
 import { DEFAULT_HUD, sanitizeHud } from '../shared/hud';
+import { INV_DEFAULTS, sanitizeInvasion } from '../shared/invasion';
 import { demoMap, sanitizeMap, type MapData } from '../shared/map';
 import type { HostCommand, Phase, PlayerInfo, ResultRow, RoomState, Settings } from '../shared/protocol';
 
@@ -31,7 +32,7 @@ export class Room {
   regieId: string | null = null;
   regieConnected = false;
   players: PlayerInfo[] = [];
-  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {}, hud: { ...DEFAULT_HUD, pos: [null, null, null, null] }, suddenDeath: true, splatter: 'blood', mode: 'stock', teams: false, friendlyFire: false, items: false, finalSmash: true };
+  settings: Settings = { lives: RULES.defaultLives, timeLimit: 0, showPlatforms: false, calibration: false, feel: {}, hud: { ...DEFAULT_HUD, pos: [null, null, null, null] }, suddenDeath: true, splatter: 'blood', mode: 'stock', teams: false, friendlyFire: false, items: false, finalSmash: true, invasion: { ...INV_DEFAULTS } };
   map: MapData = demoMap();
   results: ResultRow[] | null = null;
   displayConnected = false;
@@ -214,7 +215,8 @@ export class Room {
     if (data.hud !== undefined) s.hud = sanitizeHud(data.hud);
     if (typeof data.suddenDeath === 'boolean') s.suddenDeath = data.suddenDeath;
     if (typeof data.splatter === 'string' && (SPLATTER_MODES as readonly string[]).includes(data.splatter)) s.splatter = data.splatter;
-    if (data.mode === 'stock' || data.mode === 'time') s.mode = data.mode;
+    if (data.mode === 'stock' || data.mode === 'time' || data.mode === 'invasion') s.mode = data.mode;
+    if (data.invasion !== undefined) s.invasion = sanitizeInvasion({ ...s.invasion, ...(data.invasion as object) }, s.invasion);
     if (typeof data.teams === 'boolean') s.teams = data.teams;
     if (typeof data.friendlyFire === 'boolean') s.friendlyFire = data.friendlyFire;
     if (typeof data.items === 'boolean') s.items = data.items;

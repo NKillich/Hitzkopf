@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { sanitizeMap } from '../shared/map';
+import { sanitizeInvasion } from '../shared/invasion';
 import { REGIE_FIGHTER, type FighterStatus, type HostCommand, type InputPacket, type Phase, type ResultRow, type RoomState } from '../shared/protocol';
 import { NET } from '../shared/config';
 import { save, store } from '../common/net';
@@ -67,7 +68,7 @@ export class Hub {
       // Bots (Dummys/CPU) laufen auf dem Beamer und bleiben verbunden
       this.room.players = (saved.players ?? []).map((p) => ({ ...p, connected: !!p.bot }));
       this.room.hostId = saved.hostId ?? null;
-      if (saved.settings) this.room.settings = { ...this.room.settings, ...saved.settings };
+      if (saved.settings) this.room.settings = { ...this.room.settings, ...saved.settings, invasion: sanitizeInvasion(saved.settings.invasion) };
       if (saved.map) this.room.setMap(saved.map, false);
       this.room.fixFigures();
       for (const p of this.room.players) if (!p.bot) this.room.disconnect(p.id);

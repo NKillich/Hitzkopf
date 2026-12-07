@@ -577,7 +577,10 @@ function endScreen(): Screen {
       el.innerHTML = `<div style="position:absolute;inset:0;display:flex;gap:28px;padding:20px calc(24px + env(safe-area-inset-right)) 16px calc(24px + env(safe-area-inset-left))">
         <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px">
           ${
-            mine
+            mine && mine.wave !== undefined
+              ? `<div class="px" style="font-size:64px;line-height:1;color:${mine.won ? '#7CFF6B' : '#FF5A3D'};text-shadow:4px 4px 0 #000">${mine.won ? 'GESCHAFFT!' : 'ÜBERRANNT'}</div>
+                 <div class="px" style="font-size:20px;color:#A0A0C0">${mine.wave} ${mine.wave === 1 ? 'Welle' : 'Wellen'} · ${mine.kos} Gegner besiegt</div>`
+              : mine
               ? `<div class="px" style="font-size:72px;line-height:1;${mine.place === 1 ? 'color:#FFE14D;text-shadow:4px 4px 0 #FF3B3B' : ''}">${mine.place === 1 ? 'SIEG!' : mine.place + '. PLATZ'}</div>
                  <div class="px" style="font-size:20px;color:#A0A0C0">${mine.kos} KOs · ${mine.damage} % Schaden</div>`
               : `<div class="px" style="font-size:48px">SPIELENDE</div>`
@@ -586,7 +589,7 @@ function endScreen(): Screen {
           ${me ? `<div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span class="px badge" style="background:${PLAYER_COLORS[me.slot].main};font-size:16px;padding:4px 10px">P${me.slot + 1}</span><span class="px" style="font-size:20px">${esc(me.name)}</span></div>` : ''}
         </div>
         <div style="flex:1.2;display:flex;flex-direction:column;gap:6px;min-width:0">
-          <div class="label">SPIELENDE · ${st.settings.lives} LEBEN</div>
+          <div class="label">${rows[0]?.wave !== undefined ? 'INVASION · TEAM' : `SPIELENDE · ${st.settings.lives} LEBEN`}</div>
           ${rows
             .map((r) => {
               const p = st.players.find((q) => q.id === r.id);
@@ -594,7 +597,7 @@ function endScreen(): Screen {
               const pc = PLAYER_COLORS[p.slot].main;
               return `<div class="row-player px" style="${r.id === app.me ? 'background:#24243A' : ''}"><div style="width:12px;height:44px;background:${pc}"></div>
                 <span style="width:28px;color:${r.place === 1 ? '#FFE14D' : '#F4F1E8'}">${r.place}.</span>
-                <span class="badge" style="background:${pc};font-size:13px;padding:3px 6px">P${p.slot + 1}</span><span>${esc(p.name)}</span><span class="grow"></span><span style="font-size:15px">${r.kos} KO</span></div>`;
+                <span class="badge" style="background:${pc};font-size:13px;padding:3px 6px">P${p.slot + 1}</span><span>${esc(p.name)}</span><span class="grow"></span><span style="font-size:15px">${r.kos} ${r.wave !== undefined ? 'BESIEGT' : 'KO'}</span></div>`;
             })
             .join('')}
           <div class="grow"></div>

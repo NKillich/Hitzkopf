@@ -138,6 +138,20 @@ export const sfx = {
     [0, 0.25, 0.5].forEach((d) => tone('square', 880, 880, 0.18, 0.15, d));
   },
   tick: (last: boolean) => tone('square', last ? 1200 : 900, last ? 1200 : 900, 0.06, 0.12),
+  // --- Invasion ---
+  eHit: () => noise(0.04, 0.08, 2200, 900),
+  eDie: () => tone('square', 420, 90, 0.1, 0.09),
+  eBig: () => {
+    noise(0.35, 0.25, 600, 60);
+    tone('sawtooth', 220, 40, 0.4, 0.12);
+  },
+  hurt: () => tone('sawtooth', 300, 120, 0.12, 0.12),
+  down: () => [440, 330, 220].forEach((f, i) => tone('square', f, f, 0.12, 0.12, i * 0.1)),
+  wave: () => [220, 220, 330].forEach((f, i) => tone('sawtooth', f, f * 1.02, 0.18, 0.12, i * 0.22)),
+  cleared: () => [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.1, 0.11, i * 0.08)),
+  core: () => tone('triangle', 180, 120, 0.12, 0.14),
+  build: () => [392, 523, 659].forEach((f, i) => tone('square', f, f, 0.08, 0.1, i * 0.05)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => tone('sawtooth', f, f * 0.98, 0.25, 0.12, i * 0.2)),
 };
 
 // Sirene für Sudden Death: zwei Töne im Wechsel

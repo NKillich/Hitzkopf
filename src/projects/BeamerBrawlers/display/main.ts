@@ -135,8 +135,10 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
   function fighterInfos(ids?: string[]): FighterInfo[] {
     if (!st) return [];
     const first = chars.values().next().value!;
+    const inv = !ids && st.settings.mode === 'invasion';
     return st.players
-      .filter((p) => (ids ? ids.includes(p.id) : p.connected))
+      // Invasion ist Koop: Bots spielen nicht mit
+      .filter((p) => (ids ? ids.includes(p.id) : p.connected && !(inv && p.bot)))
       .sort((a, b) => a.slot - b.slot)
       .map((p) => ({
         id: p.id,
@@ -153,6 +155,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
   function gameOpts(): GameOptions {
     const s = st!.settings;
     const time = s.mode === 'time';
+    if (s.mode === 'invasion') return { lives: 99, timeLimit: 0, sudden: false, splatter: s.splatter, mode: 'invasion', items: false, finalSmash: false, invasion: s.invasion };
     return {
       lives: s.lives,
       timeLimit: time && !s.timeLimit ? 120 : s.timeLimit,
@@ -172,7 +175,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
       case 'lobby':
       case 'editor':
       case 'results':
-        if (phase === 'results') sfx.win();
+        if (phase === 'results' && st.results?.[0]?.won !== false) sfx.win();
         stopSiren();
         game = null;
         fx.reset();
@@ -311,8 +314,13 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
       // Spielende: „GAME!“ und kurz Zeitlupe (nur jeder 3. Schritt)
       if (game.over && st?.phase === 'game' && slowmo === 0) {
         slowmo = 1;
-        fx.gameOver();
-        announce('Game!');
+        if (game.inv) {
+          fx.gameOver(game.inv.won ? 'GESCHAFFT!' : 'ÜBERRANNT!', game.inv.won ? '#2E9A3A' : '#FF2E2E');
+          announce(game.inv.won ? 'Geschafft!' : 'Überrannt!');
+        } else {
+          fx.gameOver();
+          announce('Game!');
+        }
       }
       if (slowmo > 0 && slowmo++ < 120 && slowmo % 3 !== 0) {
         fx.update(game);
@@ -333,8 +341,70 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     fx.update(running() ? game : null);
   }
 
+  /** Viele Gegner gleichzeitig: Töne drosseln (höchstens einer alle paar Frames je Art) */
+  const sndAt = new Map<string, number>();
+  function throttled(key: string, frames: number): boolean {
+    const f = game?.frame ?? 0;
+    if (f - (sndAt.get(key) ?? -999) < frames) return true;
+    sndAt.set(key, f);
+    return false;
+  }
+
   function handleEvent(e: GameEvent) {
     fx.onEvent(e, game!, (id) => game!.fighters.find((f) => f.id === id)?.color ?? '#fff');
+    switch (e.type) {
+      case 'invHit':
+        if (!throttled('eh', 4)) sfx.eHit();
+        return;
+      case 'invDie':
+        if (e.big) sfx.eBig();
+        else if (!throttled('ed', 5)) sfx.eDie();
+        return;
+      case 'invHurt':
+        sfx.hurt();
+        hub.hit({ id: e.id, dmg: e.dmg, strong: e.dmg >= 12 });
+        return;
+      case 'invDown':
+        sfx.down();
+        hub.ko({ id: e.id });
+        return;
+      case 'invRevive':
+        sfx.heal();
+        return;
+      case 'invWave':
+        sfx.wave();
+        announce(e.final ? 'Finale!' : e.boss ? 'Boss-Welle!' : `Welle ${e.n}`);
+        return;
+      case 'invBoss':
+        sfx.suddenStart();
+        return;
+      case 'invCleared':
+        sfx.cleared();
+        return;
+      case 'invCoreHit':
+        if (!throttled('core', 10)) sfx.core();
+        return;
+      case 'invBuild':
+        sfx.build();
+        return;
+      case 'invBreak':
+      case 'invSlam':
+      case 'invBoom':
+        if (!throttled('boom', 6)) sfx.shieldBreak();
+        return;
+      case 'invSelect':
+        sfx.blip();
+        return;
+      case 'invChosen':
+        sfx.item();
+        return;
+      case 'invTurret':
+        if (!throttled('tur', 8)) sfx.projectile();
+        return;
+      case 'invOver':
+        if (!e.won) sfx.lose();
+        return;
+    }
     switch (e.type) {
       case 'jump':
         if (e.double) sfx.doubleJump();
@@ -497,10 +567,12 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     if ((e.key === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 23) && ui.querySelector('#bb-ok') && document.activeElement?.id !== 'bb-ok') pressOk();
   };
   const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
-  const onPointer = () => {
+  const onPointer = (e: PointerEvent) => {
     unlockAudio();
     void requestLan();
-    void renderStatic();
+    // TV-Browser mit Mauszeiger (z. B. TV Bro): OK der Fernbedienung ist ein Klick irgendwo → zählt als OK
+    if (ui.querySelector('#bb-ok') && !(e.target as HTMLElement | null)?.closest?.('#bb-ok')) pressOk();
+    else void renderStatic();
   };
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);

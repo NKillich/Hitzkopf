@@ -948,6 +948,14 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   unendlich Leben (`infinite`) und zählen nicht fürs Ende. Lobby/Ergebnis am Beamer ohne Map (`RenderOpts.noMap`).
   Joystick/Kreuz-Schalter `.ctrl-sw` auf jedem Handy-Bildschirm. Tests: `tests/smash.test.ts`.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.
+- **Modus Invasion** (`settings.mode = 'invasion'`, Einstellungen `settings.invasion`, geprüft mit `sanitizeInvasion`): Koop-Roguelike-Defense.
+  `Game.inv` (Klasse `Invasion` in `display/game/invasion.ts`, Daten in `shared/invasion.ts`) läuft im selben 60-Hz-Takt; Spieler haben
+  `hp/maxHp/down` statt Prozent (`alive` ist bei `down` false), `canHurt` zwischen Spielern immer false, Sturz = Respawn ohne Leben.
+  Gegner mit eigener einfacher Physik (laufen/klettern/springen/fliegen), Kern, Boss alle 5 Wellen, Karten nach jeder Welle
+  (Auswahl an der Wand per Stick + ANGRIFF), Bauphase: Cursor zieht ein Rechteck um einen echten Gegenstand → Segmente `inv<id>:t/l/r`.
+  Zeichnen `display/invRender.ts` (Sprites je Art/Farbe zwischengespeichert), DOM-Anzeigen `invHud` in `screens.ts`, Handy-Hinweise
+  in `play/controller.ts` (`FighterStatus.inv`). Ergebnis: `ResultRow.wave/won`, alle Platz 1. Bots spielen nicht mit.
+  `#bb-check` misst danach eine volle Horde. Am Beamer zählt ein Klick irgendwo als OK (TV Bro mit Mauszeiger).
 - **Regie mobile-first** (`regie/main.ts`, `regie.css`): Handy quer = Hauptgerät, ab 1100 px Laptop-Layout (gleicher Code). Raster Kopfzeile /
   Werkzeugleiste (5 Werkzeuge) / Zeichenfläche / Kontext rechts (Inspektor bei Auswahl, sonst Tabs MAP·RUNDE·BEAMER·STEUERUNG, Tab folgt
   dem Modus, letzte Wahl `bb_regie_tab`). Seite scrollt nie, nur Inspektor/Tab-Inhalt. **Beamer-Ansicht (Lobby/Map) wechselt nie automatisch**

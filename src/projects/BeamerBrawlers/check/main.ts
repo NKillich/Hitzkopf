@@ -15,6 +15,8 @@ import { Fx } from '../display/fx';
 import { Game } from '../display/game/game';
 import type { FighterInfo } from '../display/game/fighter';
 import { Renderer } from '../display/render';
+import { HORDE_MAX, INV_DEFAULTS } from '../shared/invasion';
+import type { Marker } from '../display/game/invasion';
 import { qrSvg } from '../display/screens';
 
 // =====================================================================
@@ -64,6 +66,7 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
     { key: 'rtc', label: 'WEBRTC', mark: 'wait', text: 'prüfe …' },
     { key: 'phone', label: 'HANDY', mark: 'wait', text: 'QR-Code rechts mit dem Handy scannen' },
     { key: 'fps', label: 'BILDRATE', mark: 'wait', text: 'messe … (10 s)' },
+    { key: 'horde', label: 'INVASION', mark: 'wait', text: `danach: ${HORDE_MAX.horde} Gegner gleichzeitig (10 s)` },
     { key: 'sound', label: 'TON + VOLLBILD', mark: 'wait', text: 'OK auf der Fernbedienung drücken' },
   ];
   const set = (key: string, mark: Mark, text: string) => {
@@ -189,7 +192,41 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
     game = new Game(map, infos, { lives: 99, timeLimit: 0, test: true, mode: 'stock', items: true, finalSmash: true });
     fx.scale = game.scale;
     measureFrom = performance.now();
+    hordeInfos = infos.slice(0, 2);
   });
+
+  // ---------- Danach: Horde (Modus Invasion mit voller Gegnerzahl) ----------
+  let phaseK: 'smash' | 'horde' | 'done' = 'smash';
+  let hordeInfos: FighterInfo[] = [];
+  function startHorde() {
+    phaseK = 'horde';
+    game = new Game(map, hordeInfos, { lives: 99, timeLimit: 0, mode: 'invasion', invasion: { ...INV_DEFAULTS, horde: 'horde', build: false } });
+    fx.reset();
+    fx.scale = game.scale;
+    const inv = game.inv!;
+    inv.phase = 'wave';
+    inv.toSpawn = 0;
+    inv.bossSpawned = true;
+    measureFrom = performance.now();
+    frames = 0;
+    worst = 0;
+    reported = false;
+  }
+  /** Horde voll halten, niemand verliert (nur Leistung messen) */
+  function keepHorde() {
+    const inv = game?.inv;
+    if (!inv || !game) return;
+    if (inv.core) inv.core.hp = inv.core.max;
+    for (const f of game.fighters) {
+      f.hp = f.maxHp;
+      f.down = false;
+    }
+    const kinds: Marker['kind'][] = ['crawler', 'climber', 'jumper', 'flyer', 'driller'];
+    while (inv.enemies.length + inv.markers.length < HORDE_MAX.horde) {
+      const k = kinds[(inv.enemies.length + inv.markers.length) % kinds.length];
+      inv.markers.push({ x: 20 + game.rand() * 440, y: k === 'flyer' ? 40 + game.rand() * 80 : 6, kind: k, elite: false, t: 1, climbWall: null, fromSide: 0 });
+    }
+  }
 
   const STEP = 1000 / FPS;
   let acc = 0;
@@ -208,6 +245,7 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
     if (game) {
       acc += Math.min(250, dt);
       while (acc >= STEP) {
+        if (phaseK !== 'smash') keepHorde();
         game.step();
         for (const e of game.drainEvents()) fx.onEvent(e, game, (id) => game!.fighters.find((f) => f.id === id)?.color ?? '#fff');
         fx.update(game);
@@ -232,8 +270,15 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
         if (total > 10_000 && !reported) {
           reported = true;
           const avg = Math.round((frames * 1000) / total);
-          set('fps', avg >= 55 ? 'ok' : avg >= 40 ? 'warn' : 'bad', `${avg} Bilder/s im Schnitt (Ziel 60), langsamstes Bild ${Math.round(worst)} ms${avg < 40 ? ' – ruckelt, „Einfache Grafik“ nötig' : ''}`);
-        } else if (!reported) set('fps', 'wait', `${live} Bilder/s gerade – messe weiter …`);
+          if (phaseK === 'smash') {
+            set('fps', avg >= 55 ? 'ok' : avg >= 40 ? 'warn' : 'bad', `${avg} Bilder/s im Schnitt (Ziel 60), langsamstes Bild ${Math.round(worst)} ms${avg < 40 ? ' – ruckelt, „Einfache Grafik“ nötig' : ''}`);
+            if (hordeInfos.length) startHorde();
+          } else if (phaseK === 'horde') {
+            phaseK = 'done';
+            const rec = avg >= 52 ? 'HORDE geht' : avg >= 40 ? 'besser VIELE' : 'besser WENIGE';
+            set('horde', avg >= 52 ? 'ok' : avg >= 40 ? 'warn' : 'bad', `${avg} Bilder/s mit ${HORDE_MAX.horde} Gegnern, langsamstes Bild ${Math.round(worst)} ms → Gegnermenge: ${rec}`);
+          }
+        } else if (!reported) set(phaseK === 'smash' ? 'fps' : 'horde', 'wait', `${live} Bilder/s gerade – messe weiter …`);
       }
     }
     raf = requestAnimationFrame(loop);
@@ -269,6 +314,11 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
     if ((e.key === 'Enter' || e.keyCode === 23) && document.activeElement?.id !== 'ck-ok') pressOk();
   };
   window.addEventListener('keydown', onKey);
+  // TV-Browser mit Mauszeiger: OK der Fernbedienung ist ein Klick irgendwo
+  const onPointer = (e: PointerEvent) => {
+    if (!(e.target as HTMLElement | null)?.closest?.('#ck-ok')) pressOk();
+  };
+  window.addEventListener('pointerdown', onPointer);
 
   return () => {
     alive = false;
@@ -276,6 +326,7 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
     stopRoom?.();
     window.removeEventListener('resize', fit);
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('pointerdown', onPointer);
     document.removeEventListener('visibilitychange', onVis);
     document.body.classList.remove('bb-display-on');
     root.innerHTML = '';
