@@ -25,7 +25,7 @@ export type JoinResult = { ok: true; player: PlayerInfo } | { ok: false; error: 
  */
 export class Room {
   phase: Phase = 'lobby';
-  /** Früher: Handy-Host als Notlösung. Seit „erster Scan = Host“ nur noch intern, Rechte hat nur die Regie. */
+  /** Eigener Spieler des Hosts, wenn er mitspielt (meldet die Regie per `cmd me`). Nur für Anzeige/Krone – Rechte hat nur die Regie. */
   hostId: string | null = null;
   /** Regie (Host-Handy oder -Laptop): Kennung + ob gerade verbunden. regieId ≠ null = Platz vergeben. */
   regieId: string | null = null;
@@ -39,7 +39,6 @@ export class Room {
   joinUrl = '';
   lanUrls: string[] = [];
   private removeTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private hostTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     public code: string,
@@ -53,7 +52,7 @@ export class Room {
     return {
       code: this.code,
       phase: this.phase,
-      hostId: null,
+      hostId: this.hostId,
       regie: this.regieConnected,
       regieClaimed: this.regieId !== null,
       players: this.players,
@@ -86,7 +85,6 @@ export class Room {
       const t = this.removeTimers.get(existing.id);
       if (t) clearTimeout(t);
       this.removeTimers.delete(existing.id);
-      if (!this.hostId || !this.get(this.hostId)) this.hostId = existing.id;
       this.onChange();
       return { ok: true, player: existing };
     }
@@ -105,7 +103,6 @@ export class Room {
     };
     this.players.push(player);
     this.players.sort((a, b) => a.slot - b.slot);
-    if (!this.hostId) this.hostId = player.id;
     this.onChange();
     return { ok: true, player };
   }
@@ -118,26 +115,13 @@ export class Room {
       const t = setTimeout(() => this.remove(id), NET.disconnectGraceMs);
       this.removeTimers.set(id, t);
     }
-    if (this.hostId === id) {
-      if (this.hostTimer) clearTimeout(this.hostTimer);
-      this.hostTimer = setTimeout(() => this.reassignHost(), 10_000);
-    }
     this.onChange();
   }
 
   remove(id: string) {
     this.players = this.players.filter((p) => p.id !== id);
     this.removeTimers.delete(id);
-    if (this.hostId === id) this.reassignHost();
-    this.onChange();
-  }
-
-  reassignHost() {
-    const host = this.hostId ? this.get(this.hostId) : undefined;
-    if (host?.connected) return;
-    const next = this.players.find((p) => p.connected && !p.bot);
-    this.hostId = next?.id ?? host?.id ?? null;
-    if (!this.regieConnected && (this.phase === 'editor' || this.phase === 'test')) this.phase = 'lobby';
+    if (this.hostId === id) this.hostId = null;
     this.onChange();
   }
 
@@ -158,7 +142,6 @@ export class Room {
   endGame() {
     for (const t of this.removeTimers.values()) clearTimeout(t);
     this.removeTimers.clear();
-    if (this.hostTimer) clearTimeout(this.hostTimer);
     this.players = [];
     this.hostId = null;
     this.results = null;
@@ -283,6 +266,11 @@ export class Room {
         if (cmd.kind !== 'stand' && cmd.kind !== 'jump' && cmd.kind !== 'cpu') return false;
         this.addBot(cmd.kind);
         return false;
+      case 'me':
+        // Regie meldet ihren eigenen Spieler (Host spielt mit) – null = spielt nicht mehr mit
+        this.hostId = cmd.id && this.get(cmd.id) ? cmd.id : null;
+        this.onChange();
+        return false;
       case 'resetPct':
         return true; // nur an den Beamer weiterreichen
       case 'pause':
@@ -307,7 +295,6 @@ export class Room {
 
   dispose() {
     for (const t of this.removeTimers.values()) clearTimeout(t);
-    if (this.hostTimer) clearTimeout(this.hostTimer);
   }
 }
 

@@ -164,6 +164,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     const prevPhase = st?.phase;
     st = s;
     if (prevPhase !== s.phase && (s.phase === 'countdown' || s.phase === 'lobby')) status.clear();
+    if (paired) followPhase(prevPhase, s);
     // Die Map gehört der Regie (einziger Editor) – sie wird hier nicht vom Raumzustand überschrieben.
     if (paired) refresh();
   });
@@ -260,6 +261,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
 
   function refresh() {
     if (!paired || !st || !headEl) return;
+    reportMe();
     fixSel();
     followTab();
     const want: 'editor' | 'stage' = st.phase === 'game' || st.phase === 'countdown' || st.phase === 'results' ? 'stage' : 'editor';
@@ -318,6 +320,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       <span class="rg-grow"></span>
       <span class="rg-pill ${ph.cls}" role="status">${ph.text}</span>
       <span class="rg-grow"></span>
+      <button type="button" class="rg-btn rg-play" data-playme title="Zum eigenen Controller (Host spielt mit)">${icon('phone', 14, '#0B0B12')}<span class="rg-play-t">${ownPlayer() ? 'SPIELEN' : 'MITSPIELEN'}</span></button>
       ${mode === 'editor' ? iconBtn('data-act="undo"', 'undo', 'Rückgängig (Strg+Z)', undo.length ? '' : 'disabled') + iconBtn('data-act="redo"', 'redo', 'Wiederholen (Strg+Y)', redo.length ? '' : 'disabled') : ''}
       ${
         inGame
@@ -330,9 +333,14 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
                  <button type="button" data-view="lobby" class="${view === 'lobby' ? 'on' : ''}" aria-pressed="${view === 'lobby'}" title="Beamer zeigt die Lobby">LOBBY</button>
                  <button type="button" data-view="editor" class="${view === 'editor' ? 'on' : ''}" aria-pressed="${view === 'editor'}" title="Beamer zeigt die Map">MAP</button></div>
                <button type="button" class="rg-btn ${s.phase === 'test' ? 'pink' : ''}" data-cmd="${s.phase === 'test' ? 'testEnd' : 'test'}" title="${s.phase === 'test' ? 'Testlauf beenden (Esc)' : 'Testlauf: eine Testfigur an der Wand'}">${icon(s.phase === 'test' ? 'close' : 'play', 14, s.phase === 'test' ? '#000' : '#F4F1E8')}${s.phase === 'test' ? 'ENDE' : 'TEST'}</button>
-               <button type="button" class="rg-btn main" data-cmd="start" ${can ? 'disabled' : ''} title="${esc(can || 'Spiel starten')}">${icon('play', 14, '#0B0B12')}START</button>`
+               ${
+                 ownOnlyWaiting()
+                   ? `<button type="button" class="rg-btn main" data-playme title="Erst deine Figur wählen">${icon('phone', 14, '#0B0B12')}FIGUR WÄHLEN</button>`
+                   : `<button type="button" class="rg-btn main" data-cmd="start" ${can ? 'disabled' : ''} title="${esc(can || 'Spiel starten')}">${icon('play', 14, '#0B0B12')}START</button>`
+               }`
       }
-      ${can && !inGame ? `<span class="rg-why" role="note">${esc(can)}</span>` : ''}`;
+      ${can && !inGame && !ownOnlyWaiting() ? `<span class="rg-why" role="note">${esc(can)}</span>` : ''}`;
+    headEl!.querySelectorAll<HTMLElement>('[data-playme]').forEach((b) => b.addEventListener('click', () => void openPlay()));
     headEl!.querySelector('[data-back]')!.addEventListener('click', () => opts.onBack());
     headEl!.querySelectorAll<HTMLElement>('[data-act]').forEach((b) => b.addEventListener('click', () => action(b.dataset.act!)));
     headEl!.querySelectorAll<HTMLElement>('[data-cmd]').forEach((b) =>
@@ -374,6 +382,18 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   }
 
   /** Leerer String = Start möglich, sonst Grund (gleiche Bedingungen wie im Raum) */
+  /** Eigener Spieler im Raum (Host spielt mit) */
+  function ownPlayer() {
+    const mine = playLayer?.myId();
+    return mine ? st?.players.find((p) => p.id === mine) : undefined;
+  }
+  /** Start geht nur deshalb nicht, weil der Host selbst noch seine Figur wählt */
+  function ownOnlyWaiting(): boolean {
+    const me = ownPlayer();
+    if (!st || !me || me.ready || !me.connected || !st.displayConnected) return false;
+    return st.players.filter((p) => p.connected && !p.ready).every((p) => p.id === me.id);
+  }
+
   function canStart(): string {
     const s = st!;
     if (!s.displayConnected) return 'Beamer-Seite ist nicht verbunden';
@@ -2784,14 +2804,52 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     const el = document.createElement('div');
     el.className = 'bbx rg-layer';
     root.appendChild(el);
-    const stop = m.start(el, { code: st.code, onBack: () => hidePlay(), onRegie: () => hidePlay() });
+    const stop = m.start(el, {
+      code: st.code,
+      onBack: () => hidePlay(),
+      onRegie: () => hidePlay(),
+      onJoined: () => refresh(),
+      hostCmd: (cmd) => {
+        if (cmd.type === 'start' && st?.phase === 'lobby') pushLive();
+        client.emit('cmd', cmd);
+      },
+    });
     playLayer = { el, stop, rerender: m.rerender, myId: m.myId };
   }
+  /** Eigener Spieler (Host spielt mit) – an den Beamer melden (Krone, „NIKLAS RICHTET EIN …“) */
+  let sentMe: string | null | undefined;
+  function reportMe() {
+    if (!st || !paired) return;
+    const mine = playLayer?.myId() ?? null;
+    const want = mine && st.players.some((p) => p.id === mine) ? mine : null;
+    if (want === (st.hostId ?? null)) {
+      sentMe = want;
+      return;
+    }
+    if (want === sentMe) return; // schon gemeldet, Antwort unterwegs
+    sentMe = want;
+    client.emit('cmd', { type: 'me', id: want });
+  }
+
+  /** Spielt der Host mit: Spielstart → Controller, Spielende/Abbruch → zurück zur Regie */
+  let backTimer: ReturnType<typeof setTimeout> | undefined;
+  function followPhase(prev: string | undefined, s: RoomState) {
+    reportMe();
+    if (prev === s.phase) return;
+    const mine = playLayer?.myId();
+    const playing = !!mine && s.players.some((p) => p.id === mine && p.ready);
+    clearTimeout(backTimer);
+    if (s.phase === 'countdown' && playing) void openPlay();
+    else if (s.phase === 'results' && playOpen()) backTimer = setTimeout(() => st?.phase === 'results' && hidePlay(), 4000);
+    else if (s.phase === 'lobby' && (prev === 'game' || prev === 'countdown') && playOpen()) hidePlay();
+  }
+
   function closePlay() {
     if (!playLayer) return;
     playLayer.stop();
     playLayer.el.remove();
     playLayer = null;
+    reportMe();
     document.body.classList.remove('bb-locked', 'bb-need-landscape', 'bb-play-on');
   }
   function hidePlay() {

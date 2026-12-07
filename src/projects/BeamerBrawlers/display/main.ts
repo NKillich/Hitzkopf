@@ -6,7 +6,7 @@ import { BTN, PLAYER_COLORS, REGIE_FIGHTER, type EditorSelection, type HostComma
 import { loadCharacters, loadSpriteSheet, type CharacterData } from '../common/figure';
 import { save } from '../common/net';
 import { Hub } from '../host/hub';
-import { initLan, lanState, onLanState, requestLan } from '../net/lan';
+import { initLan, onLanState, requestLan } from '../net/lan';
 import { announce, sfx, startSiren, stopSiren, unlockAudio, audioReady } from './audio';
 import { Fx } from './fx';
 import type { FighterInfo, GameEvent } from './game/fighter';
@@ -228,7 +228,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         const qr = await qrSvg(s.joinUrl);
         if (st !== s || !alive) return;
         html = lobbyHtml(s, chars, qr);
-        key += JSON.stringify([s.players, s.joinUrl, lanState(), s.regie]);
+        key += JSON.stringify([s.players, s.joinUrl, s.hostId, s.regie]);
         break;
       }
       case 'editor':
