@@ -1,4 +1,4 @@
-import type { Feel } from './config';
+import type { Feel, SplatterMode } from './config';
 import type { HudSettings } from './hud';
 import type { MapData } from './map';
 
@@ -28,6 +28,8 @@ export interface Settings {
   hud: HudSettings;
   /** Sudden Death in der letzten Minute (nur mit Zeitlimit über 90 s) */
   suddenDeath: boolean;
+  /** Spritzer bei Treffern */
+  splatter: SplatterMode;
 }
 
 export interface ResultRow {

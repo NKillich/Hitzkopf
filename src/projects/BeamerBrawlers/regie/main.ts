@@ -1404,6 +1404,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           <button type="button" class="rg-btn icon sm" data-lives="1">${icon('plus', 12, '#F4F1E8')}</button></div>
         <div class="rg-row"><span class="name">Zeitlimit</span></div>
         <div style="display:flex;flex-wrap:wrap;gap:4px">${times}</div>
+        <div class="rg-row"><span class="name">Spritzer</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${(['blood', 'ketchup', 'off'] as const).map((m) => `<button type="button" class="rg-btn sm ${s.settings.splatter === m ? 'on' : ''}" data-splat="${m}">${m === 'blood' ? 'BLUT' : m === 'ketchup' ? 'KETCHUP' : 'AUS'}</button>`).join('')}</div>
         ${toggleRow('Sudden Death (letzte Minute)', 'sd', s.settings.suddenDeath)}
         <div class="rg-hint">Nur mit Zeitlimit über 90 s: In der letzten Minute alle auf ${RULES.suddenPct} %, Sirene, rotes Pulsieren, Lava steigt von unten (oder deine Lava mit „steigt im Sudden Death“).</div>
         ${can ? `<div class="rg-hint">${esc(can)}</div>` : ''}
@@ -1468,6 +1470,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         client.emit('cmd', { type: 'kick', id: b.dataset.kick });
       }),
     );
+    q('[data-splat]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { splatter: b.dataset.splat as 'blood' | 'ketchup' | 'off' })));
     q('[data-lives]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { lives: s.settings.lives + Number(b.dataset.lives) })));
     q('[data-time]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { timeLimit: Number(b.dataset.time) })));
     q('[data-feel]').forEach((inp) => {

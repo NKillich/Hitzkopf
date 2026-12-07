@@ -1,5 +1,5 @@
 import type { Analysis } from '../shared/analyze';
-import { STAINS, WORLD } from '../shared/config';
+import { CRACKS, STAINS, WORLD } from '../shared/config';
 import { resolveSpawns, toSegments, type MapData } from '../shared/map';
 import { HANDLES, handlePos } from '../shared/boxes';
 import { fanActive, FAN_VEC, sawPoint } from '../shared/hazards';
@@ -65,6 +65,7 @@ export class Renderer {
     if (game) {
       ctx.save();
       ctx.scale(K, K);
+      this.drawCracks(game);
       this.drawStains(game);
       for (const p of game.projectiles) this.drawProjectile(p, game.frame);
       ctx.restore();
@@ -107,6 +108,7 @@ export class Renderer {
   private drawPlatforms(map: MapData, mode: PlatformMode, sel: EditorSelection | null) {
     const ctx = this.ctx;
     const segs = toSegments(map);
+    if (mode === 'line') this.drawGlow(map);
     ctx.lineCap = 'butt';
     for (const l of map.lines) {
       const ax = l.a.x * SW,
@@ -631,6 +633,62 @@ export class Renderer {
     drawFrame(this.ctx, { ...sheet, image: c, cols: 1 }, 0, x, y, sc, flip);
   }
 
+  /** Risse in der Plattform: kurze, gezackte Linien, wachsen kurz auf und verblassen */
+  private drawCracks(game: Game) {
+    const ctx = this.ctx;
+    for (const c of game.cracks) {
+      const age = game.frame - c.born;
+      const grow = Math.min(1, age / 8);
+      const fade = Math.min(1, (CRACKS.life - age) / 90);
+      ctx.globalAlpha = Math.max(0, fade) * 0.9;
+      ctx.strokeStyle = '#D8DCEB';
+      ctx.lineWidth = 1;
+      let seed = c.seed || 1;
+      const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+      for (let b = 0; b < 3; b++) {
+        let x = c.x,
+          y = c.y;
+        const dir = b === 0 ? 0 : b === 1 ? -1 : 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        const n = 3 + Math.floor(rnd() * 2);
+        for (let i = 0; i < n; i++) {
+          x += (dir * (2 + rnd() * 3) + (rnd() - 0.5) * 2) * c.size * grow;
+          y += (rnd() - 0.2) * 3 * c.size * grow * (b === 0 ? 1.4 : 0.7);
+          ctx.lineTo(Math.round(x), Math.round(y));
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Weicher Lichtrand um die Plattformlinien – einmal pro Karte vorgezeichnet */
+  private glowCache: { key: string; canvas: HTMLCanvasElement } | null = null;
+  private drawGlow(map: MapData) {
+    const key = JSON.stringify([map.lines, map.boxes?.filter((b) => !b.virtual).length]);
+    if (!this.glowCache || this.glowCache.key !== key) {
+      const cv = this.glowCache?.canvas ?? document.createElement('canvas');
+      cv.width = SW;
+      cv.height = SH;
+      const g = cv.getContext('2d')!;
+      g.clearRect(0, 0, SW, SH);
+      g.shadowColor = 'rgba(150,190,255,0.95)';
+      g.shadowBlur = 22;
+      g.strokeStyle = 'rgba(190,215,255,0.35)';
+      g.lineWidth = 4;
+      for (const seg of toSegments(map)) {
+        if (seg.moving || seg.box) continue;
+        g.beginPath();
+        g.moveTo(seg.x1 * K, seg.y1 * K);
+        g.lineTo(seg.x2 * K, seg.y2 * K);
+        g.stroke();
+      }
+      this.glowCache = { key, canvas: cv };
+    }
+    this.ctx.drawImage(this.glowCache.canvas, 0, 0);
+  }
+
   /** Ketchup-/Gurkenflecken auf Boden und Wand (Welt-Maßstab, ctx ist schon skaliert) */
   private drawStains(game: Game) {
     const ctx = this.ctx;
@@ -643,12 +701,13 @@ export class Renderer {
       const h = st.surface === 'floor' ? r * 0.7 : r * 2;
       const x = Math.round(st.x - (st.surface === 'floor' ? w / 2 : st.side > 0 ? w : 0));
       const y = Math.round(st.y - (st.surface === 'floor' ? h : h / 2));
-      if (st.kind === 'ketchup') {
-        ctx.fillStyle = '#9E1B14';
+      if (st.kind === 'ketchup' || st.kind === 'blood') {
+        const c = st.kind === 'blood' ? ['#4A0707', '#8E1212', '#B83030'] : ['#9E1B14', '#D62A1E', '#F05A4A'];
+        ctx.fillStyle = c[0];
         ctx.fillRect(x - 1, y, w + 2, h);
-        ctx.fillStyle = '#D62A1E';
+        ctx.fillStyle = c[1];
         ctx.fillRect(x, y, w, Math.max(1, h - 1));
-        ctx.fillStyle = '#F05A4A';
+        ctx.fillStyle = c[2];
         ctx.fillRect(x + 1, y + 1, Math.max(1, Math.round(w / 3)), 1);
       } else {
         ctx.fillStyle = '#3F6B1E';
