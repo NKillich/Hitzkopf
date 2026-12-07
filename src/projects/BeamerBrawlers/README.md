@@ -11,19 +11,32 @@ Startseite → Party & Quiz → **Beamer Brawlers** → Auswahl:
 | Rolle | Adresse | Gerät |
 |---|---|---|
 | **Beamer** | `…/Hitzkopf/#bb-beamer` | Rechner am Beamer: Spiel, Lobby, QR-Code, Regie-PIN. **F** = Vollbild, einmal klicken (Ton + Mikrofon-Freigabe). |
-| **Regie** | `…/Hitzkopf/#bb-regie` | Laptop = Host: Map-Editor mit Maus/Tastatur, Einstellungen, Spielerliste, Testlauf, Start/Pause. |
+| **Regie** | `…/Hitzkopf/#bb-regie` | Handy quer (Hauptgerät) oder Laptop = Host: Map-Editor, Einstellungen, Spielerliste, Testlauf, Start/Pause. |
 | **Mitspielen** | QR-Code → `#brawler/CODE` | Handys = Controller. |
 
 1. Beamer-Seite öffnen. Sie zeigt Raumcode, QR-Code und **Regie-PIN**.
-2. Regie am Laptop öffnen, Raumcode + PIN eingeben → der Laptop ist Host (merkt sich die Kopplung, auch nach Neuladen).
+2. Regie am Handy (quer) oder Laptop öffnen, Raumcode + PIN eingeben → dieses Gerät ist Host (merkt sich die Kopplung, auch nach Neuladen).
    Beamer und Regie können zwei Fenster auf demselben Laptop sein.
 3. Spieler treten parallel per QR-Code bei – auch während die Map gebaut wird (am Beamer unten rechts eine kleine Lobby mit QR).
 4. Start in der Regie. Ohne Regie wird wie früher das erste Handy Host (Notlösung).
 
-**Regie-Editor:** Werkzeuge V (Auswahl), L (Zeichnen), P (Spawn), T (Typ), X (Löschen). Ziehen = 1:1, mit Umschalt fein (¼).
-Pfeiltasten = 1 px (Umschalt 10 px), Entf = löschen, Strg+Z/Y, Strg+A = ganze Map, Mausrad = Zoom,
-Leertaste+Ziehen oder rechte Maustaste = verschieben. Alt beim Zeichnen = nicht waagerecht einrasten.
-**Testlauf:** Testfigur am Beamer, gesteuert am Laptop (Pfeile/WASD, Leertaste, J/X, K/C, Esc = Ende).
+**Regie (mobile-first):** Handy quer ist das Hauptgerät, ab 1100 px Breite dasselbe Layout großzügiger (Laptop).
+- Kopfzeile in einer Reihe: Zurück, Map-Name, Raumcode · Status (LIVE AN DER WAND / LOBBY / TESTLAUF / KEIN BEAMER) ·
+  Rückgängig/Wiederholen, **LOBBY | MAP** (was der Beamer zeigt – wechselt **nie** automatisch; Map-Änderungen in der Lobby
+  zeigen nur den Hinweis „Beamer zeigt noch die Lobby – Map zeigen“), TEST, START (Grund daneben, wenn Start nicht geht).
+- Werkzeugleiste (Handy links senkrecht, Laptop über der Zeichenfläche): AUSWAHL (V) · ZEICHNEN (L = Linie, K = Kasten) ·
+  SPAWN (P) · GEFAHR (G: Lava, Kreissäge, Turbine, Portale) · LÖSCHEN (X); T = Typ wechseln, H = HUD-Karten aufleuchten lassen.
+- Zeichenfläche: ein Finger = Werkzeug, zwei Finger = zoomen/verschieben, Doppeltipp auf leere Fläche = einpassen.
+  Laptop: Mausrad = Zoom, Leertaste+Ziehen oder rechte Maustaste = verschieben (Ziehen auf leerer Fläche verschiebt nicht),
+  Umschalt = fein (¼), Pfeiltasten = 1 px (Umschalt 10 px), Entf, Strg+Z/Y, Strg+A, Alt beim Zeichnen = nicht einrasten.
+- Rechts: mit Auswahl der **Inspektor** (Eigenschaften, großes Steuerkreuz: tippen = 1 Schritt, halten = immer schneller,
+  Mitte = 1/5/10 px; Linie Punkt A/B/Ganze, Kasten Ganzer/Größe), sonst die Tabs **MAP** (Check, Speichern/Laden, HUD),
+  **RUNDE** (Spieler, + Bot, Modus, Regeln), **BEAMER** (Rahmen, Plattformen zeigen, Weltmaßstab, Vollbild),
+  **STEUERUNG** (Presets, Experte, im Testlauf Dummys/CPU). Der Tab folgt dem Modus (Lobby → RUNDE, Map → MAP,
+  Testlauf → STEUERUNG), eine eigene Wahl pro Modus bleibt. Am Laptop stehen Inspektor und Tabs untereinander.
+- „Als Spieler beitreten“ öffnet den Controller auf demselben Gerät, „Regie“ / „Zur Regie“ (Pausenmenü) führt zurück.
+**Testlauf:** Testfigur am Beamer; am Handy öffnet sich der Controller als Overlay, am Laptop Tastatur
+(Pfeile/WASD, Leertaste, J/X, K/C, Shift/I, Esc = Ende).
 
 ## Wie die Verbindung funktioniert
 
@@ -53,7 +66,7 @@ Hitzkopf-Sammlung) – danach die Dokumente mit `kind` `bbroom`/`bbpeer`/`bbmap`
 - Im Editor unter Optionen **„Rahmen + Gitter am Beamer“**: Der weiße Rahmen muss komplett auf der Wand sein.
 - Beamer verrutscht? Optionen → **„Ganze Map verschieben/skalieren“** statt neu zeichnen.
 
-## Map-Editor (Regie am Laptop)
+## Map-Editor (Regie)
 
 Zeichne die **echten Objekte** der Wand, der Rest wird ergänzt.
 
@@ -61,9 +74,9 @@ Zeichne die **echten Objekte** der Wand, der Rest wird ergänzt.
 |---|---|
 | Auswahl (V) | Kasten, Linie, Endpunkt oder Spawn anklicken, dann ziehen (mit Umschalt fein). Bei einem Kasten: Kante/Ecke ziehen = Größe, Anfasser anklicken + Pfeiltasten = pixelgenau. |
 | **Kasten (K)** | Rechteck aufziehen, z. B. um einen ganzen Bilderrahmen. **Oberseite = Plattform** (durchlässig oder fest), **Seiten = Wände** (Walljump, abschaltbar). Pro Kasten: *echt* (unsichtbar im Spiel, die Wand ist die Plattform) oder *virtuell* (wird im Spiel als Licht gezeichnet). Duplizieren in der Seitenleiste. |
-| Linie (L) | Gerade Linie (Schräge bis 45°, steiler = Wand). |
-| Spawn (P) / Typ (T) / Löschen (X) | wie bisher. |
-| **HUD (H)** | Die vier Prozent-/Leben-Karten auf der Karte verschieben, damit nichts von der Wand abgeschnitten wird. Größe klein/mittel/groß in der Seitenleiste. |
+| Linie (L) | Gerade Linie (Schräge bis 45°, steiler = Wand). Linie/Kasten = Umschalter im Werkzeug ZEICHNEN. |
+| Spawn (P) / Löschen (X) | Typ wechseln: T oder im Inspektor. |
+| **HUD** | Die vier Prozent-/Leben-Karten im Auswahl-Werkzeug auf der Zeichenfläche ziehen (H lässt sie aufleuchten). Größe und feste Plätze im Tab MAP. |
 
 **Maße in Spielergrößen (H):** 1 H = Figurenhöhe (18 Weltpixel × Weltmaßstab). Alle Längen zeigt der Editor in H an.
 Empfehlungen: Hauptplattform 7–12 H, kleine Plattformen 3–4,5 H, Etagenabstand 2,5–4 H, Plattformdicke 0,25–0,4 H,
@@ -75,7 +88,7 @@ nennt Lücke und maximale Weite. Dazu Hinweise zu fehlender Hauptplattform, zu s
 
 **Generator:** Der Code (`shared/generate.ts`) ist vorhanden, die Oberfläche ist vorerst **abgeschaltet** (`GENERATOR_ENABLED = false`).
 
-**Gefahren und Dynamik** (Regie, Abschnitt „Gefahren & Dynamik“: hinzufügen, dann mit der Auswahl ziehen):
+**Gefahren und Dynamik** (Regie, Werkzeug GEFAHR: hinzufügen, dann ziehen oder im Inspektor einstellen):
 
 | Element | Verhalten |
 |---|---|
@@ -87,7 +100,7 @@ nennt Lücke und maximale Weite. Dazu Hinweise zu fehlender Hauptplattform, zu s
 
 Gefahren zählen nicht für den Erreichbarkeits-Check.
 
-**Sudden Death:** Mit Zeitlimit über 90 s: In der letzten Minute alle auf 200 %, rotes Pulsieren am Rand, Banner, Sirene und Ticken in den letzten 10 Sekunden. Es steigt Lava von unten (oder deine Lava mit „steigt im Sudden Death“). In der Regie unter „Spiel“ abschaltbar.
+**Sudden Death:** Mit Zeitlimit über 90 s: In der letzten Minute alle auf 200 %, rotes Pulsieren am Rand, Banner, Sirene und Ticken in den letzten 10 Sekunden. Es steigt Lava von unten (oder deine Lava mit „steigt im Sudden Death“). In der Regie im Tab RUNDE abschaltbar (nur wählbar, wenn ein Zeitlimit über 90 s gilt).
 
 **HUD:** Größe stufenlos per Regler, **feste Positionen** (Unten, Oben, Ecken) oder einzeln mit dem Werkzeug „HUD“ ziehen.
 
@@ -131,12 +144,13 @@ SCHILD = Rolle auf die Plattform; Kantengriff macht kurz unverwundbar. Nach eine
 zurück (kurz unverwundbar, verschwindet nach Bewegung oder 2,5 s). Treffer-Serien zeigen „n HITS“, K.O.s einen Strahl vom Rand,
 am Ende Zeitlupe + „GAME!“ (Ansage per Sprachausgabe). Die Final-Smash-Leiste unter dem HUD füllt sich durch Austeilen und Einstecken.
 
-**Regie – Spiel:** Modus **Leben** oder **Zeit** (K.O. +1, selbst rausfallen −1; ohne Zeitlimit 2 Min.), **Teams** 2 gegen 2
+**Regie – Tab RUNDE:** Modus **Leben** oder **Zeit** (K.O. +1, selbst rausfallen −1; ohne Zeitlimit 2 Min.), **Teams** 2 gegen 2
 (P1+P3 Rot, P2+P4 Blau, Eigentreffer abschaltbar), **Items** (Senfflasche zum Werfen, Burger heilt 25 %), **Final Smash** an/aus.
-**Regie – Spieler:** „+ DUMMY (STEHT)“, „+ DUMMY (SPRINGT)“ (unendlich Leben, zählen nicht fürs Spielende, auch im Testlauf)
-und „+ CPU“ (einfacher Computer-Gegner); „Prozent der Dummys zurücksetzen“. Entfernen mit ✕. Tastatur im Testlauf: Shift/I = Schild.
+**Regie – Spieler:** „+ BOT“ → Dummy (steht), Dummy (springt) (unendlich Leben, zählen nicht fürs Spielende, auch im Testlauf)
+oder CPU (einfacher Computer-Gegner); „Prozent zurücksetzen“ nur, wenn ein Dummy da ist. ✕ entfernt Bots sofort, echte Spieler nach zweitem Tipp. Tastatur im Testlauf: Shift/I = Schild.
 
-**Steuergefühl live einstellen:** In der Regie gibt es einen Bereich „Steuergefühl“ mit Schiebereglern (Gehtempo, Renn-Schwelle,
+**Steuergefühl live einstellen:** Tab STEUERUNG: Presets **ARCADE · SMASH 64 · SCHWER · EIGENE** (`FEEL_PRESETS` in
+`shared/config.ts`, SMASH 64 = Standardwerte; ein bewegter Regler → EIGENE). Unter „Experte“ (zugeklappt) die Schieberegler (Gehtempo, Renn-Schwelle,
 Steuerkreuz-Rennen, Beschleunigung, Bremskraft, Luftsteuerung, Sprunghöhe, Hit-Freeze) und Schaltern (Kantenbremse, Walljump,
 Kantengriff). Die Werte wirken sofort (am besten im Testlauf ausprobieren) und gelten für den Raum. Standardwerte: `FEEL_DEFAULTS`
 in `shared/config.ts`.

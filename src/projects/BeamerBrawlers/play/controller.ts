@@ -29,6 +29,7 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
       ${test ? `<button class="px" data-back style="background:#FF3DA5;color:#000;height:34px;padding:0 10px;font-size:14px">ZURÜCK ZUM EDITOR</button>` : ''}
       ${app.isHost() && !test ? `<button class="icon-btn" data-pause aria-label="Pause">${icon('pause', 20, '#F4F1E8')}</button>` : ''}
       <div class="ctrl-sw px" role="group" aria-label="Steuerung"><button data-ctrl="stick" class="${mode === 'stick' ? 'on' : ''}">JOYSTICK</button><button data-ctrl="pad" class="${mode === 'pad' ? 'on' : ''}">KREUZ</button></div>
+      ${app.onRegie ? `<button class="px" data-regie aria-label="Zur Regie" title="Zur Regie" style="background:#FFE14D;color:#000;height:34px;padding:0 10px;font-size:14px">REGIE</button>` : ''}
       ${fullscreenSupported ? `<button class="icon-btn" data-fs aria-label="Vollbild">${icon('fullscreen', 20, '#F4F1E8')}</button>` : ''}
     </div>
     ${
@@ -245,6 +246,7 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
       app.render();
     }),
   );
+  el.querySelector('[data-regie]')?.addEventListener('click', () => app.onRegie?.());
   el.querySelector('[data-pause]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'pause' }));
   el.querySelector('[data-back]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'testEnd' }));
 
@@ -271,7 +273,8 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
     if (st.paused) {
       html = `<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px">
         <div class="px" style="font-size:72px">PAUSE</div>
-        ${app.isHost() ? `<button class="btn-main" data-resume style="width:260px">WEITER</button>` : `<div class="tx" style="color:#A0A0C0">Der Host hat pausiert.</div>`}</div>`;
+        ${app.isHost() ? `<button class="btn-main" data-resume style="width:260px">WEITER</button>` : `<div class="tx" style="color:#A0A0C0">Der Host hat pausiert.</div>`}
+        ${app.onRegie ? `<button class="btn-sec" data-regie2 style="width:260px">ZUR REGIE</button>` : ''}</div>`;
     } else if (s?.state === 'ko') {
       html = `<div style="position:absolute;left:50%;top:16px;width:260px;height:260px;margin-left:-130px" class="burst-red"></div>
         <div style="position:absolute;left:50%;top:61px;width:170px;height:170px;margin-left:-85px" class="burst-yellow"></div>
@@ -303,6 +306,7 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
       over.innerHTML = html;
       over.style.display = html ? 'block' : 'none';
       over.querySelector('[data-resume]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'pause' }));
+      over.querySelector('[data-regie2]')?.addEventListener('click', () => app.onRegie?.());
       lastOverlay = html;
     }
   }

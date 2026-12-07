@@ -12,6 +12,8 @@ export interface App {
   isHost(): boolean;
   toast(msg: string): void;
   render(): void;
+  /** Gesetzt, wenn die Regie auf diesem Handy läuft: zurück zur Regie */
+  onRegie?: () => void;
   /** Lokale Ansicht im Warteraum: Figurenwahl oder Warteraum */
   view: 'figure' | 'room';
 }

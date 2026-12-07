@@ -940,3 +940,10 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   unendlich Leben (`infinite`) und zählen nicht fürs Ende. Lobby/Ergebnis am Beamer ohne Map (`RenderOpts.noMap`).
   Joystick/Kreuz-Schalter `.ctrl-sw` auf jedem Handy-Bildschirm. Tests: `tests/smash.test.ts`.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.
+- **Regie mobile-first** (`regie/main.ts`, `regie.css`): Handy quer = Hauptgerät, ab 1100 px Laptop-Layout (gleicher Code). Raster Kopfzeile /
+  Werkzeugleiste (5 Werkzeuge) / Zeichenfläche / Kontext rechts (Inspektor bei Auswahl, sonst Tabs MAP·RUNDE·BEAMER·STEUERUNG, Tab folgt
+  dem Modus, letzte Wahl `bb_regie_tab`). Seite scrollt nie, nur Inspektor/Tab-Inhalt. **Beamer-Ansicht (Lobby/Map) wechselt nie automatisch**
+  (nur Toast „Map zeigen“). Kürzel am `document` (ignoriert nur Eingabefelder), Knöpfe geben den Fokus ab. Auswahl wird nach Undo/Redo/Löschen
+  geprüft (`fixSel`). Presets `FEEL_PRESETS` (SMASH 64 = `FEEL_DEFAULTS`). „Als Spieler beitreten“ lädt `play/main` als Ebene (`.rg-layer`),
+  Rückweg per `onRegie`; Testlauf am Handy = Controller-Overlay (`controllerScreen` mit `REGIE_FIGHTER`). Klassen nur `rg-…` – `.nm` ist z. B.
+  global von Niederrhein Moto belegt.
