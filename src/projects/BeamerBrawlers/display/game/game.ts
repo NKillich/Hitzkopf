@@ -804,7 +804,7 @@ export class Game {
       inv: {
         phase: inv.phase,
         wave: inv.wave,
-        pick: pk && !pk.done ? { cards: pk.cards.map((c) => ({ name: c.name, text: c.text, rarity: c.rarity })), sel: pk.sel } : undefined,
+        pick: pk ? { cards: pk.cards.map((c) => ({ name: c.name, text: c.text, rarity: c.rarity, kind: c.kind })), sel: pk.sel, chosen: pk.done ? pk.cards.findIndex((c) => c.id === pk.chosen) : null } : undefined,
         build: cur && !cur.done ? { kind: inv.players.get(f.id)!.builds[0] ?? 'wall', corner: cur.a ? 2 : 1 } : undefined,
         secs: inv.secsLeft,
       },

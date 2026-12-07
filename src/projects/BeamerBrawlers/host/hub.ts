@@ -176,6 +176,10 @@ export class Hub {
       if (regieId) this.toDisplay('i', REGIE_FIGHTER, p);
       else if (playerId) this.toDisplay('i', playerId, p);
     });
+    // Invasion: Karte am Handy angetippt
+    link.on('invPick', (i: number) => {
+      if (playerId && typeof i === 'number') this.toDisplay('invPick', playerId, i);
+    });
     link.on('cmd', (cmd: HostCommand) => {
       if (!isHost() || !cmd) return;
       if (cmd.type === 'end') return this.endGame();

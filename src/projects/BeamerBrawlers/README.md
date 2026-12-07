@@ -176,8 +176,8 @@ Zeichnen in `display/invRender.ts`, Anzeigen (Welle, Kern, Karten, Bauphase) in 
 - **Kern** (Kristall auf dem breitesten Boden) verteidigen – Regie-Schalter „Kern verteidigen“ aus = nur überleben.
 - **Leben statt Prozent:** 100 LP, kleiner Rückstoß. Bei 0 liegt man am Boden; ein Mitspieler stellt sich 2,5 s daneben →
   wieder da. Nach jeder Welle stehen alle wieder auf. Aus dem Bild fallen = zurück zum Start, −15 LP. Spieler treffen sich nicht.
-- **Karten** nach jeder Welle: 3 pro Spieler (Seltenheit Normal/Selten/Episch), Auswahl **an der Wand** per Stick + ANGRIFF
-  (Handy zeigt die Karten zusätzlich klein an). Spieler-Karten (Schaden, Tempo, Lebensraub, Kettenblitz, Explosiv, Schockwelle …),
+- **Karten** nach jeder Welle: 3 pro Spieler (Seltenheit Normal/Selten/Episch), nur **auf dem eigenen Handy** nebeneinander –
+  antippen nimmt die Karte (Stick + ANGRIFF geht auch). Der Beamer zeigt nur, wer schon gewählt hat. Spieler-Karten (Schaden, Tempo, Lebensraub, Kettenblitz, Explosiv, Schockwelle …),
   Team-Karten (Kern reparieren, Erste Hilfe) und höchstens eine Bau-Karte.
 - **Bauphase** (Regie: an/aus, 30/60/90 s): echten Gegenstand an die Wand stellen/kleben (Karton, Bilderrahmen, Tasse, Post-it)
   und mit dem Cursor nachzeichnen: Stick bewegt, ANGRIFF = Ecke 1 / Ecke 2, SPRUNG = neu, SPEZIAL = später, SCHILD = fein.

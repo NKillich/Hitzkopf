@@ -292,6 +292,8 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
         <div class="px" style="font-size:72px">PAUSE</div>
         ${app.isHost() ? `<button class="btn-main" data-resume style="width:260px">WEITER</button>` : `<div class="tx" style="color:#A0A0C0">Der Host hat pausiert.</div>`}
         ${app.onRegie ? `<button class="btn-sec" data-regie2 style="width:260px">ZUR REGIE</button>` : ''}</div>`;
+    } else if (inv?.inv?.pick) {
+      html = pickHtml(inv.inv.pick, inv.inv.secs);
     } else if (inv?.down) {
       html = `<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(11,11,18,.82)">
         ${icon('skull', 56, '#FF3B3B')}
@@ -329,8 +331,36 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
       over.style.display = html ? 'block' : 'none';
       over.querySelector('[data-resume]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'pause' }));
       over.querySelector('[data-regie2]')?.addEventListener('click', () => app.onRegie?.());
+      over.querySelectorAll<HTMLElement>('[data-pick]').forEach((b) =>
+        b.addEventListener('click', () => {
+          app.socket.emit('invPick', Number(b.dataset.pick));
+          b.classList.add('chosen');
+        }),
+      );
       lastOverlay = html;
     }
+  }
+
+  /** Kartenwahl nach einer Welle: 3 Karten nebeneinander, Antippen nimmt die Karte */
+  function pickHtml(p: NonNullable<NonNullable<FighterStatus['inv']>['pick']>, secs: number): string {
+    const rc: Record<string, string> = { common: '#F4F1E8', rare: '#3D7BFF', epic: '#C791FF' };
+    const rn: Record<string, string> = { common: 'NORMAL', rare: 'SELTEN', epic: 'EPISCH' };
+    const done = p.chosen !== null;
+    const cards = p.cards
+      .map((c, i) => {
+        const col = rc[c.rarity] ?? '#F4F1E8';
+        const on = done && p.chosen === i;
+        const tag = c.kind === 'build' ? `<span class="px" style="font-size:12px;color:#FFE14D">BAUEN</span>` : c.kind === 'team' ? `<span class="px" style="font-size:12px;color:#6FF2FF">TEAM</span>` : '';
+        return `<button type="button" class="inv-card" data-pick="${i}" ${done ? 'disabled' : ''} style="--rc:${col};${done && !on ? 'opacity:.3' : ''}${on ? ';box-shadow:0 0 0 5px ' + col : ''}">
+          <span class="px inv-r" style="color:${col}">${rn[c.rarity] ?? ''}${tag ? ' · ' : ''}${tag}</span>
+          <span class="px inv-n" style="color:${col}">${esc(c.name)}</span>
+          <span class="tx inv-t">${esc(c.text)}</span>
+          ${on ? '<span class="px inv-ok">✓ GEWÄHLT</span>' : ''}</button>`;
+      })
+      .join('');
+    return `<div class="inv-pick">
+      <div class="inv-head"><span class="px" style="font-size:24px;color:#C791FF">${done ? 'WARTE AUF DIE ANDEREN …' : 'WÄHLE EINE KARTE'}</span><span class="px" style="font-size:20px;color:#A0A0C0">${secs}s</span></div>
+      <div class="inv-cards">${cards}</div></div>`;
   }
 
   /** Kleiner Hinweis oben (blockiert die Steuerung nicht) */
@@ -338,22 +368,13 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
     const v = s.inv;
     if (!v) return '';
     const box = (inner: string) => `<div style="background:rgba(11,11,18,.9);box-shadow:0 0 0 3px #C791FF;padding:10px 12px;display:flex;flex-direction:column;gap:6px">${inner}</div>`;
-    if (v.pick) {
-      const rc: Record<string, string> = { common: '#F4F1E8', rare: '#3D7BFF', epic: '#C791FF' };
-      const cards = v.pick.cards
-        .map(
-          (c, i) =>
-            `<div style="display:flex;gap:8px;align-items:center;padding:4px 6px;${i === v.pick!.sel ? 'background:#2A2140;box-shadow:inset 4px 0 0 ' + (rc[c.rarity] ?? '#fff') : 'opacity:.6'}"><span class="px" style="font-size:15px;color:${rc[c.rarity] ?? '#fff'}">${esc(c.name)}</span><span class="tx" style="font-size:12px;color:#A0A0C0;margin-left:auto;text-align:right">${esc(c.text)}</span></div>`,
-        )
-        .join('');
-      return box(`<div class="px" style="font-size:16px;color:#C791FF">KARTE WÄHLEN · ${v.secs}s</div>${cards}<div class="tx" style="font-size:12px;color:#A0A0C0">Stick = wechseln · ANGRIFF = nehmen</div>`);
-    }
     if (v.build) {
       const what: Record<string, string> = { wall: 'einen Karton oder Bilderrahmen', turret: 'eine Tasse, Dose oder Figur', trap: 'ein Post-it', heal: 'einen kleinen Gegenstand' };
       return box(`<div class="px" style="font-size:16px;color:#FFE14D">BAUEN · ${v.secs}s</div>
         <div class="tx" style="font-size:14px">Stell ${what[v.build.kind] ?? 'einen Gegenstand'} an die Wand und fahr den Cursor an seine Ecken.</div>
         <div class="tx" style="font-size:12px;color:#A0A0C0">ANGRIFF = ${v.build.corner === 1 ? 'Ecke 1' : 'Ecke 2 (fertig)'} · SPRUNG = neu · SPEZIAL = später · SCHILD = langsam</div>`);
     }
+    if (v.pick) return ''; // Kartenwahl läuft als eigene Ansicht
     if (v.phase === 'pick' || v.phase === 'build') return box(`<div class="px" style="font-size:15px;color:#A0A0C0">WARTE AUF DIE ANDEREN …</div>`);
     if (v.phase === 'warn') return box(`<div class="px" style="font-size:18px;color:#FF5A3D;text-align:center">WELLE ${v.wave} IN ${v.secs}</div>`);
     return '';

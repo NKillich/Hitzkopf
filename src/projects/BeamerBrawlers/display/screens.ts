@@ -6,7 +6,7 @@ import { figureImage, type CharacterData } from '../common/figure';
 import { icon, SLOT_SYMBOL } from '../common/icons';
 import { esc } from '../common/net';
 import type { Game } from './game/game';
-import { BUILDS, RARITY_COLOR, RARITY_NAME, type BuildKind } from '../shared/invasion';
+import { BUILDS, RARITY_COLOR, type BuildKind } from '../shared/invasion';
 
 // =====================================================================
 //  Beamer-Screens als DOM über dem Canvas (Koordinaten = 1920 × 1080).
@@ -315,30 +315,22 @@ function invHud(game: Game): string {
       <div class="px" style="font-size:150px;line-height:1;color:#fff;text-shadow:8px 8px 0 #FF3B3B,16px 16px 0 #8A1020">${title}</div>
       <div class="px blink" style="font-size:48px;color:#FF5A3D">SIE KOMMEN IN ${inv.secsLeft} …</div></div>`;
   } else if (inv.phase === 'pick') {
-    const cols = game.fighters
+    // Karten stehen nur auf den Handys – am Beamer nur, wer schon gewählt hat
+    const rows = game.fighters
       .map((f) => {
         const pk = inv.picks.get(f.id);
         if (!pk) return '';
         const col = PLAYER_COLORS[f.slot].main;
-        const cards = pk.cards
-          .map((c, i) => {
-            const on = pk.done ? pk.chosen === c.id : i === pk.sel;
-            const rc = RARITY_COLOR[c.rarity];
-            return `<div style="height:150px;padding:14px 18px;background:${on ? '#2A2140' : '#14141F'};box-shadow:0 0 0 ${on ? 6 : 3}px ${on ? rc : '#2A2A3D'};opacity:${pk.done && !on ? 0.3 : 1};display:flex;flex-direction:column;gap:6px">
-              <div style="display:flex;justify-content:space-between;align-items:center"><span class="px" style="font-size:30px;color:${rc}">${esc(c.name)}</span>${c.kind === 'build' ? `<span class="px" style="font-size:18px;color:#FFE14D">BAUEN</span>` : c.kind === 'team' ? `<span class="px" style="font-size:18px;color:#6FF2FF">TEAM</span>` : ''}</div>
-              <div class="tx" style="font-size:22px;line-height:1.2;color:#F4F1E8">${esc(c.text)}</div>
-              <div class="px" style="margin-top:auto;font-size:16px;color:${rc};opacity:.8">${RARITY_NAME[c.rarity]}</div></div>`;
-          })
-          .join('');
-        return `<div style="width:420px;display:flex;flex-direction:column;gap:18px">
-          <div class="px" style="font-size:34px;color:${col};display:flex;gap:10px;align-items:center">${icon(SLOT_SYMBOL[f.slot], 26, col)}P${f.slot + 1} ${esc(f.name)}${pk.done ? ' <span style="color:#7CFF6B">✓</span>' : ''}</div>${cards}</div>`;
+        const card = pk.done ? pk.cards.find((c) => c.id === pk.chosen) : undefined;
+        return `<div style="width:380px;padding:18px 22px;background:rgba(11,11,18,.85);box-shadow:0 0 0 4px ${col};display:flex;flex-direction:column;gap:10px">
+          <div class="px" style="font-size:32px;color:${col};display:flex;gap:10px;align-items:center">${icon(SLOT_SYMBOL[f.slot], 24, col)}P${f.slot + 1} ${esc(f.name)}</div>
+          ${card ? `<div class="px" style="font-size:30px;color:${RARITY_COLOR[card.rarity]}">✓ ${esc(card.name)}</div>` : `<div class="px blink" style="font-size:30px;color:#A0A0C0">WÄHLT …</div>`}</div>`;
       })
       .join('');
-    mid = `<div class="abs" style="left:0;top:0;width:1920px;height:1080px;background:rgba(0,0,0,.72)"></div>
-      <div class="abs center" style="left:0;top:96px;width:1920px;flex-direction:column;gap:12px">
-        <div class="px" style="font-size:64px;color:#fff;text-shadow:5px 5px 0 #8A1020">WÄHLT EURE KARTE · ${inv.secsLeft}</div>
-        <div class="tx" style="font-size:26px;color:#A0A0C0">Stick hoch/runter wechselt · ANGRIFF nimmt die Karte</div>
-        <div style="display:flex;gap:40px;margin-top:20px">${cols}</div></div>`;
+    mid = `<div class="abs center" style="left:0;top:250px;width:1920px;flex-direction:column;gap:20px">
+        <div class="px" style="font-size:80px;color:#fff;text-shadow:6px 6px 0 #8A1020">KARTEN WÄHLEN · ${inv.secsLeft}</div>
+        <div class="tx" style="font-size:30px;color:#C8C8E0">Schaut aufs Handy und tippt eine Karte an</div>
+        <div style="display:flex;gap:40px;margin-top:20px">${rows}</div></div>`;
   } else if (inv.phase === 'build') {
     const rows = [...inv.cursors.values()]
       .map((c) => {

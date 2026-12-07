@@ -11,13 +11,13 @@
   width: 1290px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 16px;
 }
 .bbx.bbx .ck-row {
   display: flex;
   align-items: center;
   gap: 24px;
-  min-height: 92px;
+  min-height: 80px;
   padding: 10px 24px;
   background: #171725;
   box-shadow: 0 -4px 0 0 #2a2a3d, 0 4px 0 0 #2a2a3d, -4px 0 0 0 #2a2a3d, 4px 0 0 0 #2a2a3d;
