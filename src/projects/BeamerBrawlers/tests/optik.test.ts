@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRACKS, DEFAULT_STATS, STAINS, type SplatterMode } from '../shared/config';
+import { DEFAULT_STATS, STAINS, type SplatterMode } from '../shared/config';
 import { emptyMap, type MapData } from '../shared/map';
 import { Game } from '../display/game/game';
 import { PlayerInput } from '../display/game/input';
@@ -62,21 +62,5 @@ describe('Spritzer', () => {
 
   it('Flecken bleiben begrenzt', () => {
     expect(STAINS.max).toBeGreaterThanOrEqual(36);
-  });
-});
-
-describe('Risse', () => {
-  it('harte Landung reißt die Plattform an, Risse verschwinden wieder', () => {
-    const g = two(map());
-    run(g, 120);
-    const f = g.fighters[0];
-    f.y = 100;
-    f.vy = 6;
-    f.ground = null;
-    run(g, 60);
-    expect(g.cracks.length).toBeGreaterThan(0);
-    expect(g.cracks.length).toBeLessThanOrEqual(CRACKS.max);
-    run(g, CRACKS.life + 5);
-    expect(g.cracks.length).toBe(0);
   });
 });

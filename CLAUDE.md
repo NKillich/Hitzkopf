@@ -929,6 +929,9 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   Gehen/Rennen, Kantenbremse, Walljump, Kantengriff. „Feel“-Werte (`FEEL`, `FEEL_LIMITS` in `shared/config.ts`) stellt die Regie live per Schieberegler ein
   (`settings.feel`, vom Beamer per `applyFeel` übernommen).
 - Map-Bau: Karte hat `lines` und `boxes` (Kästen: Oberseite = Plattform, Seiten = Wände, `virtual` = im Spiel sichtbar, `gen` = vom Generator).
+  **Kasten mit Wänden ist rundum fest** (`isSolidBox`/`boxTop`: Oberseite immer fest; `Game.solids` + `pushOutOfRects` schiebt jeden hinaus, der
+  trotzdem drinsteckt). Alles Bewegte (Figuren, Geschosse, Items, Effekte) wird über allen Kästen ausgeblendet (`Renderer.clipBoxes`) –
+  der Beamer projiziert nichts auf echte Gegenstände; Risse/Spritzer/Pfützen bleiben sichtbar.
   Maße in H (Figurenhöhe) und Erreichbarkeits-Check in `shared/analyze.ts` (Sprungweite per Simulation), Generator `shared/generate.ts`,
   HUD-Größe (stufenlos)/-Position/feste Positionen `shared/hud.ts` (`settings.hud`), Kasten-Hilfen `shared/boxes.ts`. Generator ist abgeschaltet (`GENERATOR_ENABLED`).
 - Gefahren (`shared/hazards.ts`): `map.lava`, `saws`, `fans`, `portals`, `MapBox.move` (bewegte Plattform, nur virtuell); Spiellogik in `Game.stepHazards/stepMovers`,
@@ -938,13 +941,15 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   Feuerball, Rakete – nur das Aussehen unterscheidet sich). **Ketchup Kid ist abgeschaltet** (Ordner liegt noch, nicht in `index.json`):
   Tube = `weapon`, Hot Dog mit Flecken `Game.stains`; Ketchup-Pfütze (Unten-Spezial) und Final Smash „Ketchup-Flut“ gibt es nur mit `weapon`.
 - **Optik (Paket D):** Treffer hinterlassen Spritzer auf Boden/Wand (`Game.bleed`, Regie-Schalter `settings.splatter` Blut/Ketchup/Aus, Standard Blut;
-  Hot Dog immer Ketchup), harte Landungen und Smash-Treffer machen kurze Risse in der Plattform (`Game.cracks`, nur Optik), Plattformlinien im Modus
+  Hot Dog immer Ketchup), Risse (`Game.cracks`, nur Optik) nur durch Runter-Angriffe (sweep/dsmash/stomp) in den Boden, Schläge gegen eine Wand und starkes
+  Gegen-die-Wand-Schleudern (`CRACKS.wallSlam`) – nie beim Springen/Landen; an derselben Stelle wächst der Riss (Stufe 1–4, `addCrack`), Plattformlinien im Modus
   „Plattformen zeigen“ bekommen einen vorgezeichneten Lichtrand (`Renderer.drawGlow`). Szene-Modus (eigene Hintergründe/Themes) ist noch offen.
 - **Smash-Paket (F/G/H + Extras):** Schild (4. Handy-Knopf `BTN.SHIELD`, `SHIELD` in config), Rolle/Ausweichen/Luft-Ausweichen (`DODGE`),
   Greifen + 4 Würfe (`GRAB`), Luftangriffe je Richtung, Up/Down-Smash, Seiten-/Unten-Spezial (Ketchup-Pfütze `Game.puddles`), DI + Tech,
   Kanten-Angriff/-Rolle, Wiedereinstiegs-Plattform (`Fighter.revival`), Final Smash „Ketchup-Flut“ (`FINAL`, Projektil `flut`, Leiste `fs`),
   Items (`Game.items`, Senf/Burger), Teams (`settings.teams`, Team = Slot % 2, `friendlyFire`), Zeit-Modus (`settings.mode`, `Fighter.score`).
-  **Bots** als Spieler mit `bot: 'stand'|'jump'|'cpu'` (Regie-Knöpfe, `Room.addBot`, Eingaben aus `display/game/bots.ts`); Dummys haben
+  **Bots** als Spieler mit `bot: 'stand'|'jump'|'cpu'` (Regie-Knöpfe, `Room.addBot`, Eingaben aus `display/game/bots.ts`; CPU springt über Lücken – Sprungweite wie `analyze.reachH` –, klettert per Doppel-/Wandsprung
+  auf Kästen und versucht nach ~1 s Stillstand einen anderen Weg); Dummys haben
   unendlich Leben (`infinite`) und zählen nicht fürs Ende. Lobby/Ergebnis am Beamer ohne Map (`RenderOpts.noMap`).
   Joystick/Kreuz-Schalter `.ctrl-sw` auf jedem Handy-Bildschirm. Tests: `tests/smash.test.ts`.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.

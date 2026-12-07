@@ -1,5 +1,5 @@
 import { PHYS } from '../../shared/config';
-import { floorYAt, wallXAt, type Segment } from '../../shared/map';
+import { floorYAt, wallXAt, type Rect, type Segment } from '../../shared/map';
 
 /** Kinematischer Körper. (x, y) = Mitte zwischen den Füßen. */
 export interface Body {
@@ -189,5 +189,57 @@ export function ledgesOf(segs: Segment[]): Ledge[] {
     }
   }
   ledgeCache.set(segs, out);
+  return out;
+}
+
+/**
+ * Sicherheitsnetz: Steckt der Körper in einem festen Kasten (Portal, Kante, Rückstoß, Spawn …),
+ * wird er zur nächsten Seite hinausgeschoben – bevorzugt nach oben, bei Kopf von unten nach unten.
+ * Gibt die Richtung zurück: 'up' | 'down' | 'left' | 'right' | null.
+ */
+export function pushOutOfRects(b: Body, rects: Rect[], prevY: number): 'up' | 'down' | 'left' | 'right' | null {
+  let out: 'up' | 'down' | 'left' | 'right' | null = null;
+  const E = 0.05;
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const r of rects) {
+      const half = b.w / 2;
+      if (b.x + half <= r.x1 + E || b.x - half >= r.x2 - E) continue;
+      if (b.y <= r.y1 + E || b.y - b.h >= r.y2 - E) continue;
+      // Wie weit müsste man in jede Richtung?
+      const up = b.y - r.y1;
+      const down = r.y2 - (b.y - b.h);
+      const left = b.x + half - r.x1;
+      const right = r.x2 - (b.x - half);
+      // kam von unten (Kopf stößt an) → nach unten; sonst nach oben bevorzugen
+      const fromBelow = prevY - b.h >= r.y2 - 0.75;
+      const cand: [number, 'up' | 'down' | 'left' | 'right'][] = [
+        [fromBelow ? Infinity : up * 0.7, 'up'],
+        [fromBelow ? 0 : down, 'down'],
+        [left, 'left'],
+        [right, 'right'],
+      ];
+      cand.sort((a, c) => a[0] - c[0]);
+      const dir = cand[0][1];
+      if (dir === 'up') {
+        b.y = r.y1;
+        b.vy = Math.min(0, b.vy);
+        b.ground = null;
+      } else if (dir === 'down') {
+        b.y = r.y2 + b.h;
+        b.vy = Math.max(0, b.vy);
+        b.ground = null;
+      } else if (dir === 'left') {
+        b.x = r.x1 - half;
+        b.vx = Math.min(0, b.vx);
+      } else {
+        b.x = r.x2 + half;
+        b.vx = Math.max(0, b.vx);
+      }
+      out = dir;
+      moved = true;
+    }
+    if (!moved) break;
+  }
   return out;
 }
