@@ -1,26 +1,33 @@
 import '../common/base.css';
 import './regie.css';
-import { FEEL_DEFAULTS, FEEL_LIMITS, RULES, type Feel } from '../shared/config';
+import { FEEL_DEFAULTS, FEEL_LIMITS, FEEL_PRESETS, RULES, type Feel, type FeelNumbers, type FeelPresetId } from '../shared/config';
 import { analyzeMap, GUIDE, unitH, type Analysis } from '../shared/analyze';
 import { handlePos, HANDLES, moveBox, resizeBox, type Handle } from '../shared/boxes';
 import { HAZ_LIMITS, MAX_FANS, MAX_PORTALS, MAX_SAWS, type Fan, type FanDir, type LavaRise, type Portal, type Saw } from '../shared/hazards';
 import { DEFAULT_GEN, GENERATOR_ENABLED, generate, TEMPLATES, withoutGenerated, type GenOptions } from '../shared/generate';
 import { applyHudPreset, DEFAULT_HUD, HUD_BASE, HUD_PRESETS, HUD_SCALE, hudRects, sanitizeHud, type HudPreset, type HudSettings } from '../shared/hud';
 import { demoMap, emptyMap, MAX_BOXES, MAX_SPAWNS, resolveSpawns, SCALE_STEPS, toSegments, type MapBox, type MapData, type NPoint } from '../shared/map';
-import { BTN, PLAYER_COLORS, damageColor, type EditorSelection, type FighterStatus, type InputPacket, type MapListEntry, type RoomState } from '../shared/protocol';
+import { BTN, PLAYER_COLORS, REGIE_FIGHTER, TEAM_COLORS, TEAM_NAMES, damageColor, type EditorSelection, type FighterStatus, type InputPacket, type MapListEntry, type PlayerInfo, type RoomState } from '../shared/protocol';
 import { figureImage, loadCharacters, type CharacterData } from '../common/figure';
-import { icon, SLOT_SYMBOL, type IconName } from '../common/icons';
+import { icon, type IconName } from '../common/icons';
 import { esc, newPlayerId, save, store } from '../common/net';
 import { PeerClient } from '../net/client';
 import type { SignalError } from '../net/signal';
+import { fullscreenSupported, keepAwake, toggleFullscreen } from '../play/device';
+import { controllerScreen, type CtrlMode } from '../play/controller';
+import type { App, Screen } from '../play/types';
 
 // =====================================================================
-//  Regie (Host-Laptop): Map-Editor mit Maus und Tastatur, Einstellungen,
-//  Spielerliste, Start/Pause. Verbindet sich wie ein Handy per WebRTC mit
-//  dem Beamer und koppelt sich per PIN (oder gespeichertem Schlüssel).
+//  Regie (Host): mobile-first – Hauptgerät ist ein Handy im Querformat,
+//  am Laptop (ab 1100 px) dasselbe Layout großzügiger. Map-Editor mit
+//  Finger/Maus/Tastatur, Einstellungen, Spielerliste, Start/Pause.
+//  Verbindet sich wie ein Handy per WebRTC mit dem Beamer und koppelt sich
+//  per PIN (oder gespeichertem Schlüssel).
 // =====================================================================
 
-type Tool = 'draw' | 'select' | 'spawn' | 'type' | 'del' | 'box' | 'hud';
+type Tool = 'select' | 'draw' | 'spawn' | 'haz' | 'del';
+type DrawKind = 'line' | 'box';
+type Tab = 'map' | 'runde' | 'beamer' | 'steuer';
 const PX_W = 1920,
   PX_H = 1080;
 const SNAP_DEG = 6;
@@ -61,8 +68,19 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     panY = 0;
   const undo: string[] = [];
   const redo: string[] = [];
+  let drawKind: DrawKind = 'line';
+  let tab: Tab = 'runde';
+  const manualTab: Partial<Record<string, Tab>> = {};
+  const storedTab = ((t: unknown): Tab | null => (t === 'map' || t === 'runde' || t === 'beamer' || t === 'steuer' ? t : null))(store('bb_regie_tab', null));
+  let lastModeKey = '';
+  let nudgeStep = 1;
+  /** Ungespeicherte Map-Änderungen (für Rückfragen bei Leer/Laden) */
+  let dirty = false;
+  let lobbyHintAt = -1e9;
+  /** Letzte Eingabe per Finger/Stift → größere Trefferflächen (≥ 44 px) */
+  let touchMode = false;
+  let hudFlashUntil = 0;
 
-  document.body.classList.add('bb-regie-on');
   root.innerHTML = `<div class="rg"></div>`;
   const shell = root.querySelector<HTMLElement>('.rg')!;
 
@@ -135,11 +153,12 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
 
   function renderPair() {
     if (!alive) return;
+    shell.className = 'rg';
     shell.innerHTML = `<div class="rg-pair-wrap"><div class="rg-pair">
       <button type="button" class="bb-back px" data-back>${icon('back', 14, '#A0A0C0')}PARTY GAMES</button>
       <div class="rg-logo"><span class="a">BEAMER BRAWLERS</span><span class="b">REGIE</span></div>
       <p class="rg-hint" style="font-size:14px">Erst die Beamer-Seite öffnen. Dort stehen Raumcode und Regie-PIN.
-        Der Laptop wird dann Host: Map, Einstellungen, Start. Spielen kannst du selbst per QR-Code am Handy.</p>
+        Dieses Gerät (Handy quer oder Laptop) wird dann Host: Map, Einstellungen, Start. Mitspielen geht danach auch hier über „Als Spieler beitreten“.</p>
       <label class="rg-h">RAUMCODE</label>
       <input class="rg-input rg-big-in" data-code maxlength="4" autocomplete="off" value="${esc(startCode || cred?.code || '')}" aria-label="Raumcode">
       <label class="rg-h">REGIE-PIN</label>
@@ -164,7 +183,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   }
 
   // -------------------------------------------------------------------
-  //  Hauptansicht
+  //  Hauptansicht: Kopfzeile, Werkzeugleiste, Zeichenfläche, Kontextbereich
+  //  Handy quer = Hauptgerät; ab 1100 px Breite dasselbe Layout großzügiger (CSS).
   // -------------------------------------------------------------------
   let cv: HTMLCanvasElement | null = null;
   let ctx: CanvasRenderingContext2D | null = null;
@@ -172,58 +192,97 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   let stageEl: HTMLElement | null = null;
   let headEl: HTMLElement | null = null;
   let sideEl: HTMLElement | null = null;
+  let railEl: HTMLElement | null = null;
+  let mainEl: HTMLElement | null = null;
   let mode: 'editor' | 'stage' = 'editor';
 
   function buildMain() {
     if (!alive) return;
+    shell.className = 'rg rg-app';
     shell.innerHTML = `
-      <header class="rg-head" data-head></header>
+      <header class="rg-top" data-head></header>
+      <nav class="rg-rail" data-rail aria-label="Werkzeuge"></nav>
       <main class="rg-main" data-main></main>
-      <aside class="rg-side" data-side></aside>`;
+      <aside class="rg-ctx" data-side></aside>
+      <div class="rg-rotate" role="alert">${icon('phone', 48, '#F4F1E8')}<div class="px" style="font-size:28px">HANDY DREHEN</div>
+        <div class="rg-txt">Die Regie läuft im Querformat.</div></div>
+      <div class="rg-toasts" data-toasts aria-live="polite"></div>`;
     headEl = shell.querySelector('[data-head]');
     sideEl = shell.querySelector('[data-side]');
+    railEl = shell.querySelector('[data-rail]');
+    mainEl = shell.querySelector('[data-main]');
+    railEl!.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('[data-tool],[data-act]') as HTMLElement | null;
+      if (!b) return;
+      if (b.dataset.tool) setTool(b.dataset.tool as Tool);
+      else action(b.dataset.act!);
+    });
     mode = '' as 'editor';
+    setupMobile();
     refresh();
   }
 
   function refresh() {
     if (!paired || !st || !headEl) return;
-    renderHead();
+    fixSel();
+    followTab();
     const want: 'editor' | 'stage' = st.phase === 'game' || st.phase === 'countdown' || st.phase === 'results' ? 'stage' : 'editor';
     if (want !== mode) {
       mode = want;
-      const main = shell.querySelector<HTMLElement>('[data-main]')!;
-      if (mode === 'editor') buildEditor(main);
+      shell.classList.toggle('stage', mode === 'stage');
+      if (mode === 'editor') buildEditor(mainEl!);
       else {
-        main.innerHTML = `<div class="rg-center" data-stage></div>`;
-        stageEl = main.querySelector('[data-stage]');
+        mainEl!.innerHTML = `<div class="rg-center" data-stage></div>`;
+        stageEl = mainEl!.querySelector('[data-stage]');
         cv = null;
+        ctx = null;
+        wrap = null;
       }
+      renderRail();
     }
+    renderHead();
     if (mode === 'stage') renderStage();
     else draw();
     renderSide();
+    syncTestUi();
   }
+
+  function phaseInfo(): { text: string; cls: string } {
+    const s = st!;
+    if (!s.displayConnected) return { text: '○ KEIN BEAMER', cls: 'off' };
+    switch (s.phase) {
+      case 'lobby':
+        return { text: 'LOBBY', cls: '' };
+      case 'editor':
+        return { text: '● LIVE AN DER WAND', cls: 'live' };
+      case 'test':
+        return { text: 'TESTLAUF', cls: 'test' };
+      case 'countdown':
+        return { text: 'COUNTDOWN', cls: 'live' };
+      case 'game':
+        return { text: s.paused ? 'PAUSE' : '● SPIEL LÄUFT', cls: 'live' };
+      default:
+        return { text: 'ERGEBNIS', cls: '' };
+    }
+  }
+
+  const iconBtn = (attr: string, ic: IconName, label: string, extra = '', size = 16, color = '#F4F1E8') =>
+    `<button type="button" class="rg-btn icon" ${attr} aria-label="${esc(label)}" title="${esc(label)}" ${extra}>${icon(ic, size, color)}</button>`;
 
   function renderHead() {
     const s = st!;
-    const phaseName: Record<string, string> = {
-      lobby: 'LOBBY',
-      editor: 'EDITOR',
-      test: 'TESTLAUF',
-      countdown: 'COUNTDOWN',
-      game: s.paused ? 'PAUSE' : 'SPIEL LÄUFT',
-      results: 'ERGEBNIS',
-    };
     const can = canStart();
     const inGame = s.phase === 'game' || s.phase === 'countdown';
+    const ph = phaseInfo();
+    const view = s.phase === 'lobby' ? 'lobby' : 'editor';
     headEl!.innerHTML = `
-      <button type="button" class="bb-back px" data-back title="Zur Startseite">${icon('back', 14, '#A0A0C0')}</button>
-      <div class="rg-logo"><span class="a">BEAMER BRAWLERS</span><span class="b">REGIE</span></div>
-      <span class="rg-chip code" title="Raumcode für die Handys">${esc(s.code)}</span>
-      <span class="rg-chip ${s.phase === 'game' ? 'live' : ''}">${phaseName[s.phase] ?? s.phase}</span>
-      <span class="rg-chip">${icon('phone', 14, '#F4F1E8')}${s.players.filter((p) => p.connected).length} / 4</span>
+      ${iconBtn('data-back', 'back', 'Zur Startseite', '', 14, '#A0A0C0')}
+      <div class="rg-title"><span class="rg-mapname" title="${esc(map.name)}">${esc(map.name)}</span>
+        <span class="rg-code" title="Raumcode für die Handys">${esc(s.code)}</span></div>
       <span class="rg-grow"></span>
+      <span class="rg-pill ${ph.cls}" role="status">${ph.text}</span>
+      <span class="rg-grow"></span>
+      ${mode === 'editor' ? iconBtn('data-act="undo"', 'undo', 'Rückgängig (Strg+Z)', undo.length ? '' : 'disabled') + iconBtn('data-act="redo"', 'redo', 'Wiederholen (Strg+Y)', redo.length ? '' : 'disabled') : ''}
       ${
         inGame
           ? `<button type="button" class="rg-btn" data-cmd="pause">${icon('pause', 14, '#F4F1E8')}${s.paused ? 'WEITER' : 'PAUSE'}</button>
@@ -231,16 +290,20 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           : s.phase === 'results'
             ? `<button type="button" class="rg-btn" data-cmd="lobby">ZUR LOBBY</button>
                <button type="button" class="rg-btn main" data-cmd="again" ${can ? 'disabled' : ''}>${icon('play', 14, '#0B0B12')}NOCHMAL</button>`
-            : `<button type="button" class="rg-btn ${s.phase === 'lobby' ? 'on' : ''}" data-view="lobby" title="Beamer zeigt die Lobby groß">BEAMER: LOBBY</button>
-               <button type="button" class="rg-btn ${s.phase === 'editor' ? 'on' : ''}" data-view="editor" title="Beamer zeigt die Map">BEAMER: MAP</button>
-               <button type="button" class="rg-btn ${s.phase === 'test' ? 'pink' : ''}" data-cmd="${s.phase === 'test' ? 'testEnd' : 'test'}">${icon('play', 14, s.phase === 'test' ? '#000' : '#F4F1E8')}${s.phase === 'test' ? 'TEST BEENDEN' : 'TESTEN'}</button>
-               <button type="button" class="rg-btn main" data-cmd="start" ${can ? 'disabled' : ''} title="${esc(can)}">${icon('play', 14, '#0B0B12')}START</button>`
-      }`;
+            : `<div class="rg-seg" role="group" aria-label="Beamer zeigt">
+                 <button type="button" data-view="lobby" class="${view === 'lobby' ? 'on' : ''}" aria-pressed="${view === 'lobby'}" title="Beamer zeigt die Lobby">LOBBY</button>
+                 <button type="button" data-view="editor" class="${view === 'editor' ? 'on' : ''}" aria-pressed="${view === 'editor'}" title="Beamer zeigt die Map">MAP</button></div>
+               <button type="button" class="rg-btn ${s.phase === 'test' ? 'pink' : ''}" data-cmd="${s.phase === 'test' ? 'testEnd' : 'test'}" title="${s.phase === 'test' ? 'Testlauf beenden (Esc)' : 'Testlauf: eine Testfigur an der Wand'}">${icon(s.phase === 'test' ? 'close' : 'play', 14, s.phase === 'test' ? '#000' : '#F4F1E8')}${s.phase === 'test' ? 'ENDE' : 'TEST'}</button>
+               <button type="button" class="rg-btn main" data-cmd="start" ${can ? 'disabled' : ''} title="${esc(can || 'Spiel starten')}">${icon('play', 14, '#0B0B12')}START</button>`
+      }
+      ${can && !inGame ? `<span class="rg-why" role="note">${esc(can)}</span>` : ''}`;
     headEl!.querySelector('[data-back]')!.addEventListener('click', () => opts.onBack());
+    headEl!.querySelectorAll<HTMLElement>('[data-act]').forEach((b) => b.addEventListener('click', () => action(b.dataset.act!)));
     headEl!.querySelectorAll<HTMLElement>('[data-cmd]').forEach((b) =>
       b.addEventListener('click', () => {
         const type = b.dataset.cmd!;
         if (type === 'test') {
+          // Ausdrücklich gewünscht: Testlauf zeigt die Map
           if (st!.phase === 'lobby') client.emit('cmd', { type: 'editor', open: true });
           pushLive();
         }
@@ -248,24 +311,40 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       }),
     );
     headEl!.querySelectorAll<HTMLElement>('[data-view]').forEach((b) =>
-      b.addEventListener('click', () => {
-        const open = b.dataset.view === 'editor';
-        if (open && st!.phase === 'test') client.emit('cmd', { type: 'testEnd' });
-        else if (!open && st!.phase === 'test') {
-          client.emit('cmd', { type: 'testEnd' });
-          client.emit('cmd', { type: 'editor', open: false });
-        } else client.emit('cmd', { type: 'editor', open });
-      }),
+      b.addEventListener('click', () => showOnBeamer(b.dataset.view === 'editor')),
     );
   }
 
-  /** Leerer String = Start möglich, sonst Grund */
+  /** Beamer-Modus wechseln – nur über die Knöpfe LOBBY/MAP (oder den Hinweis-Toast) */
+  function showOnBeamer(mapView: boolean) {
+    if (!st) return;
+    if (mapView) {
+      if (st.phase === 'test') client.emit('cmd', { type: 'testEnd' });
+      else if (st.phase === 'lobby' || st.phase === 'results') {
+        pushLive();
+        client.emit('cmd', { type: 'editor', open: true });
+      }
+    } else if (st.phase === 'test') {
+      client.emit('cmd', { type: 'testEnd' });
+      client.emit('cmd', { type: 'editor', open: false });
+    } else client.emit('cmd', { type: 'editor', open: false });
+  }
+
+  function syncUndo() {
+    const u = headEl?.querySelector<HTMLButtonElement>('[data-act="undo"]');
+    const r = headEl?.querySelector<HTMLButtonElement>('[data-act="redo"]');
+    if (u) u.disabled = !undo.length;
+    if (r) r.disabled = !redo.length;
+  }
+
+  /** Leerer String = Start möglich, sonst Grund (gleiche Bedingungen wie im Raum) */
   function canStart(): string {
     const s = st!;
+    if (!s.displayConnected) return 'Beamer-Seite ist nicht verbunden';
     const act = s.players.filter((p) => p.connected);
-    if (!act.length) return 'Noch keine Spieler – QR-Code am Beamer scannen.';
+    if (!act.length) return 'Noch keine Spieler';
     const nr = act.filter((p) => !p.ready);
-    if (nr.length) return `Warte auf ${nr.map((p) => p.name).join(', ')} (noch nicht bereit)`;
+    if (nr.length) return `Warte auf ${nr.map((p) => p.name).join(', ')}`;
     return '';
   }
 
@@ -281,13 +360,13 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           const p = s.players.find((q) => q.id === r.id);
           if (!p) return '';
           const col = PLAYER_COLORS[p.slot].main;
-          return `<div class="rg-player" style="min-width:420px"><div class="strip" style="background:${col}"></div>
+          return `<div class="rg-player" style="min-width:min(420px,100%)"><div class="strip" style="background:${col}"></div>
             <span style="width:36px;color:${r.place === 1 ? '#FFE14D' : '#F4F1E8'}">${r.place}.</span><span style="flex:1">${esc(p.name)}</span>
             <span class="st">${r.kos} KO · ${r.damage}%</span></div>`;
         })
         .join('');
-      stageEl.innerHTML = `<div class="px" style="font-size:44px">ERGEBNIS</div><div style="display:flex;flex-direction:column;gap:6px">${rows}</div>
-        <p class="rg-hint">Oben: Nochmal (gleiche Spieler, gleiche Map) oder Zur Lobby.</p>`;
+      stageEl.innerHTML = `<div class="px" style="font-size:36px">ERGEBNIS</div><div style="display:flex;flex-direction:column;gap:6px;width:100%;align-items:center">${rows}</div>
+        <p class="rg-txt">Oben: Nochmal (gleiche Spieler, gleiche Map) oder Zur Lobby.</p>`;
       return;
     }
     const cards = s.players
@@ -297,62 +376,71 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         const col = PLAYER_COLORS[p.slot].main;
         const pct = f?.pct ?? 0;
         const state = f?.state === 'out' ? 'RAUS' : f?.state === 'ko' ? `KO · ${f.respawnIn}s` : '';
+        const lives = s.settings.mode === 'time' ? `<span class="px" style="font-size:16px">${(f?.score ?? 0) > 0 ? '+' : ''}${f?.score ?? 0} PKT</span>` : Array.from({ length: Math.min(9, f?.stocks ?? s.settings.lives) }, () => icon('heart', 14, '#F4F1E8')).join('');
         return `<div class="rg-card" style="box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col}">
-          <div class="px" style="color:${col};font-size:18px">P${p.slot + 1} <span style="color:#fff">${esc(p.name)}</span></div>
-          <div class="px" style="font-size:56px;line-height:1;color:${damageColor(pct)}">${pct}%</div>
-          <div style="display:flex;gap:4px;align-items:center">${Array.from({ length: f?.stocks ?? s.settings.lives }, () => icon('heart', 16, '#F4F1E8')).join('')}
-            <span class="px" style="margin-left:auto;font-size:14px;color:#A0A0C0">${state}</span></div></div>`;
+          <div class="px" style="color:${col};font-size:15px">P${p.slot + 1} <span style="color:#fff">${esc(p.name)}</span></div>
+          <div class="px" style="font-size:44px;line-height:1;color:${damageColor(pct)}">${pct}%</div>
+          <div style="display:flex;gap:4px;align-items:center">${lives}
+            <span class="px" style="margin-left:auto;font-size:13px;color:#A0A0C0">${state}</span></div></div>`;
       })
       .join('');
-    stageEl.innerHTML = `<div class="px" style="font-size:40px">${s.phase === 'countdown' ? 'GLEICH GEHT’S LOS' : s.paused ? 'PAUSE' : 'SPIEL LÄUFT'}</div>
+    stageEl.innerHTML = `<div class="px" style="font-size:32px">${s.phase === 'countdown' ? 'GLEICH GEHT’S LOS' : s.paused ? 'PAUSE' : 'SPIEL LÄUFT'}</div>
       <div class="rg-cards">${cards}</div>
-      <p class="rg-hint">Pause und Abbrechen oben rechts.</p>`;
+      <p class="rg-txt">Pause und Abbrechen oben rechts.</p>`;
   }
 
   // -------------------------------------------------------------------
-  //  Editor
+  //  Editor: Werkzeugleiste + Zeichenfläche
   // -------------------------------------------------------------------
+  const TOOLS: [Tool, IconName, string, string][] = [
+    ['select', 'cursor', 'AUSWAHL', 'V'],
+    ['draw', 'pencil', 'ZEICHNEN', 'L / K'],
+    ['spawn', 'flag', 'SPAWN', 'P'],
+    ['haz', 'skull', 'GEFAHR', 'G'],
+    ['del', 'trash', 'LÖSCHEN', 'X'],
+  ];
+
+  function renderRail() {
+    if (!railEl) return;
+    railEl.innerHTML =
+      mode !== 'editor'
+        ? ''
+        : TOOLS.map(
+            ([t, ic, label, k]) =>
+              `<button type="button" class="rg-tool ${t === tool ? 'on' : ''}" data-tool="${t}" aria-pressed="${t === tool}" aria-label="${label} (Taste ${k})" title="${label} (${k})">${icon(ic, 18, 'currentColor')}<span>${label}</span><kbd>${k}</kbd></button>`,
+          ).join('') +
+          `<span class="rg-grow"></span>
+          <div class="rg-zoom">
+            ${iconBtn('data-act="zout"', 'minus', 'Verkleinern', '', 14)}
+            <span class="px" data-zoom style="min-width:48px;text-align:center">${Math.round(zoom * 100)}%</span>
+            ${iconBtn('data-act="zin"', 'plus', 'Vergrößern (Mausrad)', '', 14)}
+            <button type="button" class="rg-btn sm" data-act="zreset" aria-label="Ganze Map einpassen" title="Einpassen (Doppeltipp auf leere Fläche)">EINPASSEN</button>
+          </div>`;
+  }
+
   function buildEditor(main: HTMLElement) {
-    const tools: [Tool, IconName, string, string][] = [
-      ['select', 'cursor', 'Auswahl', 'V'],
-      ['box', 'grid', 'Kasten', 'K'],
-      ['draw', 'pencil', 'Linie', 'L'],
-      ['spawn', 'flag', 'Spawn', 'P'],
-      ['type', 'platformType', 'Typ', 'T'],
-      ['del', 'trash', 'Löschen', 'X'],
-      ['hud', 'heart', 'HUD', 'H'],
-    ];
     main.innerHTML = `
-      <div class="rg-tools" data-tools>
-        ${tools.map(([t, ic, label, k]) => `<button type="button" class="rg-tool ${t === tool ? 'on' : ''}" data-tool="${t}" title="${label} (${k})">${icon(ic, 14, 'currentColor')}${label}<kbd>${k}</kbd></button>`).join('')}
-        <span class="rg-sep"></span>
-        <button type="button" class="rg-btn icon" data-act="undo" title="Rückgängig (Strg+Z)">${icon('undo', 16, '#F4F1E8')}</button>
-        <button type="button" class="rg-btn icon" data-act="redo" title="Wiederholen (Strg+Y)">${icon('redo', 16, '#F4F1E8')}</button>
-        <span class="rg-sep"></span>
-        <button type="button" class="rg-btn icon" data-act="zout" title="Verkleinern">${icon('minus', 14, '#F4F1E8')}</button>
-        <span class="px" data-zoom style="min-width:52px;text-align:center">100%</span>
-        <button type="button" class="rg-btn icon" data-act="zin" title="Vergrößern (Mausrad)">${icon('plus', 14, '#F4F1E8')}</button>
-        <button type="button" class="rg-btn sm" data-act="zreset">EINPASSEN</button>
-      </div>
-      <div class="rg-canvas-wrap" data-wrap><canvas></canvas></div>
-      <div class="rg-info"><span class="sel" data-selinfo></span><span>Ziehen = 1:1 · mit Umschalt = fein (¼) · Pfeile = 1 px, Umschalt+Pfeile = 10 px · Leertaste+Ziehen / rechte Maustaste = verschieben</span></div>`;
+      <div class="rg-canvas-wrap" data-wrap><canvas aria-label="Map-Zeichenfläche (16:9)"></canvas>
+        <div class="rg-testbanner px" data-testbanner hidden>TESTLAUF – SIEHE WAND</div></div>
+      <div class="rg-status"><span class="sel" data-selinfo></span><span class="rg-grow"></span>
+        ${help('canvas', 'Zeichenfläche')}<span class="rg-dim">16:9 · 1920×1080</span></div>`;
     wrap = main.querySelector('[data-wrap]');
     cv = wrap!.querySelector('canvas');
     ctx = cv!.getContext('2d');
-    main.querySelector('[data-tools]')!.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest('[data-tool],[data-act]') as HTMLElement | null;
-      if (!b) return;
-      if (b.dataset.tool) setTool(b.dataset.tool as Tool);
-      else action(b.dataset.act!);
-    });
     attachPointer();
     resize();
   }
 
   function setTool(t: Tool) {
     tool = t;
-    shell.querySelectorAll<HTMLElement>('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
+    hover = null;
+    shell.querySelectorAll<HTMLElement>('[data-tool]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.tool === t);
+      b.setAttribute('aria-pressed', String(b.dataset.tool === t));
+    });
+    if (cv) cv.style.cursor = t === 'draw' ? 'crosshair' : 'default';
     draw();
+    renderSide();
   }
 
   function action(a: string) {
@@ -361,14 +449,18 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         if (undo.length) {
           redo.push(JSON.stringify(map));
           map = JSON.parse(undo.pop()!);
+          fixSel();
           changed();
+          renderSide();
         }
         break;
       case 'redo':
         if (redo.length) {
           undo.push(JSON.stringify(map));
           map = JSON.parse(redo.pop()!);
+          fixSel();
           changed();
+          renderSide();
         }
         break;
       case 'zin':
@@ -383,6 +475,18 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         setZoom(1);
         break;
     }
+    syncUndo();
+  }
+
+  /** Auswahl leeren, wenn das ausgewählte Objekt nicht mehr existiert (Rückgängig, Löschen, Leer, Laden) */
+  function fixSel() {
+    let ok = true;
+    if (sel.all) ok = true;
+    else if (sel.line) ok = map.lines.some((l) => l.id === sel.line);
+    else if (sel.box) ok = map.boxes.some((b) => b.id === sel.box);
+    else if (sel.haz) ok = sel.haz === 'lava' ? !!map.lava : [...(map.saws ?? []), ...(map.fans ?? []), ...(map.portals ?? [])].some((q) => q.id === sel.haz);
+    else if (sel.spawn !== null) ok = !!map.spawns[sel.spawn];
+    if (!ok) sel = noSel();
   }
 
   function resize() {
@@ -553,15 +657,16 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       ctx!.globalAlpha = 1;
     });
     // HUD-Karten (Position der Prozent-/Leben-Anzeigen)
+    const hudLit = !!hudDrag || performance.now() < hudFlashUntil || cv.dataset.hud === 'true';
     for (const hb of hudBoxes()) {
       const col = PLAYER_COLORS[hb.slot].main;
-      ctx.globalAlpha = tool === 'hud' ? 0.9 : 0.35;
+      ctx.globalAlpha = hudLit ? 0.9 : tool === 'select' ? 0.5 : 0.3;
       ctx.strokeStyle = col;
-      ctx.lineWidth = tool === 'hud' ? 2 : 1;
+      ctx.lineWidth = hudLit ? 2 : 1;
       ctx.setLineDash([5, 4]);
       ctx.strokeRect(hb.x, hb.y, hb.w, hb.h);
       ctx.setLineDash([]);
-      if (tool === 'hud') {
+      if (hudLit) {
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.fillRect(hb.x, hb.y, hb.w, hb.h);
         ctx.fillStyle = col;
@@ -815,10 +920,12 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   }
   let commitTimer = 0;
   function changed(commit = true) {
-    // Map-Änderungen in der Lobby → Beamer zeigt die Map
-    if (st?.phase === 'lobby') client.emit('cmd', { type: 'editor', open: true });
+    dirty = true;
+    // Bearbeiten wechselt den Beamer-Modus nie selbst – nur ein Hinweis
+    if (st?.phase === 'lobby') lobbyHint();
     pushLive();
     draw();
+    syncUndo();
     if (commit) {
       clearTimeout(commitTimer);
       commitTimer = window.setTimeout(() => {
@@ -835,20 +942,19 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   function selChanged() {
     pushLive();
     draw();
-    renderSelSection();
-    renderHaz();
+    renderSide();
   }
 
   // ---------- Treffer ----------
-  const HIT_P = 10,
-    HIT_L = 8;
+  /** Trefferradius: Maus klein, Finger mind. 22 px (= 44 px Fläche) */
+  const hitR = (mouse: number, touch: number) => (touchMode ? touch : mouse);
   function hitPoint(sx: number, sy: number) {
     let best: { line: string; point: 'a' | 'b'; d: number } | null = null;
     for (const l of map.lines)
       for (const k of ['a', 'b'] as const) {
         const p = toScreen(l[k]);
         const d = Math.hypot(p.x - sx, p.y - sy) - (l.id === sel.line ? 3 : 0);
-        if (d < HIT_P && (!best || d < best.d)) best = { line: l.id, point: k, d };
+        if (d < hitR(10, 22) && (!best || d < best.d)) best = { line: l.id, point: k, d };
       }
     return best;
   }
@@ -858,14 +964,15 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       const a = toScreen(l.a),
         b = toScreen(l.b);
       const d = distToSeg(sx, sy, a.x, a.y, b.x, b.y);
-      if (d < HIT_L && (!best || d < best.d)) best = { id: l.id, d };
+      if (d < hitR(8, 16) && (!best || d < best.d)) best = { id: l.id, d };
     }
     return best?.id ?? null;
   }
   function hitSpawn(sx: number, sy: number) {
     for (let i = map.spawns.length - 1; i >= 0; i--) {
       const s = toScreen(map.spawns[i]);
-      if (sx > s.x - 12 && sx < s.x + 12 && sy > s.y - 31 && sy < s.y + 2) return i;
+      const m = hitR(0, 10);
+      if (sx > s.x - 12 - m && sx < s.x + 12 + m && sy > s.y - 31 - m && sy < s.y + 2 + m) return i;
     }
     return null;
   }
@@ -880,23 +987,23 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         e = toScreen({ x: fanSel.x + fanSel.w, y: fanSel.y + fanSel.h });
       for (const hd of HANDLES) {
         const p = handlePos(hd, a.x, a.y, e.x - a.x, e.y - a.y);
-        if (Math.hypot(p.x - sx, p.y - sy) < 9) return { haz: fanSel.id, handle: hd };
+        if (Math.hypot(p.x - sx, p.y - sy) < hitR(9, 22)) return { haz: fanSel.id, handle: hd };
       }
     }
     for (const sw of map.saws ?? [])
       for (const k of ['a', 'b'] as const) {
         const p = toScreen(sw[k]);
-        if (Math.hypot(p.x - sx, p.y - sy) < Math.max(11, sw.r * Hs * 0.85)) return { haz: sw.id, hpt: k };
+        if (Math.hypot(p.x - sx, p.y - sy) < Math.max(hitR(11, 22), sw.r * Hs * 0.85)) return { haz: sw.id, hpt: k };
       }
     for (const pr of map.portals ?? [])
       for (const k of ['a', 'b'] as const) {
         const p = toScreen(pr[k]);
-        if (Math.hypot(p.x - sx, p.y - sy) < Math.max(10, Hs * 0.9)) return { haz: pr.id, hpt: k };
+        if (Math.hypot(p.x - sx, p.y - sy) < Math.max(hitR(10, 22), Hs * 0.9)) return { haz: pr.id, hpt: k };
       }
     for (const sw of map.saws ?? []) {
       const a = toScreen(sw.a),
         b = toScreen(sw.b);
-      if (distToSeg(sx, sy, a.x, a.y, b.x, b.y) < 7) return { haz: sw.id };
+      if (distToSeg(sx, sy, a.x, a.y, b.x, b.y) < hitR(7, 14)) return { haz: sw.id };
     }
     for (const f of map.fans ?? []) {
       const a = toScreen({ x: f.x, y: f.y }),
@@ -905,7 +1012,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     }
     if (map.lava) {
       const y = toScreen({ x: 0, y: map.lava.y }).y;
-      if (Math.abs(sy - y) < 7) return { haz: 'lava' };
+      if (Math.abs(sy - y) < hitR(7, 16)) return { haz: 'lava' };
     }
     return null;
   }
@@ -918,7 +1025,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       e = toScreen({ x: b.x + b.w, y: b.y + b.h });
     for (const hd of HANDLES) {
       const p = handlePos(hd, a.x, a.y, e.x - a.x, e.y - a.y);
-      if (Math.hypot(p.x - sx, p.y - sy) < 9) return { box: b.id, handle: hd };
+      if (Math.hypot(p.x - sx, p.y - sy) < hitR(9, 22)) return { box: b.id, handle: hd };
     }
     return null;
   }
@@ -1010,11 +1117,130 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   const hasSel = () => sel.all || !!sel.line || !!sel.box || !!sel.haz || (sel.spawn !== null && !!map.spawns[sel.spawn]);
   const noSel = (): EditorSelection => ({ line: null, point: null, spawn: null, all: false, box: null, handle: null, haz: null, hpt: null });
 
-  // ---------- Maus ----------
+  // ---------- Zeiger: Maus, Finger, Stift ----------
+  // Ein Finger = Werkzeug, zwei Finger = Zoom + Verschieben, Doppeltipp auf leere Fläche = Einpassen.
+  // Maus: Verschieben nur mit Leertaste+Ziehen oder rechter/mittlerer Taste.
   let drag: { kind: 'draw' | 'move' | 'pan'; lx: number; ly: number; moved: boolean; snapped: boolean } | null = null;
   let hudDrag: { slot: number } | null = null;
   let hudSent = 0;
   let spaceDown = false;
+  const pointers = new Map<number, { x: number; y: number }>();
+  let pinch: { d0: number; z0: number; mx: number; my: number } | null = null;
+  let lastTap = { t: 0, x: 0, y: 0 };
+
+  /** Laufende Aktion abbrechen bzw. übernehmen (zweiter Finger kommt dazu) */
+  function cancelDrag() {
+    if (!drag) return;
+    if (drag.kind === 'draw') {
+      preview = null;
+      boxPreview = null;
+    } else if (hudDrag && hudDraft) {
+      client.emit('settings', { hud: hudDraft });
+      hudDrag = null;
+      hudDraft = null;
+    } else if (drag.kind === 'move' && drag.moved) changed();
+    drag = null;
+    draw();
+  }
+
+  function deleteAt(x: number, y: number): boolean {
+    const hs = hitSpawn(x, y);
+    const hz = hs === null ? hitHaz(x, y) : null;
+    const hl = hs === null && !hz ? hitLine(x, y) : null;
+    const hbx = hs === null && !hz && !hl ? hitBox(x, y) : null;
+    if (hs === null && !hz && !hl && !hbx) return false;
+    snapshot();
+    if (hs !== null) map.spawns.splice(hs, 1);
+    else if (hz) {
+      if (hz.haz === 'lava') map.lava = null;
+      map.saws = (map.saws ?? []).filter((q) => q.id !== hz.haz);
+      map.fans = (map.fans ?? []).filter((q) => q.id !== hz.haz);
+      map.portals = (map.portals ?? []).filter((q) => q.id !== hz.haz);
+    } else if (hl) map.lines = map.lines.filter((l) => l.id !== hl);
+    else if (hbx) map.boxes = map.boxes.filter((b) => b.id !== hbx);
+    fixSel();
+    changed();
+    renderSide();
+    return true;
+  }
+
+  function pointerDown(p: { x: number; y: number }) {
+    const base = { lx: p.x, ly: p.y, moved: false, snapped: false };
+    if (tool === 'draw') {
+      const n = clampN(toNorm(p.x, p.y));
+      if (drawKind === 'box') boxPreview = { a: n, b: { ...n } };
+      else preview = { a: n, b: { ...n } };
+      drag = { kind: 'draw', ...base };
+      return;
+    }
+    if (tool === 'del') {
+      deleteAt(p.x, p.y);
+      return;
+    }
+    if (tool === 'spawn') {
+      const hs = hitSpawn(p.x, p.y);
+      if (hs !== null) sel = { ...noSel(), spawn: hs };
+      else {
+        snapshot();
+        const n = clampN(toNorm(p.x, p.y));
+        if (map.spawns.length >= MAX_SPAWNS) {
+          let bi = 0,
+            bd = Infinity;
+          map.spawns.forEach((s, i) => {
+            const d = Math.hypot(s.x - n.x, s.y - n.y);
+            if (d < bd) (bd = d), (bi = i);
+          });
+          map.spawns[bi] = n;
+          sel = { ...noSel(), spawn: bi };
+        } else {
+          map.spawns.push(n);
+          sel = { ...noSel(), spawn: map.spawns.length - 1 };
+        }
+        changed();
+      }
+      drag = { kind: 'move', ...base, snapped: true };
+      selChanged();
+      return;
+    }
+    // Auswahl (und Gefahr): Anfasser → Endpunkt → Spawn → Gefahr → Linie → Kasten → HUD-Karte
+    const hh = hitHandle(p.x, p.y);
+    const hp = hh ? null : hitPoint(p.x, p.y);
+    const hs = hh || hp ? null : hitSpawn(p.x, p.y);
+    const hz = hh || hp || hs !== null ? null : hitHaz(p.x, p.y);
+    const hl = hh || hp || hs !== null || hz ? null : hitLine(p.x, p.y);
+    const hbx = hh || hp || hs !== null || hz || hl ? null : hitBox(p.x, p.y);
+    if (hh) sel = { ...noSel(), box: hh.box, handle: hh.handle };
+    else if (hp) sel = { ...noSel(), line: hp.line, point: hp.point };
+    else if (hs !== null) sel = { ...noSel(), spawn: hs };
+    else if (hz) sel = { ...noSel(), haz: hz.haz, hpt: hz.hpt ?? null, handle: hz.handle ?? null };
+    else if (hl) sel = sel.all ? sel : { ...noSel(), line: hl };
+    else if (hbx) sel = sel.all ? sel : { ...noSel(), box: hbx };
+    else {
+      const slot = hitHud(p.x, p.y);
+      if (slot !== null) {
+        hudDraft = sanitizeHud(hudNow());
+        const r = hudRects(hudDraft, [slot])[0];
+        hudDraft.pos[slot] = { x: r.x / 1920, y: r.y / 1080 };
+        hudDrag = { slot };
+        drag = { kind: 'move', ...base, snapped: true };
+        draw();
+        return;
+      }
+      // Leere Fläche: Auswahl aufheben (kein Verschieben); Doppeltipp = Einpassen
+      const now = performance.now();
+      if (now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) {
+        action('zreset');
+        lastTap.t = 0;
+      } else lastTap = { t: now, x: p.x, y: p.y };
+      if (hasSel()) {
+        sel = noSel();
+        selChanged();
+      }
+      return;
+    }
+    drag = { kind: 'move', ...base };
+    selChanged();
+  }
 
   function attachPointer() {
     const c = cv!;
@@ -1023,156 +1249,73 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     c.addEventListener('contextmenu', (e) => e.preventDefault());
-    c.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const p = local(e);
-      setZoom(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), p.x, p.y);
-    }, { passive: false });
+    c.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const p = local(e);
+        setZoom(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), p.x, p.y);
+      },
+      { passive: false },
+    );
     c.addEventListener('pointerdown', (e) => {
+      touchMode = e.pointerType !== 'mouse';
       const p = local(e);
-      c.setPointerCapture(e.pointerId);
+      try {
+        c.setPointerCapture(e.pointerId);
+      } catch {
+        /* egal */
+      }
+      pointers.set(e.pointerId, p);
+      if (pointers.size === 2) {
+        cancelDrag();
+        const [a, b] = [...pointers.values()];
+        pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+        return;
+      }
+      if (pointers.size > 2) return;
       if (e.button === 1 || e.button === 2 || spaceDown) {
         drag = { kind: 'pan', lx: p.x, ly: p.y, moved: false, snapped: false };
         return;
       }
       if (e.button !== 0) return;
-      const base = { lx: p.x, ly: p.y, moved: false, snapped: false };
-      if (tool === 'draw') {
-        const n = clampN(toNorm(p.x, p.y));
-        preview = { a: n, b: { ...n } };
-        drag = { kind: 'draw', ...base };
-        return;
-      }
-      if (tool === 'box') {
-        const n = clampN(toNorm(p.x, p.y));
-        boxPreview = { a: n, b: { ...n } };
-        drag = { kind: 'draw', ...base };
-        return;
-      }
-      if (tool === 'hud') {
-        const slot = hitHud(p.x, p.y);
-        if (slot === null) return;
-        hudDraft = sanitizeHud(hudNow());
-        const r = hudRects(hudDraft, [slot])[0];
-        hudDraft.pos[slot] = { x: r.x / 1920, y: r.y / 1080 };
-        hudDrag = { slot };
-        drag = { kind: 'move', ...base, snapped: true };
-        return;
-      }
-      if (tool === 'type' || tool === 'del') {
-        const hs = hitSpawn(p.x, p.y);
-        const hl = hitLine(p.x, p.y);
-        const hbx = hs === null && !hl ? hitBox(p.x, p.y) : null;
-        if (hbx) {
-          snapshot();
-          if (tool === 'del') {
-            map.boxes = map.boxes.filter((b) => b.id !== hbx);
-            sel = noSel();
-          } else {
-            const b = map.boxes.find((q) => q.id === hbx)!;
-            b.top = b.top === 'pass' ? 'solid' : 'pass';
-            sel = { ...noSel(), box: hbx };
-          }
-          changed();
-          renderSelSection();
-          return;
-        }
-        if (tool === 'del' && hs !== null) {
-          snapshot();
-          map.spawns.splice(hs, 1);
-          sel = noSel();
-          changed();
-        } else if (hl) {
-          snapshot();
-          if (tool === 'del') {
-            map.lines = map.lines.filter((l) => l.id !== hl);
-            sel = noSel();
-          } else {
-            const l = map.lines.find((q) => q.id === hl)!;
-            l.type = l.type === 'pass' ? 'solid' : 'pass';
-            sel = { ...noSel(), line: hl };
-          }
-          changed();
-          renderSelSection();
-        }
-        return;
-      }
-      if (tool === 'spawn') {
-        const hs = hitSpawn(p.x, p.y);
-        if (hs !== null) sel = { ...noSel(), spawn: hs };
-        else {
-          snapshot();
-          const n = clampN(toNorm(p.x, p.y));
-          if (map.spawns.length >= MAX_SPAWNS) {
-            let bi = 0,
-              bd = Infinity;
-            map.spawns.forEach((s, i) => {
-              const d = Math.hypot(s.x - n.x, s.y - n.y);
-              if (d < bd) (bd = d), (bi = i);
-            });
-            map.spawns[bi] = n;
-            sel = { ...noSel(), spawn: bi };
-          } else {
-            map.spawns.push(n);
-            sel = { ...noSel(), spawn: map.spawns.length - 1 };
-          }
-          changed();
-        }
-        drag = { kind: 'move', ...base, snapped: true };
-        selChanged();
-        return;
-      }
-      // Auswahl: Anfasser des gewählten Kastens → Linienpunkt → Spawn → Linie → Kasten
-      const hh = hitHandle(p.x, p.y);
-      const hp = hh ? null : hitPoint(p.x, p.y);
-      const hs = hh || hp ? null : hitSpawn(p.x, p.y);
-      const hz = hh || hp || hs !== null ? null : hitHaz(p.x, p.y);
-      const hl = hh || hp || hs !== null || hz ? null : hitLine(p.x, p.y);
-      const hbx = hh || hp || hs !== null || hz || hl ? null : hitBox(p.x, p.y);
-      if (hh) sel = { ...noSel(), box: hh.box, handle: hh.handle };
-      else if (hp) sel = { ...noSel(), line: hp.line, point: hp.point };
-      else if (hs !== null) sel = { ...noSel(), spawn: hs };
-      else if (hz) sel = { ...noSel(), haz: hz.haz, hpt: hz.hpt ?? null, handle: hz.handle ?? null };
-      else if (hl) sel = sel.all ? sel : { ...noSel(), line: hl };
-      else if (hbx) sel = sel.all ? sel : { ...noSel(), box: hbx };
-      else {
-        sel = noSel();
-        drag = { kind: 'pan', ...base };
-        selChanged();
-        return;
-      }
-      drag = { kind: 'move', ...base };
-      selChanged();
+      pointerDown(p);
     });
     c.addEventListener('pointermove', (e) => {
       const p = local(e);
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+      if (pinch) {
+        if (pointers.size < 2) return;
+        const [a, b] = [...pointers.values()];
+        const mx = (a.x + b.x) / 2,
+          my = (a.y + b.y) / 2;
+        setZoom((pinch.z0 * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d0, mx, my);
+        if (zoom > 1.001) {
+          panX += mx - pinch.mx;
+          panY += my - pinch.my;
+        }
+        pinch.mx = mx;
+        pinch.my = my;
+        draw();
+        return;
+      }
       if (!drag) {
-        // Hover-Hervorhebung
-        const free = tool !== 'draw' && tool !== 'box' && tool !== 'hud';
-        const hh = tool === 'select' ? hitHandle(p.x, p.y) : null;
-        const hp = !hh && tool === 'select' ? hitPoint(p.x, p.y) : null;
-        const hs = !hh && !hp && (tool === 'select' || tool === 'spawn' || tool === 'del') ? hitSpawn(p.x, p.y) : null;
-        const hl = !hh && !hp && hs === null && free ? hitLine(p.x, p.y) : null;
-        const hbx = !hh && !hp && hs === null && !hl && free ? hitBox(p.x, p.y) : null;
-        const hzv = !hh && !hp && hs === null && !hl && !hbx && free ? hitHaz(p.x, p.y) : null;
-        const h = hh
-          ? { box: hh.box, handle: hh.handle }
-          : hp
-            ? { line: hp.line, point: hp.point }
-            : hs !== null
-              ? { spawn: hs }
-              : hzv
-                ? { haz: hzv.haz }
-                : hl
-                ? { line: hl }
-                : hbx
-                  ? { box: hbx }
-                  : tool === 'hud' && hitHud(p.x, p.y) !== null
-                    ? { spawn: -1 }
-                    : null;
-        if (JSON.stringify(h) !== JSON.stringify(hover)) {
+        if (e.pointerType !== 'mouse') return;
+        // Hover-Hervorhebung (nur Maus)
+        const free = tool !== 'draw';
+        const sl = tool === 'select' || tool === 'haz';
+        const hh = sl ? hitHandle(p.x, p.y) : null;
+        const hp = !hh && sl ? hitPoint(p.x, p.y) : null;
+        const hs = !hh && !hp && (sl || tool === 'spawn' || tool === 'del') ? hitSpawn(p.x, p.y) : null;
+        const hzv = !hh && !hp && hs === null && free ? hitHaz(p.x, p.y) : null;
+        const hl = !hh && !hp && hs === null && !hzv && free ? hitLine(p.x, p.y) : null;
+        const hbx = !hh && !hp && hs === null && !hzv && !hl && free ? hitBox(p.x, p.y) : null;
+        const hud = !hh && !hp && hs === null && !hzv && !hl && !hbx && sl && hitHud(p.x, p.y) !== null;
+        const h = hh ? { box: hh.box, handle: hh.handle } : hp ? { line: hp.line, point: hp.point } : hs !== null ? { spawn: hs } : hzv ? { haz: hzv.haz } : hl ? { line: hl } : hbx ? { box: hbx } : null;
+        if (JSON.stringify(h) !== JSON.stringify(hover) || c.dataset.hud !== String(hud)) {
           hover = h;
-          c.style.cursor = h ? (tool === 'del' ? 'not-allowed' : tool === 'hud' ? 'move' : 'pointer') : tool === 'draw' || tool === 'box' ? 'crosshair' : 'default';
+          c.dataset.hud = String(hud);
+          c.style.cursor = h ? (tool === 'del' ? 'not-allowed' : 'pointer') : hud ? 'move' : tool === 'draw' ? 'crosshair' : 'default';
           draw();
         }
         return;
@@ -1217,9 +1360,16 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         const f = e.shiftKey ? PRECISE : 1;
         moveSel((dx * f) / (v.W * zoom), (dy * f) / (v.H * zoom));
         changed(false);
+        updateInspInfo();
       }
     });
-    const end = () => {
+    const end = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pinch) {
+        if (pointers.size < 2) pinch = null;
+        drag = null;
+        return;
+      }
       if (!drag) return;
       if (drag.kind === 'draw' && boxPreview) {
         const bp = boxPreview;
@@ -1233,9 +1383,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           const id = 'b' + Date.now().toString(36) + Math.floor(Math.random() * 1000);
           map.boxes.push({ id, x: x1, y: y1, w, h, top: 'pass', walls: true, virtual: false });
           sel = { ...noSel(), box: id };
-          setTool('select');
           changed();
-          renderSelSection();
+          setTool('select');
         } else draw();
       } else if (hudDrag && hudDraft) {
         client.emit('settings', { hud: hudDraft });
@@ -1252,15 +1401,18 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         }
         preview = null;
         changed();
-        renderSelSection();
-      } else if (drag.kind === 'move' && drag.moved) changed();
+        renderSide();
+      } else if (drag.kind === 'move' && drag.moved) {
+        changed();
+        renderSide();
+      }
       drag = null;
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
   }
 
-  // ---------- Tastatur ----------
+  // ---------- Tastatur (Laptop) ----------
   const keysDown = new Set<string>();
   let lastInput = '';
   function sendTestInput() {
@@ -1274,16 +1426,58 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     client.emit('i', p);
   }
   const testBeat = window.setInterval(() => {
-    if (st?.phase === 'test') {
+    // Mit offenem Handy-Controller sendet der Controller selbst
+    if (st?.phase === 'test' && !ctrlLayer) {
       lastInput = '';
       sendTestInput();
     }
   }, 250);
 
+  const isTyping = (t: EventTarget | null) => {
+    const el = t as HTMLElement | null;
+    if (!el || !el.tagName) return false;
+    return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+  };
+
+  function toggleType() {
+    const l = sel.line && !sel.all ? map.lines.find((q) => q.id === sel.line) : null;
+    const bx = sel.box && !sel.all ? map.boxes.find((q) => q.id === sel.box) : null;
+    if (!l && !bx) return toast('T: erst eine Linie oder einen Kasten auswählen', null, 2000);
+    snapshot();
+    if (l) l.type = l.type === 'pass' ? 'solid' : 'pass';
+    if (bx) bx.top = bx.top === 'pass' ? 'solid' : 'pass';
+    changed();
+    renderSide();
+  }
+
+  function deleteSel() {
+    if (!hasSel()) return;
+    snapshot();
+    if (sel.all) {
+      map.lines = [];
+      map.spawns = [];
+      map.boxes = [];
+      map.lava = null;
+      map.saws = [];
+      map.fans = [];
+      map.portals = [];
+    } else if (sel.haz) {
+      if (sel.haz === 'lava') map.lava = null;
+      map.saws = (map.saws ?? []).filter((q) => q.id !== sel.haz);
+      map.fans = (map.fans ?? []).filter((q) => q.id !== sel.haz);
+      map.portals = (map.portals ?? []).filter((q) => q.id !== sel.haz);
+    } else if (sel.box) map.boxes = map.boxes.filter((b) => b.id !== sel.box);
+    else if (sel.line) map.lines = map.lines.filter((l) => l.id !== sel.line);
+    else if (sel.spawn !== null) map.spawns.splice(sel.spawn, 1);
+    sel = noSel();
+    changed();
+    renderSide();
+  }
+
   const onKeyDown = (e: KeyboardEvent) => {
-    const t = e.target as HTMLElement | null;
-    if (t?.tagName === 'INPUT') return;
-    if (!paired || !st) return;
+    // Nur in Eingabefeldern ignorieren – ein fokussierter Knopf blockiert keine Kürzel
+    if (isTyping(e.target)) return;
+    if (!paired || !st || playOpen() || modalOpen()) return;
     // Testlauf: Tastatur steuert die Testfigur
     if (st.phase === 'test') {
       if (e.code === 'Escape') {
@@ -1310,31 +1504,13 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       return selChanged();
     }
     if (e.code === 'Escape') {
+      closePop();
       sel = noSel();
       return selChanged();
     }
     if ((e.code === 'Delete' || e.code === 'Backspace') && hasSel()) {
       e.preventDefault();
-      snapshot();
-      if (sel.all) {
-        map.lines = [];
-        map.spawns = [];
-        map.boxes = [];
-        map.lava = null;
-        map.saws = [];
-        map.fans = [];
-        map.portals = [];
-      } else if (sel.haz) {
-        if (sel.haz === 'lava') map.lava = null;
-        map.saws = (map.saws ?? []).filter((q) => q.id !== sel.haz);
-        map.fans = (map.fans ?? []).filter((q) => q.id !== sel.haz);
-        map.portals = (map.portals ?? []).filter((q) => q.id !== sel.haz);
-      } else if (sel.box) map.boxes = map.boxes.filter((b) => b.id !== sel.box);
-      else if (sel.line) map.lines = map.lines.filter((l) => l.id !== sel.line);
-      else if (sel.spawn !== null) map.spawns.splice(sel.spawn, 1);
-      sel = noSel();
-      changed();
-      return renderSelSection();
+      return deleteSel();
     }
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (arrows[e.code] && hasSel()) {
@@ -1343,167 +1519,409 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       const step = e.shiftKey ? 10 : e.altKey ? 5 : 1;
       moveSel((arrows[e.code][0] * step) / PX_W, (arrows[e.code][1] * step) / PX_H);
       changed();
-      return renderSelSection();
+      updateInspInfo();
+      return;
     }
-    const toolKeys: Record<string, Tool> = { KeyV: 'select', KeyK: 'box', KeyL: 'draw', KeyP: 'spawn', KeyT: 'type', KeyX: 'del', KeyH: 'hud' };
-    if (!ctrl && toolKeys[e.code]) setTool(toolKeys[e.code]);
+    if (ctrl || e.altKey) return;
+    switch (e.code) {
+      case 'KeyV':
+        return setTool('select');
+      case 'KeyL':
+        drawKind = 'line';
+        return setTool('draw');
+      case 'KeyK':
+        drawKind = 'box';
+        return setTool('draw');
+      case 'KeyP':
+        return setTool('spawn');
+      case 'KeyG':
+        return setTool('haz');
+      case 'KeyX':
+        return setTool('del');
+      case 'KeyT':
+        return toggleType();
+      case 'KeyH':
+        // HUD: Karten im Auswahl-Werkzeug direkt ziehen, Einstellungen im Tab MAP
+        hudFlashUntil = performance.now() + 1800;
+        if (hasSel()) sel = noSel();
+        pickTab('map');
+        setTool('select');
+        sideEl?.querySelector('[data-hudsec]')?.scrollIntoView({ block: 'nearest' });
+        setTimeout(draw, 1900);
+        return;
+    }
   };
   const onKeyUp = (e: KeyboardEvent) => {
     if (e.code === 'Space') spaceDown = false;
     if (keysDown.delete(e.code) && st?.phase === 'test') sendTestInput();
   };
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
+  document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('keyup', onKeyUp);
   const onBlur = () => {
     keysDown.clear();
+    spaceDown = false;
     if (st?.phase === 'test') sendTestInput();
   };
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', resize);
 
   // -------------------------------------------------------------------
-  //  Seitenleiste
+  //  Kontextbereich: Inspektor (bei Auswahl) oder Tabs MAP · RUNDE · BEAMER · STEUERUNG
   // -------------------------------------------------------------------
+  const TABS: [Tab, string][] = [
+    ['map', 'MAP'],
+    ['runde', 'RUNDE'],
+    ['beamer', 'BEAMER'],
+    ['steuer', 'STEUERUNG'],
+  ];
+  const AUTO_TAB: Record<string, Tab> = { lobby: 'runde', map: 'map', test: 'steuer', game: 'runde' };
+  function modeKey(): string {
+    const ph = st?.phase;
+    if (ph === 'test') return 'test';
+    if (ph === 'editor') return 'map';
+    if (ph === 'lobby') return 'lobby';
+    return 'game';
+  }
+  /** Der Tab folgt dem Modus – außer man hat in diesem Modus selbst einen gewählt */
+  function followTab() {
+    const k = modeKey();
+    if (k === lastModeKey) return;
+    if (!lastModeKey && storedTab) manualTab[k] = storedTab;
+    lastModeKey = k;
+    tab = manualTab[k] ?? AUTO_TAB[k];
+  }
+  function pickTab(t: Tab) {
+    tab = t;
+    manualTab[modeKey()] = t;
+    save('bb_regie_tab', t);
+    renderSide();
+  }
+
+  const uiBusy = () => feelDrag || !!padHold;
+
   function renderSide() {
-    if (!sideEl || !st || !alive || feelDrag) return; // während des Ziehens an einem Regler nicht neu aufbauen
-    const s = st;
-    const scaleIdx = Math.max(0, SCALE_STEPS.indexOf(map.scale));
-    const players = [0, 1, 2, 3]
-      .map((slot) => {
-        const p = s.players.find((q) => q.slot === slot);
-        const col = PLAYER_COLORS[slot].main;
-        if (!p) return `<div class="rg-player" style="opacity:.45"><div class="strip" style="background:#3A3A55"></div>${icon(SLOT_SYMBOL[slot], 14, '#5A5A78')}<span>P${slot + 1} FREI</span></div>`;
-        const c = chars.find((x) => x.id === p.figure);
-        return `<div class="rg-player"><div class="strip" style="background:${col}"></div>
-          ${c ? `<img src="${figureImage(c, col, 2, 13)}" width="32" height="26" alt="" style="image-rendering:pixelated">` : ''}
-          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
-          <span class="st">${p.bot ? (p.bot === 'cpu' ? 'COMPUTER' : p.bot === 'jump' ? 'SPRINGT' : 'STEHT') : !p.connected ? 'OFFLINE' : p.ready ? 'BEREIT' : 'WÄHLT …'}</span>
-          <button type="button" class="rg-btn icon sm" data-kick="${esc(p.id)}" title="${esc(p.name)} entfernen">${icon('close', 12, '#FF5A3D')}</button></div>`;
-      })
-      .join('');
-    const times = RULES.timeLimits
-      .map((t) => `<button type="button" class="rg-btn sm ${s.settings.timeLimit === t ? 'on' : ''}" data-time="${t}">${t ? t / 60 + ' MIN' : 'AUS'}</button>`)
-      .join('');
-    const can = canStart();
-    const feel: Feel = { ...FEEL_DEFAULTS, ...s.settings.feel };
+    if (!sideEl || !st || !alive || uiBusy()) return;
+    fixSel();
+    const showInsp = mode === 'editor' && hasSel();
+    const oldPanel = sideEl.querySelector<HTMLElement>('[data-panel]');
+    const oldInsp = sideEl.querySelector<HTMLElement>('[data-insp]');
+    const keep = { tab: oldPanel?.dataset.tab, top: oldPanel?.scrollTop ?? 0, insp: oldInsp?.scrollTop ?? 0 };
+    sideEl.classList.toggle('has-sel', showInsp);
     sideEl.innerHTML = `
-      <section class="rg-sec" data-selsec></section>
+      ${showInsp ? '<section class="rg-insp" data-insp aria-label="Auswahl"></section>' : ''}
+      <div class="rg-tabsbox">
+        ${mode === 'editor' ? '<div class="rg-toolctx" data-toolctx></div>' : ''}
+        <div class="rg-tabs" role="tablist">${TABS.map(([t, label]) => `<button type="button" role="tab" class="${t === tab ? 'on' : ''}" aria-selected="${t === tab}" data-tab="${t}">${label}</button>`).join('')}</div>
+        <div class="rg-panel" role="tabpanel" data-panel data-tab="${tab}"></div>
+      </div>`;
+    if (showInsp) renderInspector();
+    renderToolCtx();
+    const panel = sideEl.querySelector<HTMLElement>('[data-panel]')!;
+    if (tab === 'map') panelMap(panel);
+    else if (tab === 'runde') panelRunde(panel);
+    else if (tab === 'beamer') panelBeamer(panel);
+    else panelSteuer(panel);
+    wireCommon(panel);
+    if (keep.tab === tab) panel.scrollTop = keep.top;
+    const insp = sideEl.querySelector<HTMLElement>('[data-insp]');
+    if (insp) insp.scrollTop = keep.insp;
+    sideEl.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.tagName === 'BUTTON' && b.addEventListener('click', () => pickTab(b.dataset.tab as Tab)));
+  }
+
+  /** Ein/Aus-Schalter (role="switch"); `disabled` = sichtbarer Kurzgrund */
+  function sw(label: string, key: string, on: boolean, o: { disabled?: string; sub?: string } = {}) {
+    return `<div class="rg-row rg-swrow ${o.disabled ? 'dis' : ''}"><span class="name">${esc(label)}${o.disabled ? `<small class="why">${esc(o.disabled)}</small>` : o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>
+      <button type="button" class="rg-switch ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-toggle="${key}" ${o.disabled ? 'disabled' : ''}><span></span></button></div>`;
+  }
+  /** Segment-Auswahl */
+  function seg(attr: string, items: [string, string][], cur: string, label: string) {
+    return `<div class="rg-seg wide" role="group" aria-label="${esc(label)}">${items.map(([v, t]) => `<button type="button" ${attr}="${v}" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}">${t}</button>`).join('')}</div>`;
+  }
+  const head = (title: string, helpKey?: string) => `<div class="rg-h">${title}${helpKey ? help(helpKey, title) : ''}</div>`;
+
+  // ---------- Werkzeug-Optionen (über den Tabs) ----------
+  function renderToolCtx() {
+    const box = sideEl?.querySelector<HTMLElement>('[data-toolctx]');
+    if (!box) return;
+    if (tool === 'draw') {
+      box.innerHTML = `${seg('data-dk', [['line', 'LINIE'], ['box', 'KASTEN']], drawKind, 'Zeichnen')}
+        <div class="rg-txt">${drawKind === 'line' ? 'Antippen, ziehen, loslassen. Waagerecht rastet ein.' : 'Kasten aufziehen – z. B. einen ganzen Bilderrahmen.'}</div>`;
+      box.querySelectorAll<HTMLElement>('[data-dk]').forEach((b) =>
+        b.addEventListener('click', () => {
+          drawKind = b.dataset.dk as DrawKind;
+          renderSide();
+        }),
+      );
+    } else if (tool === 'haz') {
+      box.innerHTML = '<section data-hazsec></section>';
+      renderHaz();
+    } else if (tool === 'spawn') box.innerHTML = `<div class="rg-txt">Tippen = Spawn setzen (max. ${MAX_SPAWNS}), Spawn ziehen = verschieben. Ohne Spawns verteilt das Spiel selbst.</div>`;
+    else if (tool === 'del') box.innerHTML = `<div class="rg-txt">Tippen = Objekt löschen (Rückgängig oben).</div>`;
+    else box.remove();
+  }
+
+  // ---------- Tab MAP ----------
+  function panelMap(panel: HTMLElement) {
+    panel.innerHTML = `
       <section class="rg-sec" data-checksec></section>
-      <section class="rg-sec" data-hazsec></section>
-      ${GENERATOR_ENABLED ? '<section class="rg-sec" data-gensec></section>' : ''}
       <section class="rg-sec">
-        <div class="rg-h">SPIELER</div>
-        ${players}
-        <div class="rg-hint">Spieler treten per QR-Code am Beamer bei (Raum ${esc(s.code)}).</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px">
-          <button type="button" class="rg-btn sm" data-bot="stand" title="Steht still, unendlich Leben – zum Üben">+ DUMMY (STEHT)</button>
-          <button type="button" class="rg-btn sm" data-bot="jump" title="Springt ab und zu, unendlich Leben">+ DUMMY (SPRINGT)</button>
-          <button type="button" class="rg-btn sm" data-bot="cpu" title="Computer-Gegner, spielt normal mit">+ CPU</button>
-        </div>
-        <button type="button" class="rg-btn sm" data-resetpct ${s.players.some((p) => p.bot && p.bot !== 'cpu') ? '' : 'disabled'}>PROZENT DER DUMMYS ZURÜCKSETZEN</button>
-        <div class="rg-hint">Dummys haben unendlich Leben und zählen nicht fürs Spielende – auch im Testlauf dabei. Entfernen mit ✕.</div>
-      </section>
-      <section class="rg-sec">
-        <div class="rg-h">SPIEL</div>
-        <div class="rg-row"><span class="name">Modus</span>
-          <button type="button" class="rg-btn sm ${s.settings.mode !== 'time' ? 'on' : ''}" data-mode="stock">LEBEN</button>
-          <button type="button" class="rg-btn sm ${s.settings.mode === 'time' ? 'on' : ''}" data-mode="time">ZEIT</button></div>
-        ${s.settings.mode === 'time' ? '<div class="rg-hint">Zeit-Modus: K.O. = +1 Punkt, selbst rausfallen = −1. Ohne Zeitlimit gelten 2 Minuten.</div>' : ''}
-        <div class="rg-row"><span class="name">Leben</span>
-          <button type="button" class="rg-btn icon sm" data-lives="-1">${icon('minus', 12, '#F4F1E8')}</button>
-          <span class="rg-val">${s.settings.lives}</span>
-          <button type="button" class="rg-btn icon sm" data-lives="1">${icon('plus', 12, '#F4F1E8')}</button></div>
-        <div class="rg-row"><span class="name">Zeitlimit</span></div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px">${times}</div>
-        <div class="rg-row"><span class="name">Spritzer</span></div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px">${(['blood', 'ketchup', 'off'] as const).map((m) => `<button type="button" class="rg-btn sm ${s.settings.splatter === m ? 'on' : ''}" data-splat="${m}">${m === 'blood' ? 'BLUT' : m === 'ketchup' ? 'KETCHUP' : 'AUS'}</button>`).join('')}</div>
-        ${toggleRow('Sudden Death (letzte Minute)', 'sd', s.settings.suddenDeath)}
-        ${toggleRow('Teams (2 gegen 2: Rot/Blau)', 'teams', s.settings.teams)}
-        ${s.settings.teams ? toggleRow('Treffer im eigenen Team', 'ff', s.settings.friendlyFire) : ''}
-        ${toggleRow('Items (Senf, Burger)', 'items', s.settings.items)}
-        ${toggleRow('Final Smash (Ketchup-Flut)', 'final', s.settings.finalSmash)}
-        <div class="rg-hint">Nur mit Zeitlimit über 90 s: In der letzten Minute alle auf ${RULES.suddenPct} %, Sirene, rotes Pulsieren, Lava steigt von unten (oder deine Lava mit „steigt im Sudden Death“).</div>
-        ${can ? `<div class="rg-hint">${esc(can)}</div>` : ''}
-      </section>
-      <section class="rg-sec">
-        <div class="rg-h">MAP</div>
+        ${head('MAP', 'map')}
         <div class="rg-row"><input class="rg-input" data-mapname maxlength="40" value="${esc(map.name)}" aria-label="Map-Name">
           <button type="button" class="rg-btn sm main" data-save>${icon('save', 12, '#0B0B12')}SPEICHERN</button></div>
-        <div class="rg-row"><button type="button" class="rg-btn sm" data-load>${icon('load', 12, '#F4F1E8')}MAPS LADEN</button>
+        <div class="rg-row wrap"><button type="button" class="rg-btn sm" data-load>${icon('load', 12, '#F4F1E8')}LADEN</button>
           <button type="button" class="rg-btn sm" data-demo>BEISPIEL</button>
           <button type="button" class="rg-btn sm" data-new>LEER</button></div>
         <div class="rg-maps" data-maps></div>
       </section>
       <section class="rg-sec" data-hudsec></section>
-      <section class="rg-sec">
-        <div class="rg-h">BEAMER &amp; WELT</div>
-        ${toggleRow('Rahmen + Gitter am Beamer', 'calib', s.settings.calibration)}
-        ${toggleRow('Plattformen im Spiel zeigen', 'plat', s.settings.showPlatforms)}
-        ${toggleRow('Waagerecht einrasten (Alt = aus)', 'snap', snap)}
-        <div class="rg-row"><span class="name">Weltmaßstab<br><span class="rg-hint">Figurengröße, Sprunghöhe, Tempo</span></span>
-          <button type="button" class="rg-btn icon sm" data-scale="-1">${icon('minus', 12, '#F4F1E8')}</button>
-          <span class="rg-val">${SCALE_STEPS[scaleIdx].toLocaleString('de-DE')}×</span>
-          <button type="button" class="rg-btn icon sm" data-scale="1">${icon('plus', 12, '#F4F1E8')}</button></div>
-        <div class="rg-row"><span class="name">Ganze Map (Beamer verrutscht)</span>
-          <button type="button" class="rg-btn sm" data-all>WÄHLEN</button>
-          <button type="button" class="rg-btn icon sm" data-mz="-1" title="kleiner">${icon('minus', 12, '#F4F1E8')}</button>
-          <button type="button" class="rg-btn icon sm" data-mz="1" title="größer">${icon('plus', 12, '#F4F1E8')}</button></div>
-      </section>
-      <section class="rg-sec" data-feelsec>
-        <div class="rg-h">STEUERGEFÜHL (LIVE)</div>
-        ${FEEL_LIMITS.map((l) => {
-          const v = feel[l.key] as number;
-          return `<label class="rg-feel"><span class="rg-feel-top"><span class="name">${l.label}</span><span class="rg-feel-v" data-fv="${l.key}">${fmtFeel(l.key, v)}</span></span>
-            <input type="range" data-feel="${l.key}" min="${l.min}" max="${l.max}" step="${l.step}" value="${v}" aria-label="${l.label}"><span class="rg-hint">${l.hint}</span></label>`;
-        }).join('')}
-        ${toggleRow('Kantenbremse beim Gehen', 'f:edgeStop', feel.edgeStop)}
-        ${toggleRow('Walljump', 'f:wallJump', feel.wallJump)}
-        ${toggleRow('Kantengriff', 'f:ledge', feel.ledge)}
-        <div class="rg-row"><button type="button" class="rg-btn sm" data-feel-reset>STANDARD</button></div>
-        <div class="rg-hint">Wirkt sofort – am besten im Testlauf ausprobieren. Gespeichert wird für diesen Raum.</div>
-      </section>
-      <section class="rg-sec">
-        <div class="rg-h">TESTLAUF</div>
-        <div class="rg-hint">„Testen“ oben: Eine Testfigur erscheint am Beamer. Steuerung hier am Laptop:
-          Pfeile/WASD = laufen, Leertaste = Sprung, J/X = Angriff, K/C = Spezial, Shift/I = Schild, Esc = Ende.</div>
-        <div class="rg-hint">Angriff antippen = Schlag je Richtung (seitlich/oben/unten), Angriff halten = Smash aufladen (auch nach oben/unten). In der Luft je Richtung eigener Luftangriff.
-          Schild halten = blocken; dazu Angriff = Greifen (dann Richtung = Wurf), seitlich = Rolle, unten = Ausweichen; in der Luft = Luft-Ausweichen.
-          Spezial: neutral = Hot Dog (Final Smash, wenn die Leiste voll ist), seitlich = Ausfall, oben = Rückkehr, unten = Ketchup-Pfütze.</div>
-      </section>`;
-    renderSelSection();
+      ${GENERATOR_ENABLED ? '<section class="rg-sec" data-gensec></section>' : ''}`;
     renderCheck();
-    renderHaz();
-    if (GENERATOR_ENABLED) renderGen();
     renderHud();
     renderMaps();
-    const q = <T extends HTMLElement>(sel2: string) => [...sideEl!.querySelectorAll<T>(sel2)];
+    if (GENERATOR_ENABLED) renderGen();
+  }
+
+  // ---------- Tab RUNDE ----------
+  let botMenu = false;
+  function panelRunde(panel: HTMLElement) {
+    const s = st!;
+    const set = s.settings;
+    const time = set.mode === 'time';
+    const effLimit = time && !set.timeLimit ? 120 : set.timeLimit; // wie am Beamer: Zeit-Modus ohne Limit = 2 Min.
+    const suddenOk = effLimit > RULES.suddenMinLimit;
+    const list = s.players.slice().sort((a, b) => a.slot - b.slot);
+    const dummies = list.some((p) => p.bot && p.bot !== 'cpu');
+    const realCount = list.filter((p) => p.connected).length;
+    const rows = list
+      .map((p) => {
+        const col = PLAYER_COLORS[p.slot].main;
+        const team = set.teams ? p.slot % 2 : -1;
+        const c = chars.find((x) => x.id === p.figure);
+        const badge = p.bot ? `<span class="rg-badge ${p.bot === 'cpu' ? 'cpu' : ''}">${p.bot === 'cpu' ? 'CPU' : p.bot === 'jump' ? 'DUMMY ↕' : 'DUMMY'}</span>` : '';
+        const state = p.bot ? '' : !p.connected ? 'OFFLINE' : p.ready ? 'BEREIT' : 'WÄHLT …';
+        return `<div class="rg-player"><div class="strip" style="background:${team >= 0 ? TEAM_COLORS[team] : col}" title="${team >= 0 ? 'Team ' + TEAM_NAMES[team] : ''}"></div>
+          ${c ? `<img src="${figureImage(c, col, 2, 13)}" width="28" height="23" alt="" style="image-rendering:pixelated">` : ''}
+          <span class="rg-nm">P${p.slot + 1} ${esc(p.name)}</span>${badge}
+          ${team >= 0 ? `<span class="rg-team" style="color:${TEAM_COLORS[team]}">${TEAM_NAMES[team]}</span>` : ''}
+          <span class="st">${state}</span>
+          ${iconBtn(`data-kick="${esc(p.id)}" data-bot-row="${p.bot ? 1 : 0}"`, 'close', `${p.name} entfernen`, '', 12, '#FF5A3D')}</div>`;
+      })
+      .join('');
+    const teamInfo = (() => {
+      if (!set.teams) return '';
+      const teams = new Set(list.filter((p) => p.connected && !(p.bot && p.bot !== 'cpu')).map((p) => p.slot % 2));
+      return teams.size < 2 && list.length ? 'Nur ein Team besetzt (P1+P3 Rot, P2+P4 Blau)' : '';
+    })();
+    const can = canStart();
+    const times = (time ? RULES.timeLimits.filter((t) => t > 0) : RULES.timeLimits).map((t) => [String(t), t ? t / 60 + ' MIN' : 'AUS'] as [string, string]);
+    panel.innerHTML = `
+      <section class="rg-sec">
+        ${head(`SPIELER ${realCount}/4`, 'players')}
+        ${list.length ? rows : `<div class="rg-txt">0/4 · QR-Code am Beamer scannen (Raum <b class="px">${esc(s.code)}</b>)</div>`}
+        <div class="rg-row wrap">
+          <button type="button" class="rg-btn sm" data-botmenu aria-expanded="${botMenu}" ${list.length >= 4 ? 'disabled' : ''}>${icon('plus', 12, '#F4F1E8')}BOT</button>
+          ${dummies ? '<button type="button" class="rg-btn sm" data-resetpct>PROZENT ZURÜCKSETZEN</button>' : ''}
+        </div>
+        ${botMenu && list.length < 4 ? botMenuHtml() : ''}
+        <button type="button" class="rg-btn sm" data-joinself>${icon('phone', 12, '#F4F1E8')}ALS SPIELER BEITRETEN</button>
+      </section>
+      <section class="rg-sec">
+        ${head('MODUS', 'mode')}
+        ${seg('data-mode', [['stock', 'LEBEN'], ['time', 'ZEIT']], time ? 'time' : 'stock', 'Modus')}
+        ${
+          time
+            ? ''
+            : `<div class="rg-row"><span class="name">Leben</span>
+          ${iconBtn('data-lives="-1"', 'minus', 'Weniger Leben', '', 12)}<span class="rg-val">${set.lives}</span>${iconBtn('data-lives="1"', 'plus', 'Mehr Leben', '', 12)}</div>`
+        }
+        <div class="rg-row"><span class="name">${time ? 'Spieldauer' : 'Zeitlimit (optional)'}</span></div>
+        ${seg('data-time', times, String(time && !set.timeLimit ? '' : set.timeLimit), time ? 'Spieldauer' : 'Zeitlimit')}
+        ${time && !set.timeLimit ? '<div class="rg-txt">Noch keine Dauer gewählt – es gelten 2 Minuten.</div>' : ''}
+        <div class="rg-row"><span class="name">Spritzer</span></div>
+        ${seg('data-splat', [['blood', 'BLUT'], ['ketchup', 'KETCHUP'], ['off', 'AUS']], set.splatter, 'Spritzer')}
+      </section>
+      <section class="rg-sec">
+        ${head('REGELN', 'rules')}
+        ${sw('Teams (2 gegen 2: Rot/Blau)', 'teams', set.teams, { sub: teamInfo })}
+        ${set.teams ? sw('Treffer im eigenen Team', 'ff', set.friendlyFire) : ''}
+        ${sw('Items (Senf, Burger)', 'items', set.items)}
+        ${sw('Final Smash (Ketchup-Flut)', 'final', set.finalSmash)}
+        ${sw('Sudden Death (letzte Minute)', 'sd', set.suddenDeath, { disabled: suddenOk ? '' : 'braucht Zeitlimit' })}
+      </section>
+      ${can && st!.phase !== 'game' ? `<div class="rg-why2" role="note">Start nicht möglich: ${esc(can)}</div>` : ''}`;
+  }
+  function botMenuHtml() {
+    const opt = (k: string, t: string, d: string) => `<button type="button" class="rg-botopt" data-bot="${k}"><b class="px">${t}</b><span>${d}</span></button>`;
+    return `<div class="rg-botmenu" role="menu">
+      ${opt('stand', 'DUMMY (STEHT)', 'Steht still, unendlich Leben – zum Üben')}
+      ${opt('jump', 'DUMMY (SPRINGT)', 'Springt ab und zu, unendlich Leben')}
+      ${opt('cpu', 'CPU', 'Computer-Gegner, spielt normal mit')}</div>`;
+  }
+
+  // ---------- Tab BEAMER ----------
+  function panelBeamer(panel: HTMLElement) {
+    const s = st!;
+    const scaleIdx = Math.max(0, SCALE_STEPS.indexOf(map.scale));
+    panel.innerHTML = `
+      <section class="rg-sec">
+        ${head('BEAMER', 'beamer')}
+        ${sw('Rahmen + Gitter am Beamer', 'calib', s.settings.calibration)}
+        ${sw('Plattformen im Spiel zeigen', 'plat', s.settings.showPlatforms)}
+        ${sw('Waagerecht einrasten', 'snap', snap, { sub: 'Laptop: Alt beim Zeichnen = aus' })}
+      </section>
+      <section class="rg-sec">
+        ${head('WELT', 'world')}
+        <div class="rg-row"><span class="name">Weltmaßstab<small>Figurengröße, Sprunghöhe, Tempo</small></span>
+          ${iconBtn('data-scale="-1"', 'minus', 'Weltmaßstab kleiner', '', 12)}
+          <span class="rg-val">${SCALE_STEPS[scaleIdx].toLocaleString('de-DE')}×</span>
+          ${iconBtn('data-scale="1"', 'plus', 'Weltmaßstab größer', '', 12)}</div>
+        <div class="rg-row"><span class="name">Ganze Map<small>wenn der Beamer verrutscht ist</small></span>
+          <button type="button" class="rg-btn sm" data-all>WÄHLEN</button>
+          ${iconBtn('data-mz="-1"', 'minus', 'Ganze Map kleiner', '', 12)}
+          ${iconBtn('data-mz="1"', 'plus', 'Ganze Map größer', '', 12)}</div>
+      </section>
+      <section class="rg-sec">
+        ${head('DIESES GERÄT')}
+        ${fullscreenSupported ? `<button type="button" class="rg-btn sm" data-fs>${icon('fullscreen', 12, '#F4F1E8')}${document.fullscreenElement ? 'VOLLBILD BEENDEN' : 'VOLLBILD'}</button>` : '<div class="rg-txt">Vollbild: im Browser-Menü „Zum Startbildschirm“ hinzufügen.</div>'}
+      </section>`;
+  }
+
+  // ---------- Tab STEUERUNG ----------
+  let expertOpen = false;
+  let feelCustom = false;
+  function feelPreset(feel: Feel): FeelPresetId | 'eigene' {
+    if (feelCustom) return 'eigene';
+    for (const pr of FEEL_PRESETS) if ((Object.keys(pr.values) as (keyof FeelNumbers)[]).every((k) => Math.abs((feel[k] as number) - pr.values[k]) < 1e-6)) return pr.id;
+    return 'eigene';
+  }
+  function panelSteuer(panel: HTMLElement) {
+    const s = st!;
+    const feel: Feel = { ...FEEL_DEFAULTS, ...s.settings.feel };
+    const cur = feelPreset(feel);
+    const test = s.phase === 'test';
+    const dummies = s.players.some((p) => p.bot && p.bot !== 'cpu');
+    panel.innerHTML = `
+      ${
+        test
+          ? `<section class="rg-sec">
+              ${head('TESTLAUF', 'test')}
+              <div class="rg-txt">Gegner zum Ausprobieren:</div>
+              <div class="rg-row wrap">
+                <button type="button" class="rg-btn sm" data-bot="stand" ${s.players.length >= 4 ? 'disabled' : ''}>+ DUMMY (STEHT)</button>
+                <button type="button" class="rg-btn sm" data-bot="jump" ${s.players.length >= 4 ? 'disabled' : ''}>+ DUMMY (SPRINGT)</button>
+                <button type="button" class="rg-btn sm" data-bot="cpu" ${s.players.length >= 4 ? 'disabled' : ''}>+ CPU</button>
+                ${dummies ? '<button type="button" class="rg-btn sm" data-resetpct>PROZENT ZURÜCKSETZEN</button>' : ''}
+              </div>
+              <button type="button" class="rg-btn sm main" data-openctrl>${icon('phone', 12, '#0B0B12')}CONTROLLER ÖFFNEN</button>
+            </section>`
+          : `<div class="rg-tip">Am besten im Testlauf ausprobieren → <button type="button" class="rg-btn sm" data-cmdtest>${icon('play', 12, '#F4F1E8')}TEST</button></div>`
+      }
+      <section class="rg-sec">
+        ${head('STEUERGEFÜHL', 'feel')}
+        ${seg('data-preset', [...FEEL_PRESETS.map((p) => [p.id, p.name] as [string, string]), ['eigene', 'EIGENE']], cur, 'Preset')}
+        <div class="rg-txt">${cur === 'eigene' ? 'Eigene Werte (unter „Experte“).' : esc(FEEL_PRESETS.find((p) => p.id === cur)!.text)}</div>
+        <details class="rg-expert" data-expert ${expertOpen ? 'open' : ''}>
+          <summary class="px">EXPERTE</summary>
+          ${FEEL_LIMITS.map((l) => {
+            const v = feel[l.key] as number;
+            return `<label class="rg-feel"><span class="rg-feel-top"><span class="name">${l.label}</span><span class="rg-feel-v" data-fv="${l.key}">${fmtFeel(l.key, v)}</span></span>
+              <input type="range" data-feel="${l.key}" min="${l.min}" max="${l.max}" step="${l.step}" value="${v}" aria-label="${l.label}"><span class="rg-txt">${l.hint}</span></label>`;
+          }).join('')}
+          ${sw('Kantenbremse beim Gehen', 'f:edgeStop', feel.edgeStop)}
+          ${sw('Walljump', 'f:wallJump', feel.wallJump)}
+          ${sw('Kantengriff', 'f:ledge', feel.ledge)}
+          <div class="rg-row"><button type="button" class="rg-btn sm" data-feel-reset>ALLES STANDARD</button></div>
+        </details>
+      </section>`;
+    panel.querySelector<HTMLDetailsElement>('[data-expert]')?.addEventListener('toggle', (e) => (expertOpen = (e.currentTarget as HTMLDetailsElement).open));
+    panel.querySelectorAll<HTMLElement>('[data-preset]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = b.dataset.preset;
+        const pr = FEEL_PRESETS.find((p) => p.id === id);
+        if (!pr) {
+          // EIGENE: Experte aufklappen
+          feelCustom = true;
+          expertOpen = true;
+          return renderSide();
+        }
+        feelCustom = false;
+        const f = st!.settings.feel ?? {};
+        client.emit('settings', { feel: { ...pr.values, edgeStop: f.edgeStop ?? FEEL_DEFAULTS.edgeStop, wallJump: f.wallJump ?? FEEL_DEFAULTS.wallJump, ledge: f.ledge ?? FEEL_DEFAULTS.ledge } });
+      }),
+    );
+    panel.querySelector('[data-cmdtest]')?.addEventListener('click', () => {
+      if (st!.phase === 'lobby') client.emit('cmd', { type: 'editor', open: true });
+      pushLive();
+      client.emit('cmd', { type: 'test' });
+    });
+    panel.querySelector('[data-openctrl]')?.addEventListener('click', () => openTestCtrl());
+  }
+
+  /** Alle Knöpfe der Tabs (nur vorhandene werden verdrahtet) */
+  function wireCommon(root2: HTMLElement) {
+    const s = st!;
+    const feel: Feel = { ...FEEL_DEFAULTS, ...s.settings.feel };
+    const q = <T extends HTMLElement>(sel2: string) => [...root2.querySelectorAll<T>(sel2)];
     q('[data-kick]').forEach((b) =>
       b.addEventListener('click', () => {
-        if (b.dataset.confirm !== '1') {
+        // Bots sofort entfernen, echte Spieler mit zweitem Tipp
+        if (b.dataset.botRow !== '1' && b.dataset.confirm !== '1') {
           b.dataset.confirm = '1';
           b.style.background = '#5a1020';
-          b.title = 'Nochmal klicken zum Entfernen';
+          b.title = 'Nochmal tippen zum Entfernen';
+          b.setAttribute('aria-label', 'Nochmal tippen zum Entfernen');
           return;
         }
         client.emit('cmd', { type: 'kick', id: b.dataset.kick });
+        // Eigene Spieler-Ansicht entfernt → schließen, sonst tritt sie gleich wieder bei
+        if (playLayer && playLayer.myId() === b.dataset.kick) closePlay();
       }),
     );
-    q('[data-bot]').forEach((b) => b.addEventListener('click', () => client.emit('cmd', { type: 'bot', kind: b.dataset.bot as 'stand' | 'jump' | 'cpu' })));
+    q('[data-botmenu]').forEach((b) =>
+      b.addEventListener('click', () => {
+        botMenu = !botMenu;
+        renderSide();
+      }),
+    );
+    q('[data-bot]').forEach((b) =>
+      b.addEventListener('click', () => {
+        botMenu = false;
+        // Bot hinzufügen ändert den Beamer-Modus nicht
+        client.emit('cmd', { type: 'bot', kind: b.dataset.bot as 'stand' | 'jump' | 'cpu' });
+      }),
+    );
     q('[data-resetpct]').forEach((b) => b.addEventListener('click', () => client.emit('cmd', { type: 'resetPct' })));
-    q('[data-mode]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { mode: b.dataset.mode as 'stock' | 'time' })));
+    q('[data-joinself]').forEach((b) => b.addEventListener('click', () => void openPlay()));
+    q('[data-mode]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const m = b.dataset.mode as 'stock' | 'time';
+        // Zeit-Modus braucht eine Dauer: ohne Auswahl 3 Min. vorschlagen
+        client.emit('settings', m === 'time' && !s.settings.timeLimit ? { mode: m, timeLimit: RULES.timeLimits[1] } : { mode: m });
+      }),
+    );
     q('[data-splat]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { splatter: b.dataset.splat as 'blood' | 'ketchup' | 'off' })));
     q('[data-lives]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { lives: s.settings.lives + Number(b.dataset.lives) })));
     q('[data-time]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { timeLimit: Number(b.dataset.time) })));
-    q('[data-feel]').forEach((inp) => {
-      const input = inp as unknown as HTMLInputElement;
+    q('[data-fs]').forEach((b) =>
+      b.addEventListener('click', () => {
+        void toggleFullscreen();
+        setTimeout(renderSide, 400);
+      }),
+    );
+    q<HTMLInputElement>('[data-feel]').forEach((input) => {
       const key = input.dataset.feel as keyof Feel;
       let last = 0;
       input.addEventListener('pointerdown', () => (feelDrag = true));
       input.addEventListener('input', () => {
         feelDrag = true;
+        feelCustom = true;
         const v = Number(input.value);
-        const out = sideEl!.querySelector(`[data-fv="${key}"]`);
+        const out = root2.querySelector(`[data-fv="${key}"]`);
         if (out) out.textContent = fmtFeel(key, v);
+        root2.querySelectorAll<HTMLElement>('[data-preset]').forEach((pb) => {
+          pb.classList.toggle('on', pb.dataset.preset === 'eigene');
+          pb.setAttribute('aria-pressed', String(pb.dataset.preset === 'eigene'));
+        });
         const now = performance.now();
         if (now - last > 80) {
           last = now;
@@ -1515,11 +1933,12 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         feelDrag = false;
         setTimeout(renderSide, 150);
       });
-      input.addEventListener('pointerup', () => {
-        feelDrag = false;
-      });
+      input.addEventListener('pointerup', () => (feelDrag = false));
     });
-    sideEl.querySelector('[data-feel-reset]')?.addEventListener('click', () => client.emit('settings', { feel: null }));
+    root2.querySelector('[data-feel-reset]')?.addEventListener('click', () => {
+      feelCustom = false;
+      client.emit('settings', { feel: null });
+    });
     q('[data-toggle]').forEach((b) =>
       b.addEventListener('click', () => {
         const k = b.dataset.toggle;
@@ -1544,6 +1963,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     );
     q('[data-scale]').forEach((b) =>
       b.addEventListener('click', () => {
+        const scaleIdx = Math.max(0, SCALE_STEPS.indexOf(map.scale));
         snapshot();
         map.scale = SCALE_STEPS[Math.max(0, Math.min(SCALE_STEPS.length - 1, scaleIdx + Number(b.dataset.scale)))];
         changed();
@@ -1567,10 +1987,10 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         };
         map.lines.forEach((l) => (sc(l.a), sc(l.b)));
         map.spawns.forEach(sc);
-        (map.saws ?? []).forEach((q) => (sc(q.a), sc(q.b)));
-        (map.portals ?? []).forEach((q) => (sc(q.a), sc(q.b)));
-        if (map.lava) map.lava.y = 0.5 + (map.lava.y - 0.5) * (Number(b.dataset.mz) > 0 ? 1.01 : 1 / 1.01);
-        for (const fq of map.fans ?? []) {
+        (map.saws ?? []).forEach((q2) => (sc(q2.a), sc(q2.b)));
+        (map.portals ?? []).forEach((q2) => (sc(q2.a), sc(q2.b)));
+        if (map.lava) map.lava.y = 0.5 + (map.lava.y - 0.5) * f;
+        for (const fq of [...(map.fans ?? []), ...map.boxes]) {
           const tl = { x: fq.x, y: fq.y },
             br = { x: fq.x + fq.w, y: fq.y + fq.h };
           sc(tl);
@@ -1580,62 +2000,57 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           fq.w = Math.max(0.002, br.x - tl.x);
           fq.h = Math.max(0.002, br.y - tl.y);
         }
-        for (const bx of map.boxes) {
-          const tl = { x: bx.x, y: bx.y },
-            br = { x: bx.x + bx.w, y: bx.y + bx.h };
-          sc(tl);
-          sc(br);
-          bx.x = tl.x;
-          bx.y = tl.y;
-          bx.w = Math.max(0.002, br.x - tl.x);
-          bx.h = Math.max(0.002, br.y - tl.y);
-        }
         changed();
       }),
     );
-    const nameIn = sideEl.querySelector<HTMLInputElement>('[data-mapname]')!;
-    nameIn.addEventListener('change', () => {
+    const nameIn = root2.querySelector<HTMLInputElement>('[data-mapname]');
+    nameIn?.addEventListener('change', () => {
       map.name = nameIn.value.trim() || map.name;
       changed();
+      renderHead();
     });
-    sideEl.querySelector('[data-save]')!.addEventListener('click', () => {
-      map.name = nameIn.value.trim() || map.name;
+    root2.querySelector('[data-save]')?.addEventListener('click', () => {
+      if (nameIn) map.name = nameIn.value.trim() || map.name;
       client.emit('editor:map', { map, sel });
       client.emit('map:save', { name: map.name }, (r: { ok: boolean; cloud?: boolean }) => {
-        banner(r.ok ? (r.cloud ? `„${map.name}“ gespeichert` : `„${map.name}“ nur im Beamer-Browser gespeichert`) : 'Speichern fehlgeschlagen', 2200);
+        if (r.ok) dirty = false;
+        toast(r.ok ? (r.cloud ? `„${map.name}“ gespeichert` : `„${map.name}“ nur im Beamer-Browser gespeichert`) : 'Speichern fehlgeschlagen', null, 2200);
         mapList = null;
+        renderHead();
       });
     });
-    sideEl.querySelector('[data-load]')!.addEventListener('click', () => {
+    root2.querySelector('[data-load]')?.addEventListener('click', () => {
       client.emit('map:list', (list: MapListEntry[]) => {
         mapList = list;
         renderMaps();
       });
     });
-    sideEl.querySelector('[data-demo]')!.addEventListener('click', () => {
-      snapshot();
-      map = demoMap();
-      sel = noSel();
-      changed();
-      renderSide();
-    });
-    sideEl.querySelector('[data-new]')!.addEventListener('click', (e) => {
-      const b = e.currentTarget as HTMLElement;
-      if (b.dataset.confirm !== '1') {
-        b.dataset.confirm = '1';
-        b.textContent = 'SICHER?';
-        return;
-      }
-      snapshot();
-      map = emptyMap();
-      sel = noSel();
-      changed();
-      renderSide();
-    });
+    root2.querySelector('[data-demo]')?.addEventListener('click', () =>
+      guardDirty('Beispiel-Map laden?', () => replaceMap(demoMap(), 'Beispiel-Map geladen')),
+    );
+    root2.querySelector('[data-new]')?.addEventListener('click', () =>
+      confirmBox('Map leeren?', dirty ? 'Ungespeicherte Änderungen gehen verloren (Rückgängig holt sie zurück).' : 'Alle Linien, Kästen, Spawns und Gefahren werden entfernt. Rückgängig holt sie zurück.', 'LEEREN', () =>
+        replaceMap(emptyMap(), 'Map geleert'),
+      ),
+    );
   }
 
-  function toggleRow(label: string, key: string, on: boolean) {
-    return `<div class="rg-row"><span class="name">${label}</span><button type="button" class="rg-btn sm ${on ? 'on' : ''}" data-toggle="${key}">${on ? 'AN' : 'AUS'}</button></div>`;
+  /** Map ersetzen (Leer, Beispiel, Laden) – per Rückgängig wiederherstellbar */
+  function replaceMap(m: MapData, msg: string) {
+    snapshot();
+    map = m;
+    sel = noSel();
+    mapList = null;
+    changed();
+    dirty = false;
+    renderHead();
+    renderSide();
+    toast(msg, { label: 'RÜCKGÄNGIG', fn: () => action('undo') }, 4000);
+  }
+  /** Bei ungespeicherten Änderungen erst fragen */
+  function guardDirty(title: string, fn: () => void) {
+    if (!dirty) return fn();
+    confirmBox(title, 'Die aktuelle Map hat ungespeicherte Änderungen. Rückgängig holt sie danach zurück.', 'TROTZDEM', fn);
   }
 
   function renderMaps() {
@@ -1652,21 +2067,17 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     box.innerHTML = mapList
       .map(
         (m) => `<div class="rg-map"><button type="button" class="n" data-file="${esc(m.file)}">${esc(m.name)}<small>${m.lines} Linien · ${new Date(m.updated).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</small></button>
-        <button type="button" class="rg-btn icon sm" data-delf="${esc(m.file)}" title="Löschen">${icon('trash', 12, '#FF5A3D')}</button></div>`,
+        <button type="button" class="rg-btn icon sm" data-delf="${esc(m.file)}" aria-label="Map ${esc(m.name)} löschen" title="Löschen">${icon('trash', 12, '#FF5A3D')}</button></div>`,
       )
       .join('');
     box.querySelectorAll<HTMLElement>('[data-file]').forEach((b) =>
       b.addEventListener('click', () =>
-        client.emit('map:load', { file: b.dataset.file }, (r: { ok: boolean; map?: MapData }) => {
-          if (!r.ok || !r.map) return banner('Laden fehlgeschlagen', 2000);
-          snapshot();
-          map = r.map;
-          sel = noSel();
-          mapList = null;
-          changed();
-          renderSide();
-          banner(`„${map.name}“ geladen`, 1600);
-        }),
+        guardDirty('Map laden?', () =>
+          client.emit('map:load', { file: b.dataset.file }, (r: { ok: boolean; map?: MapData }) => {
+            if (!r.ok || !r.map) return banner('Laden fehlgeschlagen', 2000);
+            replaceMap(r.map, `„${r.map.name}“ geladen`);
+          }),
+        ),
       ),
     );
     box.querySelectorAll<HTMLElement>('[data-delf]').forEach((b) =>
@@ -1716,8 +2127,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       if (Math.abs(bx.move.dx) < 0.001 && Math.abs(bx.move.dy) < 0.001) delete bx.move;
     }
     changed();
-    renderSelSection();
-    renderHaz();
+    renderSide();
   }
 
   /** Gefahren hinzufügen (in der Mitte der Ansicht) */
@@ -1752,31 +2162,28 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     undo.pop();
   }
 
-  /** Gefahren und Dynamik: hinzufügen und auswählen */
+  /** Werkzeug GEFAHR: hinzufügen und auswählen */
   function renderHaz() {
     const box = sideEl?.querySelector<HTMLElement>('[data-hazsec]');
     if (!box) return;
     const chips: string[] = [];
-    if (map.lava) chips.push(`<span class="rg-chipsm ${sel.haz === 'lava' ? 'on' : ''}" data-pickhaz="lava">LAVA</span>`);
-    (map.saws ?? []).forEach((q, i) => chips.push(`<span class="rg-chipsm ${sel.haz === q.id ? 'on' : ''}" data-pickhaz="${esc(q.id)}">SÄGE ${i + 1}</span>`));
-    (map.fans ?? []).forEach((q, i) => chips.push(`<span class="rg-chipsm ${sel.haz === q.id ? 'on' : ''}" data-pickhaz="${esc(q.id)}">TURBINE ${i + 1}</span>`));
-    (map.portals ?? []).forEach((q, i) => chips.push(`<span class="rg-chipsm ${sel.haz === q.id ? 'on' : ''}" data-pickhaz="${esc(q.id)}">PORTAL ${i + 1}</span>`));
+    if (map.lava) chips.push(`<button type="button" class="rg-chipsm" data-pickhaz="lava">LAVA</button>`);
+    (map.saws ?? []).forEach((q, i) => chips.push(`<button type="button" class="rg-chipsm" data-pickhaz="${esc(q.id)}">SÄGE ${i + 1}</button>`));
+    (map.fans ?? []).forEach((q, i) => chips.push(`<button type="button" class="rg-chipsm" data-pickhaz="${esc(q.id)}">TURBINE ${i + 1}</button>`));
+    (map.portals ?? []).forEach((q, i) => chips.push(`<button type="button" class="rg-chipsm" data-pickhaz="${esc(q.id)}">PORTAL ${i + 1}</button>`));
     const moving = map.boxes.filter((b) => b.move).length;
-    box.innerHTML = `<div class="rg-h">GEFAHREN &amp; DYNAMIK</div>
-      <div class="rg-chips">
+    box.innerHTML = `${head('GEFAHREN', 'haz')}
+      <div class="rg-row wrap">
         <button type="button" class="rg-btn sm" data-addhaz="lava" ${map.lava ? 'disabled' : ''}>+ LAVA</button>
         <button type="button" class="rg-btn sm" data-addhaz="saw" ${(map.saws ?? []).length >= MAX_SAWS ? 'disabled' : ''}>+ KREISSÄGE</button>
         <button type="button" class="rg-btn sm" data-addhaz="fan" ${(map.fans ?? []).length >= MAX_FANS ? 'disabled' : ''}>+ TURBINE</button>
         <button type="button" class="rg-btn sm" data-addhaz="portal" ${(map.portals ?? []).length >= MAX_PORTALS ? 'disabled' : ''}>+ PORTALE</button></div>
-      ${chips.length || moving ? `<div class="rg-chips">${chips.join('')}${moving ? `<span class="rg-chipsm">${moving} BEWEGTE PLATTFORM${moving === 1 ? '' : 'EN'}</span>` : ''}</div>` : ''}
-      <div class="rg-hint">Neue Gefahren erscheinen in der Mitte, dann mit der Auswahl ziehen. Bewegte Plattformen: Kasten wählen → „Gibt es an der Wand?“ VIRTUELL → Bewegung. Die Gefahren gelten nicht für den Erreichbarkeits-Check.</div>`;
+      ${chips.length || moving ? `<div class="rg-chips">${chips.join('')}${moving ? `<span class="rg-chipsm">${moving} BEWEGTE PLATTFORM${moving === 1 ? '' : 'EN'}</span>` : ''}</div>` : ''}`;
     box.querySelectorAll<HTMLElement>('[data-addhaz]').forEach((b2) => b2.addEventListener('click', () => addHazard(b2.dataset.addhaz!)));
     box.querySelectorAll<HTMLElement>('[data-pickhaz]').forEach((el) =>
       el.addEventListener('click', () => {
         sel = { ...noSel(), haz: el.dataset.pickhaz! };
-        setTool('select');
         selChanged();
-        renderHaz();
       }),
     );
   }
@@ -1789,13 +2196,12 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     const bad = a.issues.filter((i) => i.severity === 'bad');
     const warn = a.issues.filter((i) => i.severity === 'warn');
     const items = a.surfaces
-      .map((s) => `<span class="rg-chipsm ${a.reachable.has(s.id) ? '' : 'bad'}" data-pick="${esc(s.id)}" title="${esc(s.label)}">${esc(s.label.replace('Plattform ', 'P').replace('Kasten ', 'K').replace('Linie ', 'L'))} ${fmtH(s.wH)}H</span>`)
+      .map((s) => `<button type="button" class="rg-chipsm ${a.reachable.has(s.id) ? '' : 'bad'}" data-pick="${esc(s.id)}" title="${esc(s.label)}" aria-label="${esc(s.label)} auswählen">${esc(s.label.replace('Plattform ', 'P').replace('Kasten ', 'K').replace('Linie ', 'L'))} ${fmtH(s.wH)}H</button>`)
       .join('');
-    box.innerHTML = `<div class="rg-h">SPIELBARKEIT</div>
+    box.innerHTML = `${head('SPIELBARKEIT', 'check')}
       <div class="px" style="font-size:14px;color:${bad.length ? '#FF5A3D' : '#6FF2A0'}">${a.surfaces.length ? (bad.length ? bad.length + ' PROBLEM' + (bad.length === 1 ? '' : 'E') : 'ALLES ERREICHBAR') : 'NOCH KEINE PLATTFORMEN'}</div>
       ${a.surfaces.length ? `<div class="rg-chips">${items}</div>` : ''}
-      ${[...bad, ...warn].map((i) => `<div class="rg-issue ${i.severity}" ${i.surface ? `data-pick="${esc(i.surface)}"` : ''}>${esc(i.text)}</div>`).join('')}
-      <div class="rg-hint">1 H = Figurenhöhe (${Math.round(unitH(map.scale))} Welt-px). Empfohlen: Hauptplattform ${GUIDE.mainMin}–${GUIDE.mainMax} H, kleine ${GUIDE.smallMin}–${GUIDE.smallMax} H, Etagenabstand ${GUIDE.levelMin}–${GUIDE.levelMax} H, Plattformdicke ${GUIDE.thickMin}–${GUIDE.thickMax} H. Geprüft wird mit Sprung + Doppelsprung (ohne Recovery).</div>`;
+      ${[...bad, ...warn].map((i) => `<div class="rg-issue ${i.severity}" ${i.surface ? `data-pick="${esc(i.surface)}" role="button" tabindex="0"` : ''}>${esc(i.text)}</div>`).join('')}`;
     box.querySelectorAll<HTMLElement>('[data-pick]').forEach((el) =>
       el.addEventListener('click', () => {
         const id = el.dataset.pick!;
@@ -1819,7 +2225,7 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       <div class="rg-row"><span class="name">Plattformen gesamt</span>
         <button type="button" class="rg-btn icon sm" data-gtotal="-1">${icon('minus', 12, '#F4F1E8')}</button><span class="rg-val">${gen.total}</span>
         <button type="button" class="rg-btn icon sm" data-gtotal="1">${icon('plus', 12, '#F4F1E8')}</button></div>
-      ${toggleRow('Symmetrisch', 'g:sym', gen.symmetric)}
+      ${sw('Symmetrisch', 'g:sym', gen.symmetric)}
       <div class="rg-row"><button type="button" class="rg-btn sm main" data-gen="make">${icon('play', 12, '#0B0B12')}ERGÄNZEN</button>
         <button type="button" class="rg-btn sm" data-gen="dice" ${genCount ? '' : 'disabled'}>WÜRFELN</button>
         <button type="button" class="rg-btn sm" data-gen="clear" ${genCount ? '' : 'disabled'}>ENTFERNEN (${genCount})</button></div>
@@ -1862,12 +2268,11 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     const box = sideEl?.querySelector<HTMLElement>('[data-hudsec]');
     if (!box) return;
     const h = hudNow();
-    box.innerHTML = `<div class="rg-h">HUD (PROZENT &amp; LEBEN)</div>
+    box.innerHTML = `${head('HUD (PROZENT &amp; LEBEN)', 'hud')}
       <label class="rg-feel"><span class="rg-feel-top"><span class="name">Größe</span><span class="rg-feel-v" data-hv>${Math.round(h.size * 100)} %</span></span>
         <input type="range" data-hscale min="${HUD_SCALE.min}" max="${HUD_SCALE.max}" step="${HUD_SCALE.step}" value="${h.size}" aria-label="HUD-Größe"></label>
-      <div class="rg-h" style="margin-top:2px">FESTE POSITIONEN</div>
-      <div style="display:flex;gap:4px;flex-wrap:wrap">${HUD_PRESETS.map((pr) => `<button type="button" class="rg-btn sm" data-hpreset="${pr.id}">${pr.name}</button>`).join('')}</div>
-      <div class="rg-hint">Oder einzeln: Werkzeug „HUD“ (H), Karten auf der Karte ziehen, damit nichts von der Wand abgeschnitten wird. Karte jetzt ${Math.round(HUD_BASE.w * h.size)} × ${Math.round(HUD_BASE.h * h.size)} px. Am Beamer sind die Plätze im Editor gestrichelt zu sehen.</div>`;
+      <div class="rg-row wrap">${HUD_PRESETS.map((pr) => `<button type="button" class="rg-btn sm" data-hpreset="${pr.id}">${pr.name}</button>`).join('')}</div>
+      <div class="rg-txt">Karte ${Math.round(HUD_BASE.w * h.size)} × ${Math.round(HUD_BASE.h * h.size)} px · einzeln: Karte auf der Zeichenfläche ziehen.</div>`;
     const sc = box.querySelector<HTMLInputElement>('[data-hscale]');
     if (sc) {
       let last = 0;
@@ -1897,111 +2302,127 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     );
   }
 
-  /** Auswahl-Bereich oben in der Seitenleiste (Typ, Feinjustierung, Löschen) */
-  function renderSelSection() {
-    const box = sideEl?.querySelector<HTMLElement>('[data-selsec]');
+  /** Inspektor: ausgewähltes Objekt, Eigenschaften, Feinjustierung */
+  function renderInspector() {
+    const box = sideEl?.querySelector<HTMLElement>('[data-insp]');
     if (!box) return;
-    const l = sel.line ? map.lines.find((q) => q.id === sel.line) : null;
+    const l = sel.line && !sel.all ? map.lines.find((q) => q.id === sel.line) : null;
     const bx = sel.box && !sel.all ? map.boxes.find((q) => q.id === sel.box) : null;
-    const dp = (dir: string, ic: IconName) => `<button type="button" class="rg-btn icon sm" data-nudge="${dir}">${icon(ic, 12, '#F4F1E8')}</button>`;
     const stepper = (label: string, key: string, text: string) =>
-      `<div class="rg-row"><span class="name">${label}</span><button type="button" class="rg-btn icon sm" data-hz="${key}:-">${icon('minus', 12, '#F4F1E8')}</button><span class="rg-val" style="min-width:64px">${text}</span><button type="button" class="rg-btn icon sm" data-hz="${key}:+">${icon('plus', 12, '#F4F1E8')}</button></div>`;
+      `<div class="rg-row"><span class="name">${label}</span>${iconBtn(`data-hz="${key}:-"`, 'minus', label + ' weniger', '', 12)}<span class="rg-val" style="min-width:56px">${text}</span>${iconBtn(`data-hz="${key}:+"`, 'plus', label + ' mehr', '', 12)}</div>`;
     const hid = sel.haz && !sel.all ? sel.haz : null;
     const lava = hid === 'lava' ? map.lava : null;
-    const sw = hid ? (map.saws ?? []).find((q) => q.id === hid) : null;
+    const sw2 = hid ? (map.saws ?? []).find((q) => q.id === hid) : null;
     const fn = hid ? (map.fans ?? []).find((q) => q.id === hid) : null;
     const pr = hid ? (map.portals ?? []).find((q) => q.id === hid) : null;
+    const set = st!.settings;
+    const suddenLive = set.suddenDeath && (set.mode === 'time' ? set.timeLimit || 120 : set.timeLimit) > RULES.suddenMinLimit;
     const rises: [LavaRise, string][] = [
       ['off', 'STEHT'],
-      ['sudden', 'SUDDEN DEATH'],
+      ['sudden', 'SUDDEN D.'],
       ['slow', 'LANGSAM'],
     ];
-    const dirs: [FanDir, IconName][] = [
-      ['left', 'left'],
-      ['up', 'up'],
-      ['down', 'down'],
-      ['right', 'right'],
+    const dirs: [FanDir, IconName, string][] = [
+      ['left', 'left', 'nach links'],
+      ['up', 'up', 'nach oben'],
+      ['down', 'down', 'nach unten'],
+      ['right', 'right', 'nach rechts'],
     ];
     const hazProps = lava
-      ? `<div class="rg-hint">Lava füllt alles unter der Linie. Ziehen = Höhe. Treffer: Schaden + Schleudern nach oben.</div>
-         <div class="rg-row"><span class="name">Steigt</span></div><div style="display:flex;gap:4px;flex-wrap:wrap">${rises.map(([k, t]) => `<button type="button" class="rg-btn sm ${lava.rise === k ? 'on' : ''}" data-hz="rise:${k}">${t}</button>`).join('')}</div>`
-      : sw
-        ? `${stepper('Tempo (H/s)', 'speed', String(sw.speed))}${stepper('Radius (H)', 'r', String(sw.r))}<div class="rg-hint">Pfad: die beiden Endpunkte ziehen. Beide Punkte gleich oder Tempo 0 = steht still.</div>`
+      ? `<div class="rg-row"><span class="name">Steigt</span></div>${seg('data-hz', rises.map(([k, t]) => ['rise:' + k, t] as [string, string]), 'rise:' + lava.rise, 'Lava steigt')}
+         ${lava.rise === 'sudden' && !suddenLive ? '<div class="rg-txt warn">Wirkt nur mit Sudden Death (Tab RUNDE: Zeitlimit + Sudden Death).</div>' : ''}`
+      : sw2
+        ? `${stepper('Tempo (H/s)', 'speed', String(sw2.speed))}${stepper('Radius (H)', 'r', String(sw2.r))}`
         : fn
-          ? `<div class="rg-row"><span class="name">Richtung</span>${dirs.map(([k, ic]) => `<button type="button" class="rg-btn icon sm ${fn.dir === k ? 'on' : ''}" data-hz="dir:${k}">${icon(ic, 12, fn.dir === k ? '#0B0B12' : '#F4F1E8')}</button>`).join('')}</div>
-             ${stepper('Stärke', 'power', 'I'.repeat(fn.power))}${stepper('An (Sek.)', 'on', String(fn.on))}${stepper('Aus (Sek.)', 'off', fn.off > 0 ? String(fn.off) : 'nie')}<div class="rg-hint">Aus „nie“ = bläst immer. Rechteck ziehen/skalieren = Windfeld.</div>`
-          : pr
-            ? `<div class="rg-hint">Wer in ein Ende eintritt, kommt am anderen heraus (kurze Sperre gegen Zurückspringen). Enden einzeln ziehen.</div>`
-            : '';
+          ? `<div class="rg-row"><span class="name">Richtung</span>${dirs.map(([k, ic, t]) => `<button type="button" class="rg-btn icon sm ${fn.dir === k ? 'on' : ''}" data-hz="dir:${k}" aria-label="Turbine bläst ${t}" aria-pressed="${fn.dir === k}" title="${t}">${icon(ic, 12, fn.dir === k ? '#0B0B12' : '#F4F1E8')}</button>`).join('')}</div>
+             ${stepper('Stärke', 'power', 'I'.repeat(fn.power))}${stepper('An (Sek.)', 'on', String(fn.on))}${stepper('Aus (Sek.)', 'off', fn.off > 0 ? String(fn.off) : 'nie')}`
+          : '';
     const mv = bx?.move;
     const moveProps =
       bx && bx.virtual
         ? mv
-          ? `<div class="rg-row"><span class="name">Bewegt sich</span><button type="button" class="rg-btn sm on" data-hz="bmove:off">AN</button></div>
-             ${stepper('Weg →/← (H)', 'bdx', fmtH((mv.dx * 480) / unitH(map.scale)))}${stepper('Weg ↓/↑ (H)', 'bdy', fmtH((mv.dy * 270) / unitH(map.scale)))}${stepper('Dauer hin+zurück (Sek.)', 'bper', String(mv.period))}
-             <div class="rg-hint">Der gestrichelte Kasten ist die Endposition. Figuren fahren mit.</div>`
-          : `<div class="rg-row"><span class="name">Bewegt sich</span><button type="button" class="rg-btn sm" data-hz="bmove:on">AUS</button></div>`
+          ? `${sw('Bewegt sich', 'bmove', true)}
+             ${stepper('Weg →/← (H)', 'bdx', fmtH((mv.dx * 480) / unitH(map.scale)))}${stepper('Weg ↓/↑ (H)', 'bdy', fmtH((mv.dy * 270) / unitH(map.scale)))}${stepper('Hin+zurück (Sek.)', 'bper', String(mv.period))}`
+          : sw('Bewegt sich', 'bmove', false)
         : bx
-          ? `<div class="rg-hint">Bewegen können sich nur virtuelle Plattformen („Gibt es an der Wand?“ → VIRTUELL).</div>`
+          ? sw('Bewegt sich', 'bmove', false, { disabled: 'nur virtuelle Plattformen' })
           : '';
-    box.innerHTML = `<div class="rg-h">AUSWAHL</div>
-      <div class="px" style="font-size:13px;color:#FF3DA5;line-height:1.4">${esc(selText())}</div>
+    // Was die Feinjustierung bewegt
+    const target =
+      l && !sel.all
+        ? seg('data-tgt', [['a', 'PUNKT A'], ['b', 'PUNKT B'], ['all', 'GANZE']], sel.point ?? 'all', 'Feinjustierung bewegt')
+        : bx || fn
+          ? seg('data-tgt', [['all', bx ? 'GANZER KASTEN' : 'GANZ'], ['size', 'GRÖSSE']], sel.handle ? 'size' : 'all', 'Feinjustierung bewegt')
+          : sw2 || pr
+            ? seg('data-tgt', [['a', 'A'], ['b', 'B'], ['all', 'BEIDE']], sel.hpt ?? 'all', 'Feinjustierung bewegt')
+            : '';
+    box.innerHTML = `
+      <div class="rg-insp-head">${head('AUSWAHL', inspHelp())}<span class="rg-grow"></span>
+        <button type="button" class="rg-btn sm" data-desel aria-label="Auswahl aufheben" title="Auswahl aufheben (Esc)">FERTIG</button>
+        ${iconBtn('data-delsel', 'trash', 'Auswahl löschen (Entf)', '', 14, '#FF5A3D')}</div>
+      <div class="rg-insp-name px" data-inspinfo>${esc(selText())}</div>
+      ${l ? seg('data-ltype', [['pass', 'DURCHLÄSSIG'], ['solid', 'FEST']], l.type, 'Linientyp') : ''}
       ${
-        hasSel()
-          ? `<div class="rg-row">
-              ${l && !sel.all ? `<button type="button" class="rg-btn sm ${l.type === 'pass' ? 'on' : ''}" data-ltype="pass">DURCHLÄSSIG</button><button type="button" class="rg-btn sm ${l.type === 'solid' ? 'on' : ''}" data-ltype="solid">FEST</button>` : ''}
-              ${bx ? `<button type="button" class="rg-btn sm ${bx.top === 'pass' ? 'on' : ''}" data-btop="pass">DURCHLÄSSIG</button><button type="button" class="rg-btn sm ${bx.top === 'solid' ? 'on' : ''}" data-btop="solid">FEST</button>` : ''}
-              <span class="rg-grow"></span>
-              <button type="button" class="rg-btn icon sm" data-delsel title="Löschen (Entf)">${icon('trash', 12, '#FF5A3D')}</button></div>
-            ${
-              bx
-                ? `<div class="rg-row"><span class="name">Seitenwände (Walljump)</span><button type="button" class="rg-btn sm ${bx.walls ? 'on' : ''}" data-bwalls>${bx.walls ? 'AN' : 'AUS'}</button></div>
-                   <div class="rg-row"><span class="name">Gibt es an der Wand?</span><button type="button" class="rg-btn sm ${!bx.virtual ? 'on' : ''}" data-breal="1">ECHT</button><button type="button" class="rg-btn sm ${bx.virtual ? 'on' : ''}" data-breal="0">VIRTUELL</button></div>
-                   <div class="rg-hint">Echt = unsichtbar im Spiel (die Wand ist die Plattform). Virtuell = wird im Spiel als Licht gezeichnet.</div>
-                   ${moveProps}
-                   <div class="rg-row"><button type="button" class="rg-btn sm" data-bdup>DUPLIZIEREN</button></div>
-                   <div class="rg-hint">Kante ziehen = Größe ändern, Anfasser anklicken + Pfeiltasten = pixelgenau.</div>`
-                : ''
-            }
-            ${hazProps}
-            <div class="rg-row"><span class="name">Feinjustierung</span>${dp('-1,0', 'left')}${dp('0,-1', 'up')}${dp('0,1', 'down')}${dp('1,0', 'right')}</div>
-            <div class="rg-hint">Pfeiltasten = 1 px, mit Umschalt 10 px. Ziehen mit Umschalt = fein (¼).</div>`
-          : `<div class="rg-hint">Kasten, Linie oder Punkt anklicken. Neuer Kasten (ganzer Bilderrahmen): Werkzeug „Kasten“ (K) und aufziehen. Neue Linie: „Linie“ (L).</div>`
-      }`;
+        bx
+          ? `${seg('data-btop', [['pass', 'DURCHLÄSSIG'], ['solid', 'FEST']], bx.top, 'Oberseite')}
+             <div class="rg-row"><span class="name">Wand<small>gibt es den Kasten an der Wand?</small></span></div>
+             ${seg('data-breal', [['1', 'ECHT'], ['0', 'VIRTUELL']], bx.virtual ? '0' : '1', 'Wand')}
+             ${sw('Seitenwände (Walljump)', 'bwalls', bx.walls)}
+             ${moveProps}
+             <div class="rg-row"><button type="button" class="rg-btn sm" data-bdup>DUPLIZIEREN</button></div>`
+          : ''
+      }
+      ${hazProps}
+      ${target}
+      <div class="rg-pad" data-pad role="group" aria-label="Feinjustierung">
+        <button type="button" class="u" data-nudge="0,-1" aria-label="Hoch">${icon('up', 20, '#F4F1E8')}</button>
+        <button type="button" class="l" data-nudge="-1,0" aria-label="Links">${icon('left', 20, '#F4F1E8')}</button>
+        <button type="button" class="m px" data-step aria-label="Schrittweite ${nudgeStep} Pixel – tippen zum Wechseln" title="Schrittweite 1 / 5 / 10 px">${nudgeStep}<small>PX</small></button>
+        <button type="button" class="r" data-nudge="1,0" aria-label="Rechts">${icon('right', 20, '#F4F1E8')}</button>
+        <button type="button" class="d" data-nudge="0,1" aria-label="Runter">${icon('down', 20, '#F4F1E8')}</button>
+      </div>`;
+    const re = () => {
+      changed();
+      renderSide();
+    };
+    box.querySelector('[data-desel]')?.addEventListener('click', () => {
+      sel = noSel();
+      selChanged();
+    });
+    box.querySelector('[data-delsel]')?.addEventListener('click', () => deleteSel());
     box.querySelectorAll<HTMLElement>('[data-ltype]').forEach((b) =>
       b.addEventListener('click', () => {
         if (!l) return;
         snapshot();
         l.type = b.dataset.ltype as 'pass' | 'solid';
-        changed();
-        renderSelSection();
+        re();
       }),
     );
-    box.querySelectorAll<HTMLElement>('[data-btop]').forEach((b2) =>
-      b2.addEventListener('click', () => {
+    box.querySelectorAll<HTMLElement>('[data-btop]').forEach((b) =>
+      b.addEventListener('click', () => {
         if (!bx) return;
         snapshot();
-        bx.top = b2.dataset.btop as 'pass' | 'solid';
-        changed();
-        renderSelSection();
+        bx.top = b.dataset.btop as 'pass' | 'solid';
+        re();
       }),
     );
-    box.querySelector('[data-bwalls]')?.addEventListener('click', () => {
-      if (!bx) return;
-      snapshot();
-      bx.walls = !bx.walls;
-      changed();
-      renderSelSection();
-    });
-    box.querySelectorAll<HTMLElement>('[data-breal]').forEach((b2) =>
-      b2.addEventListener('click', () => {
+    box.querySelectorAll<HTMLElement>('[data-breal]').forEach((b) =>
+      b.addEventListener('click', () => {
         if (!bx) return;
         snapshot();
-        bx.virtual = b2.dataset.breal === '0';
+        bx.virtual = b.dataset.breal === '0';
         if (!bx.virtual) delete bx.move;
         delete bx.gen; // von Hand geändert → bleibt beim Neu-Erzeugen erhalten
-        changed();
-        renderSelSection();
+        re();
+      }),
+    );
+    box.querySelectorAll<HTMLElement>('[data-toggle]').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.toggle === 'bwalls' && bx) {
+          snapshot();
+          bx.walls = !bx.walls;
+          re();
+        } else if (b.dataset.toggle === 'bmove' && bx) hzAction(bx.move ? 'bmove:off' : 'bmove:on');
       }),
     );
     box.querySelector('[data-bdup]')?.addEventListener('click', () => {
@@ -2011,51 +2432,345 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       delete copy.gen;
       map.boxes.push(copy);
       sel = { ...noSel(), box: copy.id };
-      changed();
-      renderSelSection();
+      re();
     });
     box.querySelectorAll<HTMLElement>('[data-hz]').forEach((b2) => b2.addEventListener('click', () => hzAction(b2.dataset.hz!)));
-    box.querySelector('[data-delsel]')?.addEventListener('click', () => {
-      onKeyDown(new KeyboardEvent('keydown', { code: 'Delete' }));
-    });
-    box.querySelectorAll<HTMLElement>('[data-nudge]').forEach((b) =>
-      b.addEventListener('click', (e) => {
-        const [dx, dy] = b.dataset.nudge!.split(',').map(Number);
-        snapshot();
-        const step = (e as MouseEvent).shiftKey ? 10 : 1;
-        moveSel((dx * step) / PX_W, (dy * step) / PX_H);
-        changed();
-        renderSelSection();
+    box.querySelectorAll<HTMLElement>('[data-tgt]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const t = b.dataset.tgt!;
+        if (l) sel = { ...sel, point: t === 'all' ? null : (t as 'a' | 'b') };
+        else if (bx || fn) sel = { ...sel, handle: t === 'size' ? 'br' : null };
+        else sel = { ...sel, hpt: t === 'all' ? null : (t as 'a' | 'b') };
+        selChanged();
       }),
     );
+    box.querySelector('[data-step]')?.addEventListener('click', () => {
+      nudgeStep = nudgeStep === 1 ? 5 : nudgeStep === 5 ? 10 : 1;
+      renderInspector();
+    });
+    box.querySelectorAll<HTMLElement>('[data-nudge]').forEach((b) => {
+      const [dx, dy] = b.dataset.nudge!.split(',').map(Number);
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        try {
+          b.setPointerCapture(e.pointerId);
+        } catch {
+          /* egal */
+        }
+        padStart(dx, dy);
+      });
+      const stop = () => padEnd();
+      b.addEventListener('pointerup', stop);
+      b.addEventListener('pointercancel', stop);
+      b.addEventListener('lostpointercapture', stop);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      // Tastatur (Enter/Leertaste auf dem Knopf): ein Schritt
+      b.addEventListener('click', (e) => {
+        if ((e as MouseEvent).detail !== 0) return;
+        snapshot();
+        nudge(dx, dy);
+        changed();
+      });
+    });
+  }
+  function inspHelp(): string {
+    if (sel.box) return 'box';
+    if (sel.haz === 'lava') return 'lava';
+    if (sel.haz) return (map.saws ?? []).some((q) => q.id === sel.haz) ? 'saw' : (map.fans ?? []).some((q) => q.id === sel.haz) ? 'fan' : 'portal';
+    return 'nudge';
+  }
+
+  // ---------- Feinjustierung: Halten wiederholt, wird schneller ----------
+  let padHold: { dx: number; dy: number; n: number; timer: number } | null = null;
+  function nudge(dx: number, dy: number) {
+    moveSel((dx * nudgeStep) / PX_W, (dy * nudgeStep) / PX_H);
+    changed(false);
+    updateInspInfo();
+  }
+  function padStart(dx: number, dy: number) {
+    padEnd(false);
+    snapshot();
+    nudge(dx, dy);
+    padHold = { dx, dy, n: 0, timer: window.setTimeout(padTick, 380) };
+  }
+  function padTick() {
+    if (!padHold) return;
+    nudge(padHold.dx, padHold.dy);
+    padHold.n++;
+    padHold.timer = window.setTimeout(padTick, Math.max(30, 130 - padHold.n * 10));
+  }
+  function padEnd(commit = true) {
+    if (!padHold) return;
+    clearTimeout(padHold.timer);
+    padHold = null;
+    if (commit) {
+      changed();
+      renderSide();
+    }
+  }
+  /** Nur die Texte aktualisieren (beim Ziehen/Halten nicht neu aufbauen) */
+  function updateInspInfo() {
+    const el = sideEl?.querySelector('[data-inspinfo]');
+    if (el) el.textContent = selText();
+    updateSelInfo();
   }
 
   // -------------------------------------------------------------------
-  let bannerTimer = 0;
-  function banner(text: string, ms = 3000) {
-    const main = shell.querySelector<HTMLElement>('[data-main]');
-    if (!main) return;
-    let b = main.querySelector<HTMLElement>('.rg-banner');
-    if (!b) {
-      b = document.createElement('div');
-      b.className = 'rg-banner';
-      main.appendChild(b);
+  //  Hinweise, Hilfe, Bestätigungen
+  // -------------------------------------------------------------------
+  let toastTimer = 0;
+  function toast(text: string, act: { label: string; fn: () => void } | null = null, ms = 3000) {
+    const box = shell.querySelector<HTMLElement>('[data-toasts]');
+    if (!box) return;
+    box.innerHTML = `<div class="rg-toast"><span>${esc(text)}</span>${act ? `<button type="button" class="rg-btn sm" data-tact>${esc(act.label)}</button>` : ''}</div>`;
+    box.querySelector('[data-tact]')?.addEventListener('click', () => {
+      box.innerHTML = '';
+      act?.fn();
+    });
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (box.innerHTML = ''), ms);
+  }
+  const banner = (text: string, ms = 3000) => toast(text, null, ms);
+
+  /** Map-Änderung, während der Beamer die Lobby zeigt: nur Hinweis, kein automatischer Wechsel */
+  function lobbyHint() {
+    const now = performance.now();
+    if (now - lobbyHintAt < 15000) return;
+    lobbyHintAt = now;
+    toast('Beamer zeigt noch die Lobby', { label: 'MAP ZEIGEN', fn: () => showOnBeamer(true) }, 6000);
+  }
+
+  const HELP: Record<string, string> = {
+    canvas:
+      'Ein Finger: Werkzeug benutzen. Zwei Finger: zoomen und verschieben. Doppeltipp auf eine leere Fläche: ganze Map einpassen. Am Laptop: Mausrad = Zoom, Leertaste+Ziehen oder rechte Maustaste = verschieben, Umschalt beim Ziehen = fein (¼), Pfeiltasten = 1 px (Umschalt 10 px). Kürzel: V Auswahl, L Linie, K Kasten, P Spawn, G Gefahr, X Löschen, T Typ wechseln, H HUD.',
+    nudge: 'Pfeile tippen = ein Schritt, halten = wiederholt (immer schneller). Die Mitte schaltet die Schrittweite 1 / 5 / 10 px um. Jede Änderung ist sofort an der Wand zu sehen.',
+    box: 'ECHT = es gibt das Objekt wirklich an der Wand, im Spiel unsichtbar. VIRTUELL = wird im Spiel als Licht gezeichnet; nur virtuelle Plattformen können sich bewegen (der gestrichelte Kasten ist die Endposition, Figuren fahren mit). „Größe“: Pfeile ändern Breite und Höhe; am Laptop auch Kanten ziehen.',
+    lava: 'Lava füllt alles unter der Linie. Ziehen oder Pfeile = Höhe. Treffer: Schaden und Schleudern nach oben. „Sudden D.“ steigt erst im Sudden Death.',
+    saw: 'Die Säge fährt zwischen A und B hin und her. Beide Punkte gleich oder Tempo 0 = steht still.',
+    fan: 'Das Rechteck ist das Windfeld. „Aus nie“ = bläst immer.',
+    portal: 'Wer in ein Ende eintritt, kommt am anderen heraus (kurze Sperre gegen Zurückspringen).',
+    haz: 'Neue Gefahren erscheinen in der Mitte der Ansicht und sind gleich ausgewählt. Bewegte Plattformen: Kasten wählen → Wand VIRTUELL → „Bewegt sich“. Gefahren zählen nicht für den Erreichbarkeits-Check.',
+    check: `1 H = Figurenhöhe (${Math.round(unitH(1))} Welt-px bei Maßstab 1). Empfohlen: Hauptplattform ${GUIDE.mainMin}–${GUIDE.mainMax} H, kleine ${GUIDE.smallMin}–${GUIDE.smallMax} H, Etagenabstand ${GUIDE.levelMin}–${GUIDE.levelMax} H, Plattformdicke ${GUIDE.thickMin}–${GUIDE.thickMax} H. Geprüft wird mit Sprung + Doppelsprung (ohne Recovery). Antippen springt zur Plattform.`,
+    map: 'Speichern legt die Map im Raum ab (mit Internet in der Cloud, sonst im Beamer-Browser). „Leer“ und „Laden“ fragen bei ungespeicherten Änderungen nach; Rückgängig holt die alte Map zurück.',
+    hud: 'Die Karten mit Prozent und Leben: Größe hier, Position über die festen Plätze – oder im Auswahl-Werkzeug eine gestrichelte Karte auf der Zeichenfläche antippen und ziehen, damit nichts von der Wand abgeschnitten wird.',
+    players:
+      'Spieler treten per QR-Code am Beamer bei. „+ Bot“ fügt Dummys oder einen CPU-Gegner hinzu. Dummys haben unendlich Leben und zählen nicht fürs Spielende – sie sind auch im Testlauf dabei. Bots entfernt ✕ sofort, echte Spieler nach einem zweiten Tipp. Teams ergeben sich aus dem Platz: P1+P3 Rot, P2+P4 Blau.',
+    mode: 'LEBEN: Wer keine Leben mehr hat, scheidet aus; ein Zeitlimit ist optional. ZEIT: K.O. = +1 Punkt, selbst rausfallen = −1; Leben spielen keine Rolle, es zählt die Spieldauer.',
+    rules: `Sudden Death: nur mit Zeitlimit über ${RULES.suddenMinLimit} s – in der letzten Minute alle auf ${RULES.suddenPct} %, Sirene, Lava steigt. Teams: Treffer im eigenen Team nur mit dem Schalter darunter. Final Smash: Leiste füllt sich durch Austeilen und Einstecken. Items: Senf zum Werfen, Burger heilt 25 %.`,
+    beamer: 'Rahmen + Gitter hilft beim Ausrichten des Beamers. „Plattformen zeigen“ zeichnet die Linien auch im Spiel.',
+    world: 'Weltmaßstab: Figurengröße, Sprunghöhe und Tempo. „Ganze Map“ wählt alles aus (dann mit der Feinjustierung verschieben) oder skaliert alles um 1 %.',
+    feel: 'Presets setzen die 8 Werte unter „Experte“. Kantenbremse, Walljump und Kantengriff bleiben, wie sie sind. Wird ein Regler bewegt, steht die Auswahl auf EIGENE. Gespeichert wird für diesen Raum.',
+    test: 'Am Laptop: Pfeile/WASD laufen, Leertaste Sprung, J/X Angriff, K/C Spezial, Shift/I Schild, Esc Ende. Am Handy: „Controller öffnen“. Angriff antippen = Schlag je Richtung, halten = Smash; Schild + Angriff = Greifen.',
+  };
+  function help(key: string, label: string) {
+    return `<button type="button" class="rg-q" data-help="${key}" aria-label="Hilfe: ${esc(label)}" title="Hilfe">?</button>`;
+  }
+  let popEl: HTMLElement | null = null;
+  function closePop() {
+    popEl?.remove();
+    popEl = null;
+  }
+  function openPop(btn: HTMLElement, text: string) {
+    closePop();
+    const r = btn.getBoundingClientRect();
+    const p = document.createElement('div');
+    p.className = 'rg-pop';
+    p.setAttribute('role', 'tooltip');
+    p.textContent = text;
+    shell.appendChild(p);
+    const w = Math.min(300, window.innerWidth - 16);
+    p.style.width = w + 'px';
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    const below = r.bottom + 6 + p.offsetHeight < window.innerHeight - 8;
+    p.style.left = left + 'px';
+    p.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - 6 - p.offsetHeight)) + 'px';
+    popEl = p;
+  }
+  shell.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const hb = t.closest<HTMLElement>('[data-help]');
+    if (hb) {
+      const was = popEl && popEl.dataset.for === hb.dataset.help;
+      closePop();
+      if (!was) {
+        openPop(hb, HELP[hb.dataset.help!] ?? '');
+        if (popEl) (popEl as HTMLElement).dataset.for = hb.dataset.help!;
+      }
+      return;
     }
-    b.textContent = text;
-    clearTimeout(bannerTimer);
-    bannerTimer = window.setTimeout(() => b?.remove(), ms);
+    if (popEl && !t.closest('.rg-pop')) closePop();
+    // Fokus nicht auf Knöpfen lassen (sonst löst die Leertaste sie erneut aus)
+    const b = t.closest('button');
+    if (b && (e as MouseEvent).detail > 0) setTimeout(() => b.blur(), 0);
+  });
+
+  const modalOpen = () => !!shell.querySelector('.rg-modal');
+  function confirmBox(title: string, text: string, ok: string, fn: () => void) {
+    shell.querySelector('.rg-modal')?.remove();
+    const d = document.createElement('div');
+    d.className = 'rg-modal';
+    d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-modal', 'true');
+    d.setAttribute('aria-label', title);
+    d.innerHTML = `<div class="rg-modal-box"><div class="px rg-modal-t">${esc(title)}</div><p class="rg-txt">${esc(text)}</p>
+      <div class="rg-row" style="justify-content:flex-end"><button type="button" class="rg-btn" data-no>ABBRECHEN</button><button type="button" class="rg-btn main" data-ok>${esc(ok)}</button></div></div>`;
+    shell.appendChild(d);
+    const close = () => {
+      d.remove();
+      document.removeEventListener('keydown', onEsc, true);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close();
+      }
+    };
+    document.addEventListener('keydown', onEsc, true);
+    d.querySelector('[data-no]')!.addEventListener('click', close);
+    d.addEventListener('click', (e) => e.target === d && close());
+    d.querySelector('[data-ok]')!.addEventListener('click', () => {
+      close();
+      fn();
+    });
+    d.querySelector<HTMLElement>('[data-ok]')!.focus();
+  }
+
+  // -------------------------------------------------------------------
+  //  Handy: wach halten, Vollbild, Zurück-Geste, Zoom aus
+  // -------------------------------------------------------------------
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  let mobileSetup = false;
+  const vpMeta = document.querySelector('meta[name="viewport"]');
+  const oldVp = vpMeta?.getAttribute('content') ?? null;
+  const onPop = () => {
+    if (!alive) return;
+    history.pushState({ bbRegie: 1 }, '');
+    confirmBox('Regie verlassen?', 'Die Verbindung zum Beamer wird getrennt. Die Map bleibt im Raum, das Spiel läuft weiter.', 'VERLASSEN', () => opts.onBack());
+  };
+  function setupMobile() {
+    if (mobileSetup) return;
+    mobileSetup = true;
+    document.body.classList.add('bb-regie-on');
+    vpMeta?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    void keepAwake();
+    try {
+      history.pushState({ bbRegie: 1 }, '');
+      window.addEventListener('popstate', onPop);
+    } catch {
+      /* egal */
+    }
+    if (coarse && fullscreenSupported && !document.fullscreenElement && !store('bb_regie_fs_offer', false)) {
+      save('bb_regie_fs_offer', true);
+      setTimeout(() => toast('Regie im Vollbild nutzen?', { label: 'VOLLBILD', fn: () => void toggleFullscreen() }, 9000), 600);
+    }
+  }
+
+  // -------------------------------------------------------------------
+  //  Testlauf: Banner auf der Zeichenfläche, Handy-Controller als Overlay
+  // -------------------------------------------------------------------
+  let ctrlLayer: { el: HTMLElement; scr: Screen } | null = null;
+  let ctrlAuto = false;
+  function syncTestUi() {
+    const test = st?.phase === 'test';
+    const b = shell.querySelector<HTMLElement>('[data-testbanner]');
+    if (b) b.hidden = !test;
+    if (!test) {
+      ctrlAuto = false;
+      closeTestCtrl();
+    } else if (coarse && !ctrlAuto) {
+      ctrlAuto = true;
+      openTestCtrl();
+    }
+    ctrlLayer?.scr.update?.();
+  }
+  function openTestCtrl() {
+    if (ctrlLayer || !st) return;
+    const el = document.createElement('div');
+    el.className = 'bbx rg-layer';
+    const fakePlayer: PlayerInfo = { id: REGIE_FIGHTER, name: 'TEST', slot: 0, figure: chars[0]?.id ?? '', ready: true, connected: true };
+    const app: App = {
+      socket: client,
+      get state() {
+        return st;
+      },
+      me: REGIE_FIGHTER,
+      chars,
+      status,
+      view: 'room',
+      player: () => fakePlayer,
+      isHost: () => true,
+      toast: (m: string) => toast(m),
+      render: () => {
+        closeTestCtrl();
+        openTestCtrl();
+      },
+      onRegie: () => closeTestCtrl(),
+    };
+    const scr = controllerScreen(app, true, store<CtrlMode>('bb_ctrl', 'stick') === 'pad' ? 'pad' : 'stick');
+    el.appendChild(scr.el);
+    root.appendChild(el);
+    ctrlLayer = { el, scr };
+  }
+  function closeTestCtrl() {
+    if (!ctrlLayer) return;
+    ctrlLayer.scr.destroy?.();
+    ctrlLayer.el.remove();
+    ctrlLayer = null;
+  }
+
+  // -------------------------------------------------------------------
+  //  „Als Spieler beitreten“: Controller-Ansicht auf demselben Handy
+  //  (Regie läuft im Hintergrund weiter, Zustand bleibt erhalten)
+  // -------------------------------------------------------------------
+  let playLayer: { el: HTMLElement; stop: () => void; rerender: () => void; myId: () => string | null } | null = null;
+  const playOpen = () => !!playLayer && !playLayer.el.hidden;
+  async function openPlay() {
+    if (!st) return;
+    if (playLayer) {
+      playLayer.el.hidden = false;
+      playLayer.rerender();
+      return;
+    }
+    const m = await import('../play/main');
+    if (!alive) return;
+    const el = document.createElement('div');
+    el.className = 'bbx rg-layer';
+    root.appendChild(el);
+    const stop = m.start(el, { code: st.code, onBack: () => hidePlay(), onRegie: () => hidePlay() });
+    playLayer = { el, stop, rerender: m.rerender, myId: m.myId };
+  }
+  function closePlay() {
+    if (!playLayer) return;
+    playLayer.stop();
+    playLayer.el.remove();
+    playLayer = null;
+    document.body.classList.remove('bb-locked', 'bb-need-landscape', 'bb-play-on');
+  }
+  function hidePlay() {
+    if (!playLayer) return;
+    playLayer.el.hidden = true;
+    // Die Spieler-Ansicht sperrt sonst Scrollen/Touch für die ganze Seite
+    document.body.classList.remove('bb-locked', 'bb-need-landscape');
+    vpMeta?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    refresh();
   }
 
   return () => {
     alive = false;
     client.close();
+    closeTestCtrl();
+    playLayer?.stop();
     clearInterval(testBeat);
     clearTimeout(commitTimer);
-    window.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('keyup', onKeyUp);
+    clearTimeout(toastTimer);
+    padEnd(false);
+    document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('resize', resize);
     window.removeEventListener('blur', onBlur);
+    window.removeEventListener('popstate', onPop);
     document.body.classList.remove('bb-regie-on');
+    if (vpMeta && oldVp !== null) vpMeta.setAttribute('content', oldVp);
     root.innerHTML = '';
   };
 }

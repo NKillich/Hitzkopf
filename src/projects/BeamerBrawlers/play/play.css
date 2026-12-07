@@ -650,3 +650,22 @@ body.bb-need-landscape #bb-rotate {
   background: #FFE14D;
   color: #0B0B12;
 }
+
+/* Regie auf demselben Handy: Knopf zurück (im Controller steht er in der Kopfzeile) */
+.bbx.bbx .bb-toregie {
+  position: fixed;
+  right: calc(10px + env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  background: #ffe14d;
+  color: #000;
+  font-size: 14px;
+}
+.bbx.bbx:has(.topbar) .bb-toregie {
+  display: none;
+}

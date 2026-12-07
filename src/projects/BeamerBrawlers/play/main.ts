@@ -26,6 +26,18 @@ let joinDetail = '';
 export interface PlayOptions {
   code: string | null;
   onBack: () => void;
+  /** Regie auf demselben Handy: Knopf „Zur Regie“ */
+  onRegie?: () => void;
+}
+
+/** Neu zeichnen (z. B. wenn die Regie die Spieler-Ansicht wieder einblendet) */
+export function rerender() {
+  if (app) render();
+}
+
+/** Eigene Spieler-ID (für die Regie: eigene Spieler-Ansicht beim Entfernen schließen) */
+export function myId(): string | null {
+  return app?.me ?? null;
 }
 
 /** Startet die Handy-Seite in `el`. Gibt eine Aufräum-Funktion zurück. */
@@ -33,7 +45,9 @@ export function start(el: HTMLElement, opts: PlayOptions): () => void {
   el.innerHTML = `<div id="bb-app"></div>
     <div id="bb-rotate" class="px"><div class="rot-icon"></div><div>HANDY DREHEN</div>
       <div class="tx" style="font-size:15px;color:#a0a0c0;font-weight:600">Controller und Editor laufen im Querformat.</div></div>
-    <div id="bb-flash"></div><div id="bb-toast" class="px"></div>`;
+    <div id="bb-flash"></div><div id="bb-toast" class="px"></div>
+    ${opts.onRegie ? `<button type="button" class="bb-toregie px" aria-label="Zur Regie" title="Zur Regie">${icon('back', 12, '#0B0B12')}REGIE</button>` : ''}`;
+  el.querySelector('.bb-toregie')?.addEventListener('click', () => opts.onRegie?.());
   root = el.querySelector<HTMLElement>('#bb-app')!;
   initialCode = (opts.code ?? '').toUpperCase().slice(0, 4);
   goBack = opts.onBack;
@@ -65,6 +79,7 @@ export function start(el: HTMLElement, opts: PlayOptions): () => void {
     },
     toast,
     render,
+    onRegie: opts.onRegie,
   };
 
   client.on('connect', () => {

@@ -99,6 +99,30 @@ export const FEEL_LIMITS: { key: keyof Feel; label: string; hint: string; min: n
   { key: 'freeze', label: 'Hit-Freeze', hint: 'Stärke des Einfrierens bei Treffern', min: 0.5, max: 2.5, step: 0.1 },
 ];
 
+/** Steuerungs-Presets der Regie (nur die 8 Zahlenwerte; Kantenbremse/Walljump/Kantengriff bleiben, wie sie sind). */
+export type FeelPresetId = 'arcade' | 'smash64' | 'schwer';
+export type FeelNumbers = Pick<Feel, 'walkSpeed' | 'runAt' | 'runHold' | 'accel' | 'brake' | 'airControl' | 'jumpMult' | 'freeze'>;
+export const FEEL_PRESETS: { id: FeelPresetId; name: string; text: string; values: FeelNumbers }[] = [
+  {
+    id: 'arcade',
+    name: 'ARCADE',
+    text: 'Schnell, viel Luftsteuerung, kurzer Hit-Freeze',
+    values: { walkSpeed: 0.5, runAt: 0.8, runHold: 10, accel: 0.8, brake: 0.7, airControl: 0.32, jumpMult: 1.1, freeze: 0.7 },
+  },
+  {
+    id: 'smash64',
+    name: 'SMASH 64',
+    text: 'Standardwerte',
+    values: { walkSpeed: 0.45, runAt: 0.85, runHold: 14, accel: 0.55, brake: 0.5, airControl: 0.2, jumpMult: 1, freeze: 1 },
+  },
+  {
+    id: 'schwer',
+    name: 'SCHWER',
+    text: 'Träge, wenig Luftsteuerung, längerer Hit-Freeze',
+    values: { walkSpeed: 0.4, runAt: 0.9, runHold: 18, accel: 0.35, brake: 0.3, airControl: 0.1, jumpMult: 0.9, freeze: 1.4 },
+  },
+];
+
 export const FEEL: Feel = { ...FEEL_DEFAULTS };
 
 /** Setzt die globalen Feel-Werte (fehlende Werte = Standard). */
