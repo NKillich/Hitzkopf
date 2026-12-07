@@ -97,7 +97,7 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
              <div class="abs px" style="left:1440px;top:670px;width:400px;text-align:center;font-size:30px;color:#A0A0C0">TEST-CODE <span style="color:#fff">${esc(code)}</span></div>`
           : ''
       }
-      <button type="button" id="ck-ok" class="px bb-ok" style="left:90px;top:930px;animation:none">OK: TON + VOLLBILD TESTEN</button>`;
+      <button type="button" id="ck-ok" class="px bb-ok" style="left:90px;top:950px;animation:none">OK: TON + VOLLBILD TESTEN</button>`;
     const ok = ui.querySelector<HTMLButtonElement>('#ck-ok')!;
     ok.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -198,6 +198,7 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
   // ---------- Danach: Horde (Modus Invasion mit voller Gegnerzahl) ----------
   let phaseK: 'smash' | 'horde' | 'done' = 'smash';
   let hordeInfos: FighterInfo[] = [];
+  let smashAvg = 0;
   function startHorde() {
     phaseK = 'horde';
     game = new Game(map, hordeInfos, { lives: 99, timeLimit: 0, mode: 'invasion', invasion: { ...INV_DEFAULTS, horde: 'horde', build: false } });
@@ -272,11 +273,15 @@ export function start(root: HTMLElement, opts: CheckOptions): () => void {
           const avg = Math.round((frames * 1000) / total);
           if (phaseK === 'smash') {
             set('fps', avg >= 55 ? 'ok' : avg >= 40 ? 'warn' : 'bad', `${avg} Bilder/s im Schnitt (Ziel 60), langsamstes Bild ${Math.round(worst)} ms${avg < 40 ? ' – ruckelt, „Einfache Grafik“ nötig' : ''}`);
+            smashAvg = avg;
             if (hordeInfos.length) startHorde();
           } else if (phaseK === 'horde') {
             phaseK = 'done';
-            const rec = avg >= 52 ? 'HORDE geht' : avg >= 40 ? 'besser VIELE' : 'besser WENIGE';
-            set('horde', avg >= 52 ? 'ok' : avg >= 40 ? 'warn' : 'bad', `${avg} Bilder/s mit ${HORDE_MAX.horde} Gegnern, langsamstes Bild ${Math.round(worst)} ms → Gegnermenge: ${rec}`);
+            // Im Vergleich zum normalen Spiel: Kostet die Horde kaum etwas, ist sie nicht das Problem
+            const ratio = smashAvg ? avg / smashAvg : 1;
+            const lvl = avg >= 52 || (ratio >= 0.92 && avg >= 40) ? 'ok' : avg >= 40 || ratio >= 0.8 ? 'warn' : 'bad';
+            const rec = lvl === 'ok' ? 'HORDE geht' : lvl === 'warn' ? 'besser VIELE' : 'besser WENIGE';
+            set('horde', lvl, `${avg} Bilder/s mit ${HORDE_MAX.horde} Gegnern, langsamstes Bild ${Math.round(worst)} ms → Gegnermenge: ${rec}`);
           }
         } else if (!reported) set(phaseK === 'smash' ? 'fps' : 'horde', 'wait', `${live} Bilder/s gerade – messe weiter …`);
       }

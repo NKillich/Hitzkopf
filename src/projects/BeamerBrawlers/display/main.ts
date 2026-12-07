@@ -100,6 +100,8 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     if (game) game.inputs.get(id)?.apply(p, game.frame);
   });
 
+  hub.on('invPick', (id: string, i: number) => game?.inv?.pickCard(id, i));
+
   hub.on('cmd', (cmd: HostCommand) => {
     if (cmd?.type === 'resetPct' && game) {
       game.resetBotPct();
@@ -326,7 +328,12 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         fx.update(game);
         return;
       }
-      game.step();
+      try {
+        game.step();
+      } catch (err) {
+        // Ein Fehler darf nie das ganze Spiel einfrieren: melden und weiterlaufen
+        reportCrash(err);
+      }
       const tl = game.timeLeft;
       if (tl >= 0 && tl <= 10 && Math.ceil(tl) !== lastTickSec && game.frame > 1) {
         lastTickSec = Math.ceil(tl);
@@ -494,21 +501,42 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     }
   }
 
+  let crashShown = false;
+  function reportCrash(err: unknown) {
+    console.error('Beamer Brawlers: Fehler im Spiel', err);
+    if (crashShown) return;
+    crashShown = true;
+    showToast('Fehler im Spiel – falls es hängt: Host → Zur Lobby');
+  }
+
   function frameLoop(now: number) {
     if (!alive) return;
+    // Nächstes Bild zuerst anfordern: ein Fehler unten stoppt sonst die ganze Schleife (auch den Countdown)
+    raf = requestAnimationFrame(frameLoop);
     acc += Math.min(250, now - last);
     last = now;
     while (acc >= STEP) {
-      tick();
       acc -= STEP;
+      try {
+        tick();
+      } catch (err) {
+        reportCrash(err);
+      }
     }
-    draw();
+    try {
+      draw();
+    } catch (err) {
+      reportCrash(err);
+    }
     if (game && now - statusT > 1000 / 10 && (st?.phase === 'game' || st?.phase === 'countdown' || st?.phase === 'test')) {
       statusT = now;
-      hub.status(game.status());
-      if (st.phase !== 'test') hud.update(game, chars, figureOf, st.paused, st.settings.hud);
+      try {
+        hub.status(game.status());
+        if (st.phase !== 'test') hud.update(game, chars, figureOf, st.paused, st.settings.hud);
+      } catch (err) {
+        reportCrash(err);
+      }
     }
-    raf = requestAnimationFrame(frameLoop);
   }
   raf = requestAnimationFrame(frameLoop);
 

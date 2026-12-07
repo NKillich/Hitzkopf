@@ -756,7 +756,9 @@ export class Invasion {
       }
     } else e.x = nx;
     // Boden unter den Füßen weg → fallen
-    const gr = e.ground!;
+    // fängt gerade an zu klettern (Boden ist weg)
+    if (e.climb || !e.ground) return;
+    const gr = e.ground;
     const fy = floorYAt(gr, e.x);
     if (fy === null || !g.segs.includes(gr)) {
       e.ground = null;
@@ -1141,6 +1143,16 @@ export class Invasion {
       if (press || timeout) this.choose(f, pk);
     }
     if ([...this.picks.values()].every((p) => p.done) && this.phaseT > 20) this.afterPick();
+  }
+
+  /** Karte per Antippen am Handy wählen */
+  pickCard(id: string, idx: number) {
+    if (this.phase !== 'pick') return;
+    const pk = this.picks.get(id);
+    const f = this.game.fighters.find((q) => q.id === id);
+    if (!pk || pk.done || !f || !Number.isInteger(idx) || idx < 0 || idx >= pk.cards.length) return;
+    pk.sel = idx;
+    this.choose(f, pk);
   }
 
   private choose(f: Fighter, pk: PickState) {

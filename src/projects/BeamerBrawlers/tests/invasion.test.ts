@@ -119,6 +119,24 @@ describe('Invasion: Spiel', () => {
     expect(v.wave).toBe(2);
   });
 
+  it('Karte per Antippen am Handy wählen', () => {
+    const g = game(1, { build: false });
+    const v = g.inv!;
+    run(g, INV_TIMING.warn + 5);
+    killAll(g);
+    run(g, INV_TIMING.cleared + 5);
+    expect(v.phase).toBe('pick');
+    const f = g.fighters[0];
+    v.pickCard(f.id, 7); // ungültig
+    expect(v.picks.get(f.id)!.done).toBe(false);
+    const id = v.picks.get(f.id)!.cards[2].id;
+    v.pickCard(f.id, 2);
+    expect(v.picks.get(f.id)!.chosen).toBe(id);
+    expect(g.status()[0].inv!.pick!.chosen).toBe(2);
+    run(g, 25);
+    expect(v.phase).toBe('warn');
+  });
+
   it('Upgrades wirken: Tempo und Leben', () => {
     const g = game(1);
     const f = g.fighters[0];

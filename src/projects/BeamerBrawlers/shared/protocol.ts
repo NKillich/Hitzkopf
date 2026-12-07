@@ -97,7 +97,8 @@ export interface FighterStatus {
 export interface InvStatus {
   phase: 'warn' | 'wave' | 'cleared' | 'pick' | 'build' | 'over';
   wave: number;
-  pick?: { cards: { name: string; text: string; rarity: string }[]; sel: number };
+  /** Kartenwahl: Karten, markierte Karte, gewählte Karte (Index, sobald gewählt) */
+  pick?: { cards: { name: string; text: string; rarity: string; kind: string }[]; sel: number; chosen: number | null };
   build?: { kind: string; corner: number };
   secs: number;
 }
