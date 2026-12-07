@@ -13,7 +13,7 @@ import type { FighterInfo, GameEvent } from './game/fighter';
 import { Game, type GameOptions } from './game/game';
 import { analyzeMap, type Analysis } from '../shared/analyze';
 import { Renderer, type RenderOpts } from './render';
-import { countdownHtml, editorHtml, Hud, lobbyHtml, qrSvg, winnerHtml } from './screens';
+import { countdownHtml, editorHtml, Hud, lobbyHtml, qrSvg, startHtml, winnerHtml } from './screens';
 
 export interface DisplayOptions {
   onBack: () => void;
@@ -183,9 +183,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         // Regie testet mit der Tastatur am Laptop, sonst der Handy-Host
         const first = chars.values().next().value!;
         const bots = st.players.filter((p) => p.bot).map((p) => p.id);
-        const testers: FighterInfo[] = st.regie
-          ? [{ id: REGIE_FIGHTER, name: 'TEST', slot: 0, color: PLAYER_COLORS[0].main, char: first }, ...fighterInfos(bots)]
-          : fighterInfos([...(st.hostId ? [st.hostId] : []), ...bots]);
+        const testers: FighterInfo[] = [{ id: REGIE_FIGHTER, name: 'TEST', slot: 0, color: PLAYER_COLORS[0].main, char: first }, ...fighterInfos(bots)];
         game = new Game(st.map, testers, { ...gameOpts(), lives: 99, timeLimit: 0, test: true, mode: 'stock', items: false });
         fx.reset();
         fx.scale = game.scale;
@@ -218,10 +216,19 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     let key: string = s.phase;
     switch (s.phase) {
       case 'lobby': {
+        if (!s.regieClaimed) {
+          // Noch kein Host: Start-QR (führt in die Regie dieses Raums)
+          const qr = await qrSvg(`${opts.joinBase}#bb-regie/${s.code}`);
+          if (st !== s || !alive) return;
+          const ok = needOk();
+          html = startHtml(s, qr, ok);
+          key += JSON.stringify(['start', s.code, ok]);
+          break;
+        }
         const qr = await qrSvg(s.joinUrl);
         if (st !== s || !alive) return;
-        html = lobbyHtml(s, chars, qr, lanState(), hub.pin);
-        key += JSON.stringify([s.players, s.joinUrl, s.hostId, lanState(), s.regie]);
+        html = lobbyHtml(s, chars, qr, lanState());
+        key += JSON.stringify([s.players, s.joinUrl, lanState(), s.regie]);
         break;
       }
       case 'editor':
@@ -244,7 +251,28 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     if (!force && key === staticKey) return;
     staticKey = key;
     ui.innerHTML = html;
+    const ok = ui.querySelector<HTMLButtonElement>('#bb-ok');
+    if (ok) {
+      ok.addEventListener('click', (e) => {
+        e.stopPropagation();
+        pressOk();
+      });
+      ok.focus();
+    }
   }
+
+  /** Fernbedienung: Vollbild und Ton brauchen einmal eine Eingabe */
+  const fsApi = !!document.documentElement.requestFullscreen;
+  const needOk = () => !audioReady() || (fsApi && !document.fullscreenElement);
+  function pressOk() {
+    unlockAudio();
+    void requestLan();
+    if (fsApi && !document.fullscreenElement) void document.documentElement.requestFullscreen().catch(() => {});
+    sfx.respawn();
+    setTimeout(() => void renderStatic(), 400);
+  }
+  const onFs = () => void renderStatic();
+  document.addEventListener('fullscreenchange', onFs);
 
   // ---------------------------------------------------------------------
   //  Spielschleife: feste 60 Hz, Rendern mit requestAnimationFrame
@@ -465,7 +493,8 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     void requestLan();
     keys.add(e.code);
     if (e.code === 'KeyF') toggleFullscreen();
-    if (e.code === 'Escape' && !document.fullscreenElement && st?.phase === 'lobby') opts.onBack();
+    // Fernbedienung: OK/Enter auf dem Start-Bild (Zurück-Taste verlässt die Seite bewusst nicht)
+    if ((e.key === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 23) && ui.querySelector('#bb-ok') && document.activeElement?.id !== 'bb-ok') pressOk();
   };
   const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
   const onPointer = () => {
@@ -513,6 +542,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('pointerdown', onPointer);
+    document.removeEventListener('fullscreenchange', onFs);
     document.body.classList.remove('bb-display-on', 'bb-muted');
     hub.stop();
     root.innerHTML = '';

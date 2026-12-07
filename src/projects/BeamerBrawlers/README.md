@@ -6,19 +6,24 @@ die der Host per Handy nachzeichnet. Alle spielen mit dem Handy als Controller �
 
 ## Spielen
 
-Startseite → Party & Quiz → **Beamer Brawlers** → Auswahl:
+Startseite → Party & Quiz → **Beamer Brawlers** → **SPIEL ERSTELLEN** („Ich bin Host“ / „Das ist der Beamer“) oder **SPIEL BEITRETEN**.
 
 | Rolle | Adresse | Gerät |
 |---|---|---|
-| **Beamer** | `…/Hitzkopf/#bb-beamer` | Rechner am Beamer: Spiel, Lobby, QR-Code, Regie-PIN. **F** = Vollbild, einmal klicken (Ton + Mikrofon-Freigabe). |
-| **Regie** | `…/Hitzkopf/#bb-regie` | Handy quer (Hauptgerät) oder Laptop = Host: Map-Editor, Einstellungen, Spielerliste, Testlauf, Start/Pause. |
+| **Beamer** | `…/Hitzkopf/#bb-beamer` | Smart-Beamer/Rechner: nur Empfänger – Spiel, Lobby, QR-Code. Einmal **OK** (Fernbedienung/Enter) = Vollbild + Ton. |
+| **Regie** | `…/Hitzkopf/#bb-regie/CODE` | Handy quer (Hauptgerät) oder Laptop = Host: Map-Editor, Einstellungen, Spielerliste, Testlauf, Start/Pause, Spiel beenden. |
 | **Mitspielen** | QR-Code → `#brawler/CODE` | Handys = Controller. |
+| **Beamer-Test** | `…/Hitzkopf/#bb-check` | Am Beamer öffnen: Browser, Internet, WebRTC, Handy-Verbindung, Bildrate, Ton + Vollbild. |
 
-1. Beamer-Seite öffnen. Sie zeigt Raumcode, QR-Code und **Regie-PIN**.
-2. Regie am Handy (quer) oder Laptop öffnen, Raumcode + PIN eingeben → dieses Gerät ist Host (merkt sich die Kopplung, auch nach Neuladen).
-   Beamer und Regie können zwei Fenster auf demselben Laptop sein.
-3. Spieler treten parallel per QR-Code bei – auch während die Map gebaut wird (am Beamer unten rechts eine kleine Lobby mit QR).
-4. Start in der Regie. Ohne Regie wird wie früher das erste Handy Host (Notlösung).
+1. Beamer-Seite einmal öffnen (Smart-Beamer: Lesezeichen in **TV Bro**; Puffin geht nicht – rechnet in der Cloud, kein WebRTC im WLAN).
+   Sie zeigt einen großen **Start-QR**. **Wer ihn zuerst scannt, ist Host** (Regie am Handy, kein PIN).
+   Ohne Kamera: in der App „Spiel erstellen → Ich bin Host“ und den Code vom Beamer eingeben.
+2. Danach zeigt der Beamer den **Mitspiel-QR** – alle anderen scannen ihn (oder „Spiel beitreten“ + Code).
+   Ein zweites Gerät, das Host werden will, bekommt „Dieses Spiel hat schon einen Host“ und kann als Spieler beitreten.
+3. Start in der Regie. Es gibt **keinen** Notfall-Host mehr – Handys sind nur Spieler.
+4. Host-Handy weg (Akku, Seite zu)? Der Platz bleibt **2 Minuten** reserviert (gleiches Handy koppelt automatisch neu),
+   danach zeigt der Beamer wieder den Start-QR.
+5. **Spiel beenden** (Regie → RUNDE → SPIEL): alle Handys werden getrennt, der Beamer zeigt wieder den Start-QR.
 
 **Regie (mobile-first):** Handy quer ist das Hauptgerät, ab 1100 px Breite dasselbe Layout großzügiger (Laptop).
 - Kopfzeile in einer Reihe: Zurück, Map-Name, Raumcode · Status (LIVE AN DER WAND / LOBBY / TESTLAUF / KEIN BEAMER) ·

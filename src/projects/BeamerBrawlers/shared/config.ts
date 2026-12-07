@@ -403,4 +403,5 @@ export const NET = {
   heartbeatMs: 250,
   statusHz: 10,
   disconnectGraceMs: 60_000, // so lange bleibt ein getrennter Spieler in der Lobby
+  hostGraceMs: 120_000, // so lange bleibt der Host-Platz für die getrennte Regie reserviert
 } as const;

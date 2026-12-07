@@ -91,3 +91,22 @@ body.bb-display-on .bbx:hover {
 body.bb-muted #soundhint {
   display: block;
 }
+
+/* OK-Knopf am Start-Bild (Fernbedienung: ist vorausgewählt, OK = Vollbild + Ton) */
+.bbx.bbx .bb-ok {
+  position: absolute;
+  left: 100px;
+  top: 900px;
+  height: 96px;
+  padding: 0 40px;
+  background: #FFE14D;
+  color: #000;
+  font-size: 40px;
+  box-shadow: 0 -6px 0 0 #FFE14D, 0 6px 0 0 #FFE14D, -6px 0 0 0 #FFE14D, 6px 0 0 0 #FFE14D, 0 14px 0 0 #9A7E00;
+  animation: bb-blink 1s steps(1, end) infinite;
+  outline: none;
+}
+.bbx.bbx .bb-ok:focus-visible,
+.bbx.bbx .bb-ok:focus {
+  box-shadow: 0 -6px 0 0 #fff, 0 6px 0 0 #fff, -6px 0 0 0 #fff, 6px 0 0 0 #fff, 0 0 0 16px rgba(255, 225, 77, 0.35);
+}

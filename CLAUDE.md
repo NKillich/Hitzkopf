@@ -910,8 +910,12 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Platform-Fighter für Beamer + Handys, komplett im Browser: **TypeScript** in `src/projects/BeamerBrawlers/` (wie TimeRun ohne Phaser,
   eigenes Canvas), React-Hülle `BeamerBrawlers.jsx` lädt Beamer (`display/`) bzw. Handy (`play/`) erst beim Öffnen. Anleitung im README dort.
 - **Beamer-Browser = Server** (`host/hub.ts` + `host/rooms.ts`), Handys verbinden sich per **WebRTC direkt im WLAN** (`net/`).
-  **Regie** (`regie/`, Laptop) = Host: koppelt per PIN vom Beamer (danach Schlüssel `bb_regie`/`bb_regie_cred`), ist kein Spieler;
-  ohne Regie ist das erste Handy Host (Notlösung). Testfigur der Regie = Spieler-ID `regie`, Tastatur am Laptop.
+  Beamer = reiner Empfänger (Smart-Beamer XGIMI mit TV Bro, Fernbedienung: ein OK `#bb-ok` = Vollbild + Ton, Escape verlässt nichts).
+  Ohne Host zeigt er den **Start-QR** auf `#bb-regie/CODE`: **wer zuerst scannt, ist Host** (`regie:pair` mit `claim`, kein PIN mehr;
+  besetzt → Fehler `HOST`, „Als Spieler beitreten“). **Regie** (`regie/`) = Host, ist kein Spieler; kein Handy-Host mehr (`isHost` nur Regie).
+  Kopplung: Beamer `bb_regie` {id, token, code}, Handy `bb_regie_cred`. Host weg → Platz bleibt `NET.hostGraceMs` (2 Min.), dann
+  `room.release()`. „Spiel beenden“ (`cmd end`) → Ereignis `ended` an alle, `room.endGame()`; Rauswurf → `kicked` (Handy tritt nicht neu bei).
+  Menü in `BeamerBrawlers.jsx`: Spiel erstellen (Host/Beamer) / Spiel beitreten. Testseite `#bb-check` (`check/`). Testfigur der Regie = Spieler-ID `regie`.
   Mikrofon-Freigabe am Beamer (`net/lan.ts`) gibt die echte WLAN-Adresse frei; VPN im Browser/Handy blockiert WebRTC.
   Firestore nur für den Verbindungsaufbau (`bbSignal`: `room_CODE`, `peer_CODE_PID`) und Maps (`bbMaps`, Dok.-ID `bbmap_<slug>`).
   Keine Notlösung über Firestore (bewusst, zu träge). Test ohne veröffentlichte Regeln: `localStorage.bb_dev_col = 'lobbies'`, danach aufräumen.

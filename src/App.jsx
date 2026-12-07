@@ -35,6 +35,7 @@ const PROJECT_META = {
     brawler: { title: 'Beamer Brawlers', emoji: '🎮' },
     bbbeamer: { title: 'Beamer Brawlers – Beamer', emoji: '🥊' },
     bbregie: { title: 'Beamer Brawlers – Regie', emoji: '🎬' },
+    bbcheck: { title: 'Beamer Brawlers – Beamer-Test', emoji: '🔧' },
 }
 
 const setPageMeta = (projectId) => {
@@ -73,7 +74,8 @@ const HASH_MAP = {
     'niederrhein-moto': 'niederrheinmoto', // #niederrhein-moto – Redesign-Konzept der Niederrhein-Moto-Startseite (Kachel „Designs“)
     'beamer-brawlers': 'beamerbrawlers', // #beamer-brawlers – Auswahl Beamer / Regie / Mitspielen
     'bb-beamer': 'bbbeamer',   // #bb-beamer – Beamer-Ansicht (Raum, Spiel, QR-Code)
-    'bb-regie':  'bbregie',    // #bb-regie – Regie am Laptop (Host)
+    'bb-regie':  'bbregie',    // #bb-regie/CODE – Regie (Host): Start-QR am Beamer führt hierher
+    'bb-check':  'bbcheck',    // #bb-check – Beamer-Test (Browser, WebRTC, Bildrate, Ton)
     brawler:   'brawler',      // #brawler/RAUMCODE – Handy-Controller für Beamer Brawlers
     identify:  'secondsound',  // Identify (früher „Song raten“) – steht zuletzt, damit die Adresse #identify lautet
 }
@@ -190,12 +192,13 @@ function App() {
                 <NiederrheinMoto onBack={handleBackToHub} />
             )}
 
-            {['beamerbrawlers', 'bbbeamer', 'bbregie', 'brawler'].includes(currentProject) && (
+            {['beamerbrawlers', 'bbbeamer', 'bbregie', 'bbcheck', 'brawler'].includes(currentProject) && (
                 <BeamerBrawlers
                     key={currentProject}
                     onBack={handleBackToHub}
                     onNavigate={handleSelectProject}
-                    mode={{ beamerbrawlers: 'menu', bbbeamer: 'display', bbregie: 'regie', brawler: 'play' }[currentProject]}
+                    onJoinCode={handleJoinCode}
+                    mode={{ beamerbrawlers: 'menu', bbbeamer: 'display', bbregie: 'regie', bbcheck: 'check', brawler: 'play' }[currentProject]}
                     code={hashParam}
                 />
             )}

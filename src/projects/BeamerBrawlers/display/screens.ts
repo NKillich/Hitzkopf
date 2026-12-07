@@ -34,20 +34,54 @@ export function badge(slot: number, size = 40, withSym = true) {
 }
 
 // ---------------------------------------------------------------------
+//  Start: noch kein Host – wer den QR-Code zuerst scannt, wird Host
+// ---------------------------------------------------------------------
+export function startHtml(st: RoomState, qr: string, needOk: boolean): string {
+  const big = qr.replace(/width="380" height="380"/, 'width="500" height="500"');
+  const step = (n: number, title: string, text: string) => `<div style="display:flex;gap:26px;align-items:flex-start">
+      <div class="px" style="flex:none;width:64px;height:64px;background:#FF3B3B;color:#000;display:flex;align-items:center;justify-content:center;font-size:44px">${n}</div>
+      <div style="display:flex;flex-direction:column;gap:6px"><span class="px" style="font-size:44px">${title}</span>
+        <span class="tx" style="font-size:30px;font-weight:600;color:#C8C8E0">${text}</span></div></div>`;
+  return `
+  <div class="abs" style="left:96px;top:60px">
+    <div class="abs burst-red" style="left:760px;top:-60px;width:260px;height:260px"></div>
+    <div class="abs burst-yellow" style="left:815px;top:-5px;width:150px;height:150px"></div>
+    <div class="px rel" style="font-size:84px;line-height:1;letter-spacing:10px">BEAMER</div>
+    <div class="px rel" style="font-size:200px;line-height:.9;text-shadow:8px 8px 0 #FF3B3B,16px 16px 0 #8A1020">BRAWLERS</div>
+  </div>
+  <div class="abs" style="left:100px;top:390px;width:1120px;display:flex;flex-direction:column;gap:38px">
+    ${step(1, 'HANDY-KAMERA AUF DEN CODE', 'Wer zuerst scannt, ist Host – ohne App, ohne Anmeldung.')}
+    ${step(2, 'DU BIST HOST', 'Map, Regeln und Start steuerst du am Handy. Mitspielen kannst du auch.')}
+    ${step(3, 'FREUNDE SCANNEN DANACH', 'Hier erscheint dann der Code zum Mitspielen.')}
+  </div>
+  <div class="abs" style="left:1300px;top:150px;width:540px;height:540px;background:#fff;display:flex;align-items:center;justify-content:center">${big}</div>
+  <div class="abs px" style="left:1240px;top:110px;background:#FF3B3B;color:#000;font-size:40px;padding:8px 18px;transform:rotate(-6deg)">SPIEL STARTEN!</div>
+  <div class="abs" style="left:1300px;top:716px;width:540px;display:flex;flex-direction:column;align-items:center;gap:6px">
+    <span class="tx" style="font-size:26px;font-weight:600;color:#A0A0C0">oder in der App: Spiel erstellen → Code</span>
+    <span class="px" style="font-size:96px;line-height:1;letter-spacing:18px">${esc(st.code)}</span>
+  </div>
+  ${
+    needOk
+      ? `<button type="button" id="bb-ok" class="px bb-ok" autofocus>OK DRÜCKEN: VOLLBILD + TON</button>`
+      : ''
+  }
+  <div class="abs tx" style="left:72px;top:1036px;font-size:24px;color:#8A8AA8;font-weight:600">Alle Handys ins selbe WLAN wie der Beamer · VPN aus</div>`;
+}
+
+// ---------------------------------------------------------------------
 //  Lobby
 // ---------------------------------------------------------------------
-export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: string, lan: LanState = 'granted', pin = ''): string {
+export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: string, lan: LanState = 'granted'): string {
   const players = st.players;
   const connected = players.filter((p) => p.connected);
   const allReady = connected.length > 0 && connected.every((p) => p.ready);
-  const host = players.find((p) => p.id === st.hostId);
   let status = 'CODE SCANNEN!';
   if (connected.length) status = allReady ? 'WARTE AUF HOST' : 'WARTE AUF SPIELER';
   const url = st.joinUrl.replace(/^https?:\/\//, '').replace(/#.*$/, '');
   const slots = [0, 1, 2, 3]
     .map((slot) => {
       const p = players.find((q) => q.slot === slot);
-      return slotHtml(slot, p, p ? charOf(chars, p.figure) : undefined, p?.id === st.hostId);
+      return slotHtml(slot, p, p ? charOf(chars, p.figure) : undefined, false);
     })
     .join('');
   return `
@@ -63,7 +97,7 @@ export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: 
     <span class="tx" style="font-size:34px;font-weight:600;color:#A0A0C0">${connected.length} / 4 Spieler da</span>
   </div>
   <div class="abs tx" style="left:104px;top:470px;font-size:30px;font-weight:600;color:#A0A0C0">
-    Oder: <span class="px" style="color:#fff">${esc(url)}</span> → Beamer Brawlers → Mitspielen${host ? ` · Host: <span class="px" style="color:#FFE14D">${esc(host.name)}</span>` : ''}
+    Oder: <span class="px" style="color:#fff">${esc(url)}</span> → Beamer Brawlers → Spiel beitreten
   </div>
   <div class="abs" style="left:1420px;top:52px;width:400px;height:400px;background:#fff;display:flex;align-items:center;justify-content:center">${qr}</div>
   <div class="abs px" style="left:1340px;top:30px;background:#FF3B3B;color:#000;font-size:36px;padding:8px 16px;transform:rotate(-8deg)">SCAN MICH!</div>
@@ -75,9 +109,9 @@ export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: 
       .join('')}
   </div>
   ${lanHint(lan)}
-  ${regieBox(st, pin)}
+  ${regieBox(st)}
   ${slots}
-  <div class="abs tx" style="left:72px;top:1040px;font-size:22px;color:#6A6A88;font-weight:600">Regie am Laptop: Beamer Brawlers → Regie → Raumcode + PIN · F = Vollbild · Klick = Ton an · Esc = zurück · Alle ins selbe WLAN, VPN aus</div>`;
+  <div class="abs tx" style="left:72px;top:1040px;font-size:22px;color:#6A6A88;font-weight:600">Alle ins selbe WLAN wie der Beamer, VPN aus · Der Host startet das Spiel am Handy</div>`;
 }
 
 /** Platzhalter der Prozent-/Leben-Karten im Editor, damit man sieht, wo sie landen (und ob etwas abgeschnitten wird). */
@@ -92,15 +126,13 @@ export function hudGhost(hud: HudSettings): string {
     .join('');
 }
 
-/** Kopplung der Regie (Host-Laptop): PIN, solange keine Regie verbunden ist. */
-function regieBox(st: RoomState, pin: string): string {
-  if (st.regie) {
-    return `<div class="abs px" style="left:1700px;top:474px;display:flex;flex-direction:column;gap:6px;font-size:22px;color:#FFE14D">
-      <span style="display:flex;align-items:center;gap:8px">${icon('crown', 22, '#FFE14D')}REGIE</span><span style="font-size:26px">VERBUNDEN</span></div>`;
-  }
-  return `<div class="abs px" style="left:1700px;top:474px;display:flex;flex-direction:column;gap:4px">
-    <span style="display:flex;align-items:center;gap:8px;font-size:22px;color:#FFE14D;letter-spacing:2px">${icon('crown', 22, '#FFE14D')}REGIE-PIN</span>
-    <span style="font-size:64px;line-height:1;letter-spacing:4px">${esc(pin)}</span></div>`;
+/** Host-Status (der Host steuert per Handy/Laptop, Rechte hat nur er). */
+function regieBox(st: RoomState): string {
+  const on = st.regie;
+  return `<div class="abs px" style="left:1700px;top:474px;display:flex;flex-direction:column;gap:6px;font-size:22px;color:${on ? '#FFE14D' : '#FF5A3D'}">
+    <span style="display:flex;align-items:center;gap:8px">${icon('crown', 22, on ? '#FFE14D' : '#FF5A3D')}HOST</span>
+    <span class="${on ? '' : 'blink'}" style="font-size:26px">${on ? 'VERBUNDEN' : 'GETRENNT'}</span>
+    ${on ? '' : '<span class="tx" style="font-size:18px;color:#A0A0C0;font-weight:600">Platz bleibt 2 Min. frei</span>'}</div>`;
 }
 
 /** Kleine Lobby unten rechts (während Editor/Test), damit man weiter beitreten kann. */
