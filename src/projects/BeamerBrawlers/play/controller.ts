@@ -52,6 +52,7 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
     <button class="cbtn" data-btn="${BTN.SPECIAL}" aria-label="Spezial" style="background:#B36BFF;box-shadow:inset 0 -12px 0 0 #5B2A9A">${icon('bolt', 26, '#0B0B12')}<span>Spezial</span></button>
     <button class="cbtn" data-btn="${BTN.SHIELD}" aria-label="Schild" style="background:#3DE0D0;box-shadow:inset 0 -10px 0 0 #1A7A70">${icon('shield', 22, '#0B0B12')}<span>Schild</span></button>
     <div data-pop class="px shake" style="position:absolute;left:0;right:0;top:110px;text-align:center;font-size:80px;color:#fff;text-shadow:4px 4px 0 #FF2E2E,8px 8px 0 #5A0010;display:none;pointer-events:none;z-index:30"></div>
+    <div data-inv style="position:absolute;left:50%;top:50px;transform:translateX(-50%);width:360px;pointer-events:none;z-index:25;display:none"></div>
     <div data-over class="overlay" style="display:none"></div>
   `;
 
@@ -64,6 +65,7 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
   const pctEl = $('[data-pct]');
   const livesEl = $('[data-lives]');
   const over = $('[data-over]');
+  const invEl = $('[data-inv]');
   const pop = $('[data-pop]');
   const btns = [...el.querySelectorAll<HTMLButtonElement>('.cbtn')];
 
@@ -259,22 +261,42 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
   // ---------- Status ----------
   let popTimer = 0;
   let lastOverlay = '';
+  let lastHint = '';
   function update() {
     const st = app.state!;
     const s: FighterStatus | undefined = app.status.get(me.id);
     const pct = s?.pct ?? 0;
-    pctEl.textContent = test ? 'TEST' : `${pct}%`;
-    pctEl.style.color = damageColor(pct);
-    const lives = s?.stocks ?? st.settings.lives;
-    livesEl.innerHTML = test
-      ? ''
-      : Array.from({ length: Math.max(st.settings.lives, lives) }, (_, i) => icon(i < lives ? 'heart' : 'heartEmpty', 18, i < lives ? '#F4F1E8' : '#5A5A78')).join('');
+    const inv = !test && st.settings.mode === 'invasion' && s?.maxHp ? s : null;
+    if (inv) {
+      const hp = inv.hp ?? 0;
+      pctEl.textContent = inv.down ? 'AM BODEN' : `♥ ${hp}`;
+      pctEl.style.color = inv.down || hp < (inv.maxHp ?? 100) * 0.3 ? '#FF3B3B' : '#7CFF6B';
+      livesEl.innerHTML = inv.inv ? `<span class="px" style="font-size:16px;color:#A0A0C0">WELLE ${inv.inv.wave}</span>` : '';
+    } else {
+      pctEl.textContent = test ? 'TEST' : `${pct}%`;
+      pctEl.style.color = damageColor(pct);
+      const lives = s?.stocks ?? st.settings.lives;
+      livesEl.innerHTML = test
+        ? ''
+        : Array.from({ length: Math.max(st.settings.lives, lives) }, (_, i) => icon(i < lives ? 'heart' : 'heartEmpty', 18, i < lives ? '#F4F1E8' : '#5A5A78')).join('');
+    }
+    const hint = inv ? invHint(inv) : '';
+    if (hint !== lastHint) {
+      invEl.innerHTML = hint;
+      invEl.style.display = hint ? 'block' : 'none';
+      lastHint = hint;
+    }
     let html = '';
     if (st.paused) {
       html = `<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px">
         <div class="px" style="font-size:72px">PAUSE</div>
         ${app.isHost() ? `<button class="btn-main" data-resume style="width:260px">WEITER</button>` : `<div class="tx" style="color:#A0A0C0">Der Host hat pausiert.</div>`}
         ${app.onRegie ? `<button class="btn-sec" data-regie2 style="width:260px">ZUR REGIE</button>` : ''}</div>`;
+    } else if (inv?.down) {
+      html = `<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(11,11,18,.82)">
+        ${icon('skull', 56, '#FF3B3B')}
+        <div class="px" style="font-size:48px;line-height:1">AM BODEN</div>
+        <p class="hint" style="font-size:17px;text-align:center;max-width:420px">Ein Mitspieler muss sich kurz neben dich stellen, dann stehst du wieder auf. Nach der Welle stehst du sowieso wieder.</p></div>`;
     } else if (s?.state === 'ko') {
       html = `<div style="position:absolute;left:50%;top:16px;width:260px;height:260px;margin-left:-130px" class="burst-red"></div>
         <div style="position:absolute;left:50%;top:61px;width:170px;height:170px;margin-left:-85px" class="burst-yellow"></div>
@@ -311,8 +333,34 @@ export function controllerScreen(app: App, test: boolean, mode: CtrlMode = 'stic
     }
   }
 
+  /** Kleiner Hinweis oben (blockiert die Steuerung nicht) */
+  function invHint(s: FighterStatus): string {
+    const v = s.inv;
+    if (!v) return '';
+    const box = (inner: string) => `<div style="background:rgba(11,11,18,.9);box-shadow:0 0 0 3px #C791FF;padding:10px 12px;display:flex;flex-direction:column;gap:6px">${inner}</div>`;
+    if (v.pick) {
+      const rc: Record<string, string> = { common: '#F4F1E8', rare: '#3D7BFF', epic: '#C791FF' };
+      const cards = v.pick.cards
+        .map(
+          (c, i) =>
+            `<div style="display:flex;gap:8px;align-items:center;padding:4px 6px;${i === v.pick!.sel ? 'background:#2A2140;box-shadow:inset 4px 0 0 ' + (rc[c.rarity] ?? '#fff') : 'opacity:.6'}"><span class="px" style="font-size:15px;color:${rc[c.rarity] ?? '#fff'}">${esc(c.name)}</span><span class="tx" style="font-size:12px;color:#A0A0C0;margin-left:auto;text-align:right">${esc(c.text)}</span></div>`,
+        )
+        .join('');
+      return box(`<div class="px" style="font-size:16px;color:#C791FF">KARTE WÄHLEN · ${v.secs}s</div>${cards}<div class="tx" style="font-size:12px;color:#A0A0C0">Stick = wechseln · ANGRIFF = nehmen</div>`);
+    }
+    if (v.build) {
+      const what: Record<string, string> = { wall: 'einen Karton oder Bilderrahmen', turret: 'eine Tasse, Dose oder Figur', trap: 'ein Post-it', heal: 'einen kleinen Gegenstand' };
+      return box(`<div class="px" style="font-size:16px;color:#FFE14D">BAUEN · ${v.secs}s</div>
+        <div class="tx" style="font-size:14px">Stell ${what[v.build.kind] ?? 'einen Gegenstand'} an die Wand und fahr den Cursor an seine Ecken.</div>
+        <div class="tx" style="font-size:12px;color:#A0A0C0">ANGRIFF = ${v.build.corner === 1 ? 'Ecke 1' : 'Ecke 2 (fertig)'} · SPRUNG = neu · SPEZIAL = später · SCHILD = langsam</div>`);
+    }
+    if (v.phase === 'pick' || v.phase === 'build') return box(`<div class="px" style="font-size:15px;color:#A0A0C0">WARTE AUF DIE ANDEREN …</div>`);
+    if (v.phase === 'warn') return box(`<div class="px" style="font-size:18px;color:#FF5A3D;text-align:center">WELLE ${v.wave} IN ${v.secs}</div>`);
+    return '';
+  }
+
   function onHit(dmg: number) {
-    pop.textContent = `+${dmg}%`;
+    pop.textContent = app.state?.settings.mode === 'invasion' ? `−${dmg}` : `+${dmg}%`;
     pop.style.display = 'block';
     pctEl.classList.add('wob');
     clearTimeout(popTimer);

@@ -6,6 +6,8 @@ import type { FighterStatus, ResultRow } from '../../shared/protocol';
 import { Fighter, resetLedges, type FighterInfo, type GameEvent, type Projectile } from './fighter';
 import { PlayerInput } from './input';
 import { botPacket } from './bots';
+import { Invasion } from './invasion';
+import type { InvasionSettings } from '../../shared/invasion';
 
 export interface GameOptions {
   lives: number;
@@ -24,6 +26,8 @@ export interface GameOptions {
   items?: boolean;
   /** Final Smash (Standard: an) */
   finalSmash?: boolean;
+  /** Einstellungen für den Modus Invasion */
+  invasion?: InvasionSettings;
 }
 
 /** Item auf dem Spielfeld */
@@ -123,6 +127,10 @@ export class Game {
   /** aktuelle Positionen der Sägen (Weltpixel) */
   sawPos: { x: number; y: number }[] = [];
   private movers: MoverState[] = [];
+  /** Modus Invasion (Gegner, Kern, Wellen) – sonst null */
+  inv: Invasion | null = null;
+  /** leere Eingabe für gesperrte Figuren (Kartenwahl, Bauen) */
+  private idle = new PlayerInput();
 
   constructor(
     public map: MapData,
@@ -135,7 +143,7 @@ export class Game {
     this.spawns = resolveSpawns(map);
     this.scale = map.scale || 1;
     for (const p of players) {
-      const f = new Fighter(p, opts.test || opts.mode === 'time' ? 99 : opts.lives, this.scale);
+      const f = new Fighter(p, opts.test || opts.mode === 'time' || opts.mode === 'invasion' ? 99 : opts.lives, this.scale);
       // Final Smash „Ketchup-Flut“ gehört zur Tube (Ketchup Kid) – Figuren ohne Waffe haben keinen
       f.finalEnabled = opts.finalSmash !== false && !!p.char.weapon;
       this.fighters.push(f);
@@ -147,6 +155,7 @@ export class Game {
       f.facing = sp.x < WORLD.W / 2 ? 1 : -1;
     });
     this.startCount = this.fighters.filter((f) => !f.infinite).length;
+    if (opts.mode === 'invasion' && opts.invasion && !opts.test) this.inv = new Invasion(this, opts.invasion);
   }
 
   private spawnFor(f: Fighter, i = f.slot) {
@@ -190,6 +199,7 @@ export class Game {
 
   /** Dürfen sich a und d treffen? (Teams ohne Eigentreffer) */
   canHurt(a: Fighter, d: Fighter): boolean {
+    if (this.inv) return false; // Koop: Spieler treffen sich nicht
     return a !== d && !(a.ally(d) && !this.opts.friendlyFire);
   }
 
@@ -242,11 +252,12 @@ export class Game {
         }
         continue;
       }
-      f.update(this.inputs.get(f.id)!, frame, this.segs, spawnProj, emit);
+      f.update(this.inv?.frozen(f) ? this.idle : this.inputs.get(f.id)!, frame, this.segs, spawnProj, emit);
     }
 
     this.resolveGrabs(emit);
     this.resolveHits(frame, emit);
+    this.inv?.step(frame);
     this.updateProjectiles(frame, emit);
     this.stepItems(frame, emit);
     this.stepPuddles(frame, emit);
@@ -665,6 +676,13 @@ export class Game {
       if (!f.alive) continue;
       const midY = f.y - f.h / 2;
       if (f.x > BLAST.left && f.x < BLAST.right && midY > BLAST.top && f.y - f.h < BLAST.bottom) continue;
+      if (this.inv) {
+        // Invasion: kein Leben verloren, zurück an den Start (kostet etwas Lebenspunkte)
+        f.releaseGrab();
+        f.lastHitBy = null;
+        this.inv.fellOut(f, this.frame);
+        continue;
+      }
       // KO!
       const killer = f.lastHitBy && this.frame - f.lastHitFrame <= KB.koCreditFrames ? f.lastHitBy : null;
       if (killer && killer !== f) {
@@ -702,6 +720,13 @@ export class Game {
       if (this.over) this.overTimer++;
       return;
     }
+    if (this.inv) {
+      if (this.inv.over) {
+        this.over = true;
+        this.overTimer = 0;
+      }
+      return;
+    }
     const alive = this.fighters.filter((f) => !f.out && !f.infinite);
     const timeUp = this.opts.timeLimit > 0 && this.timeLeft <= 0;
     let lastStanding: boolean;
@@ -720,6 +745,13 @@ export class Game {
   /** Platzierung: Überlebende nach Leben/Prozent, dann Ausgeschiedene rückwärts; Zeit-Modus nach Punkten; Teams gemeinsam. Dummys zählen nicht. */
   results(): ResultRow[] {
     const real = this.fighters.filter((f) => !f.infinite);
+    if (this.inv) {
+      // Koop: alle gemeinsam; sortiert nach besiegten Gegnern
+      const inv = this.inv;
+      return [...real]
+        .sort((a, b) => b.stats.kos - a.stats.kos)
+        .map((f) => ({ id: f.id, place: 1, kos: f.stats.kos, damage: Math.round(f.stats.damage), falls: f.stats.falls, wave: inv.wavesDone, won: inv.won }));
+    }
     const elim = this.eliminated.filter((f) => !f.infinite);
     // Rangfolge einzelner Figuren (kleiner = besser)
     const order =
@@ -756,7 +788,27 @@ export class Game {
       respawnIn: Math.ceil(f.koTimer / FPS),
       score: this.opts.mode === 'time' ? f.score : undefined,
       final: f.finalReady,
+      ...(this.inv ? this.invStatus(f) : {}),
     }));
+  }
+
+  /** Zusatz für die Handys im Modus Invasion */
+  private invStatus(f: Fighter): Partial<FighterStatus> {
+    const inv = this.inv!;
+    const pk = inv.phase === 'pick' ? inv.picks.get(f.id) : undefined;
+    const cur = inv.phase === 'build' ? inv.cursors.get(f.id) : undefined;
+    return {
+      hp: Math.ceil(f.hp),
+      maxHp: f.maxHp,
+      down: f.down,
+      inv: {
+        phase: inv.phase,
+        wave: inv.wave,
+        pick: pk && !pk.done ? { cards: pk.cards.map((c) => ({ name: c.name, text: c.text, rarity: c.rarity })), sel: pk.sel } : undefined,
+        build: cur && !cur.done ? { kind: inv.players.get(f.id)!.builds[0] ?? 'wall', corner: cur.a ? 2 : 1 } : undefined,
+        secs: inv.secsLeft,
+      },
+    };
   }
 
   drainEvents(): GameEvent[] {

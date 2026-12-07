@@ -1,6 +1,7 @@
 import type { BotKind, Feel, GameMode, SplatterMode } from './config';
 import type { HudSettings } from './hud';
 import type { MapData } from './map';
+import type { InvasionSettings } from './invasion';
 
 export type Phase = 'lobby' | 'editor' | 'test' | 'countdown' | 'game' | 'results';
 
@@ -40,6 +41,8 @@ export interface Settings {
   friendlyFire: boolean;
   items: boolean;
   finalSmash: boolean;
+  /** Modus Invasion: Wellen, Schwierigkeit, Gegnermenge, Bauen, Kern */
+  invasion: InvasionSettings;
 }
 
 export interface ResultRow {
@@ -48,6 +51,9 @@ export interface ResultRow {
   kos: number;
   damage: number;
   falls: number;
+  /** Invasion: geschaffte Wellen, gewonnen? */
+  wave?: number;
+  won?: boolean;
 }
 
 export interface RoomState {
@@ -80,6 +86,20 @@ export interface FighterStatus {
   score?: number;
   /** Final Smash bereit */
   final?: boolean;
+  /** Invasion: Lebenspunkte, liegt am Boden */
+  hp?: number;
+  maxHp?: number;
+  down?: boolean;
+  inv?: InvStatus;
+}
+
+/** Invasion-Zustand für das Handy (Hinweise, Karten) */
+export interface InvStatus {
+  phase: 'warn' | 'wave' | 'cleared' | 'pick' | 'build' | 'over';
+  wave: number;
+  pick?: { cards: { name: string; text: string; rarity: string }[]; sel: number };
+  build?: { kind: string; corner: number };
+  secs: number;
 }
 
 export interface EditorSelection {

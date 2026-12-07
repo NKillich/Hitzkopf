@@ -396,7 +396,7 @@ export const PUDDLE = {
   max: 3, // pro Spieler
 } as const;
 
-export type GameMode = 'stock' | 'time';
+export type GameMode = 'stock' | 'time' | 'invasion';
 export type BotKind = 'stand' | 'jump' | 'cpu';
 
 export const NET = {

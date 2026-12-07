@@ -11,6 +11,7 @@ import { BTN, PLAYER_COLORS, REGIE_FIGHTER, TEAM_COLORS, TEAM_NAMES, damageColor
 import { figureImage, loadCharacters, type CharacterData } from '../common/figure';
 import { icon, type IconName } from '../common/icons';
 import { esc, newPlayerId, save, store } from '../common/net';
+import { INV_BUILD_SECS, INV_WAVES, type InvDiff, type InvHorde } from '../shared/invasion';
 import { PeerClient } from '../net/client';
 import type { SignalError } from '../net/signal';
 import { fullscreenSupported, keepAwake, toggleFullscreen } from '../play/device';
@@ -418,10 +419,12 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           const col = PLAYER_COLORS[p.slot].main;
           return `<div class="rg-player" style="min-width:min(420px,100%)"><div class="strip" style="background:${col}"></div>
             <span style="width:36px;color:${r.place === 1 ? '#FFE14D' : '#F4F1E8'}">${r.place}.</span><span style="flex:1">${esc(p.name)}</span>
-            <span class="st">${r.kos} KO · ${r.damage}%</span></div>`;
+            <span class="st">${r.wave !== undefined ? `${r.kos} BESIEGT` : `${r.kos} KO · ${r.damage}%`}</span></div>`;
         })
         .join('');
-      stageEl.innerHTML = `<div class="px" style="font-size:36px">ERGEBNIS</div><div style="display:flex;flex-direction:column;gap:6px;width:100%;align-items:center">${rows}</div>
+      const r0 = s.results?.[0];
+      const invHead = r0?.wave !== undefined ? `<div class="px" style="font-size:22px;color:${r0.won ? '#7CFF6B' : '#FF5A3D'}">${r0.won ? 'GESCHAFFT!' : 'ÜBERRANNT'} · ${r0.wave} WELLEN</div>` : '';
+      stageEl.innerHTML = `<div class="px" style="font-size:36px">ERGEBNIS</div>${invHead}<div style="display:flex;flex-direction:column;gap:6px;width:100%;align-items:center">${rows}</div>
         <p class="rg-txt">Oben: Nochmal (gleiche Spieler, gleiche Map) oder Zur Lobby.</p>`;
       return;
     }
@@ -431,6 +434,15 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         const f = status.get(p.id);
         const col = PLAYER_COLORS[p.slot].main;
         const pct = f?.pct ?? 0;
+        if (s.settings.mode === 'invasion') {
+          const hp = f?.hp ?? 0,
+            max = f?.maxHp || 100;
+          return `<div class="rg-card" style="box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col}">
+          <div class="px" style="color:${col};font-size:15px">P${p.slot + 1} <span style="color:#fff">${esc(p.name)}</span></div>
+          <div class="px" style="font-size:40px;line-height:1;color:${f?.down ? '#FF3B3B' : '#7CFF6B'}">${f?.down ? 'AM BODEN' : hp}</div>
+          <div style="height:8px;background:#2A2A3D"><div style="height:100%;width:${Math.round((hp / max) * 100)}%;background:#7CFF6B"></div></div>
+          <div class="px" style="font-size:13px;color:#A0A0C0">${f?.inv ? 'WELLE ' + f.inv.wave : ''}</div></div>`;
+        }
         const state = f?.state === 'out' ? 'RAUS' : f?.state === 'ko' ? `KO · ${f.respawnIn}s` : '';
         const lives = s.settings.mode === 'time' ? `<span class="px" style="font-size:16px">${(f?.score ?? 0) > 0 ? '+' : ''}${f?.score ?? 0} PKT</span>` : Array.from({ length: Math.min(9, f?.stocks ?? s.settings.lives) }, () => icon('heart', 14, '#F4F1E8')).join('');
         return `<div class="rg-card" style="box-shadow:0 -4px 0 0 ${col},0 4px 0 0 ${col},-4px 0 0 0 ${col},4px 0 0 0 ${col}">
@@ -1743,6 +1755,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     const s = st!;
     const set = s.settings;
     const time = set.mode === 'time';
+    const invMode = set.mode === 'invasion';
+    const iv = set.invasion;
     const effLimit = time && !set.timeLimit ? 120 : set.timeLimit; // wie am Beamer: Zeit-Modus ohne Limit = 2 Min.
     const suddenOk = effLimit > RULES.suddenMinLimit;
     const list = s.players.slice().sort((a, b) => a.slot - b.slot);
@@ -1783,27 +1797,46 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
       </section>
       <section class="rg-sec">
         ${head('MODUS', 'mode')}
-        ${seg('data-mode', [['stock', 'LEBEN'], ['time', 'ZEIT']], time ? 'time' : 'stock', 'Modus')}
+        ${seg('data-mode', [['stock', 'LEBEN'], ['time', 'ZEIT'], ['invasion', 'INVASION']], set.mode, 'Modus')}
         ${
-          time
+          invMode
+            ? `<div class="rg-txt">Koop gegen Wellen von Invasoren. Upgrades nach jeder Welle, Boss alle 5 Wellen. Bots spielen nicht mit.</div>
+        <div class="rg-row"><span class="name">Wellen</span></div>
+        ${seg('data-invw', INV_WAVES.map((w) => [String(w), w ? String(w) : '∞'] as [string, string]), String(iv.waves), 'Wellen')}
+        <div class="rg-row"><span class="name">Schwierigkeit</span></div>
+        ${seg('data-invd', [['easy', 'LEICHT'], ['normal', 'NORMAL'], ['hard', 'SCHWER']], iv.diff, 'Schwierigkeit')}
+        <div class="rg-row"><span class="name">Gegnermenge<small>Horde braucht einen schnellen Beamer (Test: #bb-check)</small></span></div>
+        ${seg('data-invh', [['few', 'WENIGE'], ['many', 'VIELE'], ['horde', 'HORDE']], iv.horde, 'Gegnermenge')}
+        ${sw('Kern verteidigen', 'inv:core', iv.core, { sub: iv.core ? 'Gegner wollen den Kern zerstören' : 'Nur überleben' })}
+        ${sw('Bau-Karten (echte Gegenstände)', 'inv:build', iv.build, { sub: 'Karton/Bilderrahmen aufstellen und nachzeichnen' })}
+        ${iv.build ? `<div class="rg-row"><span class="name">Bauzeit</span></div>${seg('data-invb', INV_BUILD_SECS.map((x) => [String(x), x + ' S'] as [string, string]), String(iv.buildSecs), 'Bauzeit')}` : ''}`
+            : time
             ? ''
             : `<div class="rg-row"><span class="name">Leben</span>
           ${iconBtn('data-lives="-1"', 'minus', 'Weniger Leben', '', 12)}<span class="rg-val">${set.lives}</span>${iconBtn('data-lives="1"', 'plus', 'Mehr Leben', '', 12)}</div>`
         }
-        <div class="rg-row"><span class="name">${time ? 'Spieldauer' : 'Zeitlimit (optional)'}</span></div>
+        ${
+          invMode
+            ? ''
+            : `<div class="rg-row"><span class="name">${time ? 'Spieldauer' : 'Zeitlimit (optional)'}</span></div>
         ${seg('data-time', times, String(time && !set.timeLimit ? '' : set.timeLimit), time ? 'Spieldauer' : 'Zeitlimit')}
-        ${time && !set.timeLimit ? '<div class="rg-txt">Noch keine Dauer gewählt – es gelten 2 Minuten.</div>' : ''}
+        ${time && !set.timeLimit ? '<div class="rg-txt">Noch keine Dauer gewählt – es gelten 2 Minuten.</div>' : ''}`
+        }
         <div class="rg-row"><span class="name">Spritzer</span></div>
         ${seg('data-splat', [['blood', 'BLUT'], ['ketchup', 'KETCHUP'], ['off', 'AUS']], set.splatter, 'Spritzer')}
       </section>
-      <section class="rg-sec">
+      ${
+        invMode
+          ? ''
+          : `<section class="rg-sec">
         ${head('REGELN', 'rules')}
         ${sw('Teams (2 gegen 2: Rot/Blau)', 'teams', set.teams, { sub: teamInfo })}
         ${set.teams ? sw('Treffer im eigenen Team', 'ff', set.friendlyFire) : ''}
         ${sw('Items (Senf, Burger)', 'items', set.items)}
         ${sw('Final Smash (Ketchup-Flut)', 'final', set.finalSmash)}
         ${sw('Sudden Death (letzte Minute)', 'sd', set.suddenDeath, { disabled: suddenOk ? '' : 'braucht Zeitlimit' })}
-      </section>
+      </section>`
+      }
       ${can && st!.phase !== 'game' ? `<div class="rg-why2" role="note">Start nicht möglich: ${esc(can)}</div>` : ''}
       <section class="rg-sec">
         ${head('SPIEL')}
@@ -1962,11 +1995,15 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     q('[data-joinself]').forEach((b) => b.addEventListener('click', () => void openPlay()));
     q('[data-mode]').forEach((b) =>
       b.addEventListener('click', () => {
-        const m = b.dataset.mode as 'stock' | 'time';
+        const m = b.dataset.mode as 'stock' | 'time' | 'invasion';
         // Zeit-Modus braucht eine Dauer: ohne Auswahl 3 Min. vorschlagen
         client.emit('settings', m === 'time' && !s.settings.timeLimit ? { mode: m, timeLimit: RULES.timeLimits[1] } : { mode: m });
       }),
     );
+    q('[data-invw]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { invasion: { ...s.settings.invasion, waves: Number(b.dataset.invw) } })));
+    q('[data-invd]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { invasion: { ...s.settings.invasion, diff: b.dataset.invd as InvDiff } })));
+    q('[data-invh]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { invasion: { ...s.settings.invasion, horde: b.dataset.invh as InvHorde } })));
+    q('[data-invb]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { invasion: { ...s.settings.invasion, buildSecs: Number(b.dataset.invb) } })));
     q('[data-splat]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { splatter: b.dataset.splat as 'blood' | 'ketchup' | 'off' })));
     q('[data-lives]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { lives: s.settings.lives + Number(b.dataset.lives) })));
     q('[data-time]').forEach((b) => b.addEventListener('click', () => client.emit('settings', { timeLimit: Number(b.dataset.time) })));
@@ -2016,6 +2053,8 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
           client.emit('settings', { feel: { ...s.settings.feel, [key]: !feel[key] } });
           return;
         }
+        if (k === 'inv:core') client.emit('settings', { invasion: { ...s.settings.invasion, core: !s.settings.invasion.core } });
+        if (k === 'inv:build') client.emit('settings', { invasion: { ...s.settings.invasion, build: !s.settings.invasion.build } });
         if (k === 'calib') client.emit('settings', { calibration: !s.settings.calibration });
         if (k === 'sd') client.emit('settings', { suddenDeath: !s.settings.suddenDeath });
         if (k === 'teams') client.emit('settings', { teams: !s.settings.teams });

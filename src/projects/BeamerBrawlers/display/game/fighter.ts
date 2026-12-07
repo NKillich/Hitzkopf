@@ -58,7 +58,32 @@ export type GameEvent =
   | { type: 'final'; x: number; y: number; id: string }
   | { type: 'finalReady'; id: string }
   | { type: 'item'; x: number; y: number; id: string; kind: string }
-  | { type: 'heal'; x: number; y: number; id: string };
+  | { type: 'heal'; x: number; y: number; id: string }
+  // --- Invasion ---
+  | { type: 'invWave'; n: number; boss: boolean; final: boolean }
+  | { type: 'invCleared'; n: number }
+  | { type: 'invOver'; won: boolean; wave: number }
+  | { type: 'invBoss' }
+  | { type: 'invSpawn'; x: number; y: number; kind: string }
+  | { type: 'invHit'; x: number; y: number; dmg: number; crit: boolean }
+  | { type: 'invDie'; x: number; y: number; color: string; big: boolean; kind: string }
+  | { type: 'invHurt'; x: number; y: number; id: string; dmg: number }
+  | { type: 'invDown'; x: number; y: number; id: string }
+  | { type: 'invRevive'; x: number; y: number; id: string; by: string }
+  | { type: 'invCoreHit'; x: number; y: number; dmg: number }
+  | { type: 'invZap'; x1: number; y1: number; x2: number; y2: number }
+  | { type: 'invBoom'; x: number; y: number; r: number }
+  | { type: 'invSlam'; x: number; y: number }
+  | { type: 'invSummon'; x: number; y: number }
+  | { type: 'invHop'; x: number; y: number }
+  | { type: 'invWallHit'; x: number; y: number }
+  | { type: 'invBreak'; x: number; y: number }
+  | { type: 'invBuild'; x: number; y: number; kind: string }
+  | { type: 'invTurret'; x: number; y: number }
+  | { type: 'invPick' }
+  | { type: 'invSelect'; id: string }
+  | { type: 'invChosen'; id: string; card: string; rarity: string }
+  | { type: 'invBuildStart' };
 
 export type DodgeKind = 'roll' | 'spot' | 'air';
 
@@ -206,6 +231,11 @@ export class Fighter implements Body {
   lastHurt = -999;
   /** Punkte im Zeit-Modus */
   score = 0;
+  // --- Invasion: Lebenspunkte statt Prozent, liegt am Boden bis zur Wiederbelebung ---
+  hp = 0;
+  maxHp = 0;
+  down = false;
+  reviveT = 0;
 
   pct = 0;
   stocks: number;
@@ -234,7 +264,7 @@ export class Fighter implements Body {
   }
 
   get alive() {
-    return !this.out && this.koTimer <= 0;
+    return !this.out && this.koTimer <= 0 && !this.down;
   }
 
   /** Unverwundbar durch Ausweichen (Treffer gehen durch) */

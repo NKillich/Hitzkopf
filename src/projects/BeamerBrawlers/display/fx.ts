@@ -268,13 +268,108 @@ export class Fx {
         this.popup(WORLD.W / 2, 90, 'SUDDEN DEATH', '#FFFFFF', '#FF2E2E', 110, 0, 150);
         this.shake(KB.shakeMax, 40);
         break;
+      // --- Invasion ---
+      case 'invHit':
+        this.sparks(e.x, e.y, e.crit ? 6 : 3, e.crit ? 2.5 : 1.6);
+        if (e.crit) this.popup(e.x, e.y - 8 * s, `${e.dmg}!`, '#FFE14D', '#8A1020', 46, 0, 30);
+        else if (e.dmg >= 20) this.popup(e.x, e.y - 8 * s, String(e.dmg), '#FFFFFF', '#3A3A55', 34, 0, 24);
+        break;
+      case 'invDie':
+        this.burst(e.x, e.y, e.color, e.big ? 22 : 7, e.big ? 3 : 2);
+        if (e.big) {
+          this.add({ kind: 'ring', x: e.x, y: e.y, life: 18, size: 6 * s, grow: 2 * s, color: '#FFFFFF' });
+          this.shake(e.kind === 'boss' ? KB.shakeMax : 4, e.kind === 'boss' ? 40 : 10);
+        }
+        if (e.kind === 'boss') this.popup(WORLD.W / 2, 80, 'BOSS BESIEGT!', '#FFFFFF', '#FF3B3B', 120, -3, 150);
+        break;
+      case 'invHurt':
+        this.add({ kind: 'diamond', x: e.x, y: e.y, life: 8, size: 6 * s, grow: 0.8 * s, color: '#FF3B3B' });
+        this.popup(e.x, e.y - 14 * s, `−${e.dmg}`, '#FFFFFF', '#FF2E2E', 44, 0, 34);
+        this.shake(2, 6);
+        break;
+      case 'invDown':
+        this.burst(e.x, e.y - 6 * s, colorOf(e.id), 12, 2);
+        this.popup(e.x, e.y - 30 * s, 'AM BODEN!', '#FFFFFF', '#FF2E2E', 60, -4, 90);
+        this.shake(6, 16);
+        break;
+      case 'invRevive':
+        this.add({ kind: 'ring', x: e.x, y: e.y - 9 * s, life: 22, size: 4 * s, grow: 1.5 * s, color: '#7CFF6B' });
+        this.popup(e.x, e.y - 30 * s, 'WIEDER DA!', '#FFFFFF', '#2E9A3A', 56, 0, 70);
+        break;
+      case 'invCoreHit':
+        this.add({ kind: 'ring', x: e.x, y: e.y, life: 10, size: 3 * s, grow: 1 * s, color: '#6FF2FF' });
+        this.shake(2, 6);
+        break;
+      case 'invZap': {
+        const n = 6;
+        for (let i = 0; i <= n; i++) {
+          const k = i / n;
+          this.add({ kind: 'sq', x: e.x1 + (e.x2 - e.x1) * k + (Math.random() - 0.5) * 3, y: e.y1 + (e.y2 - e.y1) * k + (Math.random() - 0.5) * 3, life: 8, size: 2 * s, color: i % 2 ? '#6FF2FF' : '#FFFFFF' });
+        }
+        break;
+      }
+      case 'invBoom':
+        this.add({ kind: 'ring', x: e.x, y: e.y, life: 14, size: 4, grow: e.r / 12, color: '#FFE14D' });
+        this.sparks(e.x, e.y, 12, 3);
+        this.shake(4, 10);
+        break;
+      case 'invSlam':
+        this.dust(e.x, e.y, 14);
+        this.add({ kind: 'ring', x: e.x, y: e.y, life: 18, size: 8 * s, grow: 3 * s, color: '#FF3B3B' });
+        this.shake(KB.shakeMax, 24);
+        break;
+      case 'invSpawn':
+        this.add({ kind: 'ring', x: e.x, y: e.y, life: 10, size: 2 * s, grow: 0.7 * s, color: '#FF5A3D' });
+        break;
+      case 'invHop':
+        this.dust(e.x, e.y, 2);
+        break;
+      case 'invWallHit':
+        this.sparks(e.x, e.y, 3, 1.5);
+        break;
+      case 'invBreak':
+        this.burst(e.x, e.y, '#8A8AA0', 16, 3);
+        this.popup(e.x, e.y, 'KAPUTT!', '#FFFFFF', '#3A3A55', 50, 0, 50);
+        this.shake(5, 12);
+        break;
+      case 'invBuild':
+        this.add({ kind: 'ring', x: e.x, y: e.y, life: 24, size: 6 * s, grow: 1.8 * s, color: '#FFE14D' });
+        this.popup(e.x, e.y - 12 * s, 'GEBAUT!', '#FFFFFF', '#9A7E00', 56, 0, 70);
+        break;
+      case 'invCleared':
+        this.popup(WORLD.W / 2, WORLD.H / 2 - 20, 'WELLE GESCHAFFT!', '#FFFFFF', '#2E9A3A', 130, -3, 120);
+        break;
+      case 'invBoss':
+        this.popup(WORLD.W / 2, 70, 'BOSS!', '#FFFFFF', '#FF3B3B', 160, -5, 110);
+        this.shake(6, 30);
+        break;
     }
     void game;
   }
 
-  /** „GAME!“ zum Spielende */
-  gameOver() {
-    this.popup(WORLD.W / 2, WORLD.H / 2 - 10, 'GAME!', '#FFFFFF', '#FF2E2E', 220, -6, 140);
+  /** Funken in alle Richtungen */
+  sparks(x: number, y: number, n: number, speed: number) {
+    const s = this.scale;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.6 + Math.random() * speed) * s;
+      this.add({ kind: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 8 + Math.random() * 8, size: 2 * s, color: FIRE[Math.floor(Math.random() * 3)], drag: 0.86 });
+    }
+  }
+
+  /** Pixel-Stücke in einer Farbe (Gegner zerplatzt) */
+  burst(x: number, y: number, color: string, n: number, size: number) {
+    const s = this.scale;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.5 + Math.random() * 2.2) * s;
+      this.add({ kind: 'sq', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1 * s, life: 18 + Math.random() * 14, size: size * s, color: i % 4 === 0 ? '#FFFFFF' : color, grav: 0.12 * s, drag: 0.96 });
+    }
+  }
+
+  /** „GAME!“ zum Spielende (Invasion: eigener Text) */
+  gameOver(text = 'GAME!', shadow = '#FF2E2E') {
+    this.popup(WORLD.W / 2, WORLD.H / 2 - 10, text, '#FFFFFF', shadow, text.length > 6 ? 150 : 220, -6, 140);
     this.shake(KB.shakeMax, 30);
   }
 

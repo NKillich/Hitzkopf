@@ -8,6 +8,7 @@ import { drawFrame, frameAt, placeholderSheet, type CharacterData, type Sheet } 
 import type { Fighter, Projectile } from './game/fighter';
 import type { Game } from './game/game';
 import type { Fx } from './fx';
+import { drawInvasion } from './invRender';
 
 export type PlatformMode = 'hidden' | 'faint' | 'line' | 'editor';
 
@@ -75,7 +76,9 @@ export class Renderer {
       this.drawItems(game);
       for (const p of game.projectiles) this.drawProjectile(p, game.frame);
       ctx.restore();
+      if (game.inv) drawInvasion(ctx, game, game.inv, 'back');
       for (const f of game.fighters) this.drawFighter(f, game, charOf(f), opts.fighterAlpha ?? 1);
+      if (game.inv) drawInvasion(ctx, game, game.inv, 'front');
     }
     ctx.save();
     ctx.scale(K, K);
