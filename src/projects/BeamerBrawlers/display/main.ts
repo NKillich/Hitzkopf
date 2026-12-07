@@ -154,13 +154,13 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         const testers: FighterInfo[] = st.regie
           ? [{ id: REGIE_FIGHTER, name: 'TEST', slot: 0, color: PLAYER_COLORS[0].main, char: first }]
           : fighterInfos(st.hostId ? [st.hostId] : []);
-        game = new Game(st.map, testers, { lives: 99, timeLimit: 0, test: true });
+        game = new Game(st.map, testers, { lives: 99, timeLimit: 0, test: true, splatter: st.settings.splatter });
         fx.reset();
         fx.scale = game.scale;
         break;
       }
       case 'countdown':
-        game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit, sudden: st.settings.suddenDeath });
+        game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit, sudden: st.settings.suddenDeath, splatter: st.settings.splatter });
         fx.reset();
         fx.scale = game.scale;
         resultsSent = false;
@@ -169,7 +169,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         break;
       case 'game':
         if (!game) {
-          game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit, sudden: st.settings.suddenDeath });
+          game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit, sudden: st.settings.suddenDeath, splatter: st.settings.splatter });
           fx.scale = game.scale;
         }
         break;

@@ -1,6 +1,6 @@
-import { BLAST, FPS, KB, PROJECTILES, RULES, STAINS, WORLD } from '../../shared/config';
+import { BLAST, CRACKS, FPS, KB, PROJECTILES, RULES, STAINS, WORLD, type SplatterMode } from '../../shared/config';
 import { AUTO_LAVA, fanAccel, fanActive, FAN_VEC, lavaLevel, moverFactor, sawPoint, type Lava } from '../../shared/hazards';
-import { resolveSpawns, toSegments, type MapBox, type MapData, type Segment } from '../../shared/map';
+import { floorYAt, resolveSpawns, toSegments, type MapBox, type MapData, type Segment } from '../../shared/map';
 import { PHYS } from '../../shared/config';
 import type { FighterStatus, ResultRow } from '../../shared/protocol';
 import { Fighter, resetLedges, type FighterInfo, type GameEvent, type Projectile } from './fighter';
@@ -13,6 +13,8 @@ export interface GameOptions {
   test?: boolean;
   /** Sudden Death in der letzten Minute (Standard: an) */
   sudden?: boolean;
+  /** Spritzer bei Treffern (Standard: Blut) */
+  splatter?: SplatterMode;
 }
 
 interface MoverState {
@@ -31,11 +33,20 @@ interface MoverState {
 export interface Stain {
   x: number;
   y: number;
-  kind: 'ketchup' | 'gherkin';
+  kind: 'ketchup' | 'gherkin' | 'blood';
   /** 'floor' liegt flach, 'wall' klebt seitlich (side = Richtung der Wand) */
   surface: 'floor' | 'wall';
   side: number;
   size: number;
+  born: number;
+}
+
+/** Riss in einer Plattform (nur Optik) */
+export interface Crack {
+  x: number;
+  y: number;
+  size: number;
+  seed: number;
   born: number;
 }
 
@@ -57,6 +68,7 @@ export class Game {
   frame = 0;
   /** Flecken auf Boden/Wand (verschwinden nach `STAINS.life` Frames) */
   stains: Stain[] = [];
+  cracks: Crack[] = [];
   fighters: Fighter[] = [];
   inputs = new Map<string, PlayerInput>();
   projectiles: Projectile[] = [];
@@ -148,6 +160,7 @@ export class Game {
     const frame = this.frame;
     const emit = (e: GameEvent) => this.events.push(e);
     const spawnProj = (p: Projectile) => this.projectiles.push(p);
+    const ev0 = this.events.length;
 
     this.checkSuddenDeath(emit);
     this.stepMovers();
@@ -170,6 +183,46 @@ export class Game {
     this.stepHazards(frame, emit);
     this.checkBlastZones(emit);
     this.checkEnd();
+    for (let i = ev0; i < this.events.length; i++) {
+      const e = this.events[i];
+      if (e.type === 'land' && e.hard) this.addCrack(e.x, e.y, 1, frame);
+    }
+    this.cracks = this.cracks.filter((c) => frame - c.born < CRACKS.life);
+  }
+
+  private addCrack(x: number, y: number, size: number, frame: number) {
+    this.cracks.push({ x, y, size: size * this.scale, seed: (frame * 31 + Math.round(x)) % 997, born: frame });
+    while (this.cracks.length > CRACKS.max) this.cracks.shift();
+  }
+
+  /** Spritzer an Boden und Wand, wenn jemand getroffen wird */
+  private bleed(d: Fighter, ground: Segment | null, dir: number, dmg: number, strong: boolean, frame: number, forceKetchup = false) {
+    const mode = this.opts.splatter ?? 'blood';
+    if (mode === 'off' && !forceKetchup) return;
+    const kind: Stain['kind'] = forceKetchup || mode === 'ketchup' ? 'ketchup' : 'blood';
+    const s = this.scale;
+    const j = (frame * 13 + Math.round(d.x)) % 5;
+    const size = Math.min(7, 2 + dmg * 0.3) * s;
+    if (ground && !ground.moving) {
+      const fy = floorYAt(ground, d.x);
+      if (fy !== null) {
+        this.stains.push({ x: d.x + (j - 2) * s, y: fy, kind, surface: 'floor', side: 0, size, born: frame });
+        if (strong) this.stains.push({ x: d.x + (3 + j) * dir * s, y: fy, kind, surface: 'floor', side: 0, size: size * 0.5, born: frame });
+      }
+    }
+    if (strong) {
+      const cy = d.y - d.h / 2;
+      for (const seg of this.segs) {
+        if (Math.abs(seg.y2 - seg.y1) <= Math.abs(seg.x2 - seg.x1) || seg.moving) continue;
+        const wx = seg.x1;
+        if ((wx - d.x) * dir <= 0 || Math.abs(wx - d.x) > 26 * s) continue;
+        if (cy < Math.min(seg.y1, seg.y2) || cy > Math.max(seg.y1, seg.y2)) continue;
+        this.stains.push({ x: wx, y: cy, kind, surface: 'wall', side: dir, size: size * 0.9, born: frame });
+        this.stains.push({ x: wx, y: cy + (4 + j) * s, kind, surface: 'wall', side: dir, size: size * 0.4, born: frame });
+        break;
+      }
+    }
+    while (this.stains.length > STAINS.max) this.stains.shift();
   }
 
   // -------------------------------------------------------------------
@@ -353,7 +406,10 @@ export class Game {
         act.hit.add(d);
         const frontal = act.kind === 'jab' || act.kind === 'smash';
         const dir = frontal ? a.facing : d.x >= a.x ? 1 : -1;
+        const g0 = d.ground;
         const r = d.takeHit(a, m.damage, m.angle, m.kbBase, m.kbGrowth, dir, act.mult, frame);
+        this.bleed(d, g0, dir, r.dmg, r.kb >= 6 || act.kind === 'smash', frame);
+        if (act.kind === 'smash' && g0 && !g0.moving) this.addCrack(d.x, floorYAt(g0, d.x) ?? d.y, 1.6, frame);
         const lag = act.kind === 'smash' ? Math.min(KB.hitlagMax + 4, r.hitlag + Math.round(act.charge * 6)) : r.hitlag;
         a.hitlag = d.hitlag = lag;
         emit({
@@ -406,9 +462,11 @@ export class Game {
         if (d === p.owner || !d.alive || d.invuln > 0) continue;
         if (!overlap(box, d.hurtbox())) continue;
         const dir = Math.sign(p.vx) || p.dir;
+        const g0 = d.ground;
         const r = d.takeHit(p.owner, def.damage, def.angle, def.kbBase, def.kbGrowth, dir, 1, frame);
         d.hitlag = Math.max(2, r.hitlag - 2);
         p.dead = true;
+        this.bleed(d, g0, dir, r.dmg, r.kb >= 6, frame, p.kind === 'hotdog');
         emit({ type: 'hit', x: p.x, y: p.y, dmg: r.dmg, kb: r.kb, attacker: p.owner.id, defender: d.id, strong: r.kb >= 6, projectile: true });
         break;
       }

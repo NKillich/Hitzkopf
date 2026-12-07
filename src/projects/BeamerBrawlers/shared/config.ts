@@ -237,7 +237,17 @@ export interface WeaponDef {
 /** Flecken (Ketchup/Gurke) */
 export const STAINS = {
   life: 1200, // Frames (20 s)
-  max: 36,
+  max: 60,
+} as const;
+
+/** Spritzer bei Treffern: Blut (gedämpftes Rot), Ketchup oder aus */
+export type SplatterMode = 'blood' | 'ketchup' | 'off';
+export const SPLATTER_MODES: readonly SplatterMode[] = ['blood', 'ketchup', 'off'];
+
+/** Risse in Plattformen (nur Optik) */
+export const CRACKS = {
+  life: 420, // Frames (7 s)
+  max: 12,
 } as const;
 
 /** Eine Figur aus character.json (alle Werte optional bis auf id/name). */

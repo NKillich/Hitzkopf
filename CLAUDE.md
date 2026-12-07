@@ -929,4 +929,7 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Eigene Physik (60 Hz, Welt 480 × 270, gezeichnet ×4), Balancing zentral in `shared/config.ts`, Tests `npm test`, Typprüfung `npm run typecheck:brawlers`.
 - Figuren statisch in `public/beamer-brawlers/characters/<id>/character.json` + Eintrag in `index.json` (optional Sprite-Sheet). **Aktuell wählbar: nur „Ketchup Kid“** (Tube als Waffe, `weapon` in character.json, Hot-Dog-Projektil mit Flecken `Game.stains`);
   die 8 alten Platzhalter-Ordner liegen unverändert da, stehen nur nicht in `index.json`. Waffen für andere Figuren später über `weapon.moves`.
+- **Optik (Paket D):** Treffer hinterlassen Spritzer auf Boden/Wand (`Game.bleed`, Regie-Schalter `settings.splatter` Blut/Ketchup/Aus, Standard Blut;
+  Hot Dog immer Ketchup), harte Landungen und Smash-Treffer machen kurze Risse in der Plattform (`Game.cracks`, nur Optik), Plattformlinien im Modus
+  „Plattformen zeigen“ bekommen einen vorgezeichneten Lichtrand (`Renderer.drawGlow`). Szene-Modus (eigene Hintergründe/Themes) ist noch offen.
 - Keine Namen/Grafiken/Sounds von Nintendo/Smash oder Broforce – nur die Mechanik ist Vorbild. Sounds per WebAudio erzeugt.
