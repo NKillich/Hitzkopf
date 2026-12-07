@@ -79,6 +79,7 @@ export class Room {
     const clean = cleanName(name);
     const existing = id ? this.get(id) : undefined;
     if (existing) {
+      this.fixFigures();
       existing.connected = true;
       if (clean) existing.name = clean;
       else existing.name = this.nameOf(existing.figure) || existing.name;
@@ -105,6 +106,18 @@ export class Room {
     this.players.sort((a, b) => a.slot - b.slot);
     this.onChange();
     return { ok: true, player };
+  }
+
+  /** Figuren, die es nicht (mehr) gibt (z. B. abgeschaltetes Ketchup Kid in einer gespeicherten Lobby), durch freie ersetzen */
+  fixFigures() {
+    const figs = this.figures();
+    if (!figs.length) return;
+    for (const p of this.players) {
+      if (figs.includes(p.figure)) continue;
+      const used = new Set(this.players.map((q) => q.figure));
+      p.figure = figs.find((f) => !used.has(f)) ?? figs[0];
+      if (!p.bot) p.name = this.nameOf(p.figure) || p.name;
+    }
   }
 
   disconnect(id: string) {

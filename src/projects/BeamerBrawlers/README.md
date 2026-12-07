@@ -137,10 +137,10 @@ beim Rennen, Springen oder Fallenlassen (runter) kann man abspringen.
 | ANGRIFF + runter | Feger am Boden |
 | ANGRIFF halten (+ hoch/runter) | Smash aufladen (seitlich, Up-Smash, Down-Smash; bis ~1 s, ×1,5) |
 | ANGRIFF in der Luft | neutral / vorne / hinten / oben (Uair) / unten (Stampfer) |
-| SPEZIAL | Hot Dog (Projektil) – bei voller Leiste **Final Smash** „Ketchup-Flut“ |
+| SPEZIAL | Feuerball (Projektil). Nur mit Tube (Ketchup Kid, abgeschaltet): Hot Dog, bei voller Leiste **Final Smash** „Ketchup-Flut“ |
 | SPEZIAL + seitlich | Ausfall nach vorn (einmal pro Luftaufenthalt) |
 | SPEZIAL + hoch | Recovery, einmal pro Luftaufenthalt, danach hilflos |
-| SPEZIAL + runter | Ketchup-Pfütze (Gegner rutschen aus, max. 3) |
+| SPEZIAL + runter | wie SPEZIAL. Nur mit Tube: Ketchup-Pfütze (Gegner rutschen aus, max. 3) |
 | SCHILD halten | Blocken (Blase schrumpft, bei 0 bricht sie → betäubt) |
 | SCHILD + ANGRIFF | Greifen; dann ANGRIFF = Schläge, Richtung = Wurf (vor/zurück/hoch/runter) |
 | SCHILD + seitlich / runter | Rolle / Ausweichen auf der Stelle (kurz unverwundbar) |

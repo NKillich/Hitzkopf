@@ -1,8 +1,29 @@
 {
-  "note": "Neue Figur: Ordner mit character.json anlegen und hier eintragen. sprites: true, wenn sprites.png + sprites.json im Ordner liegen. Die Ordner niklas, marie, tobi, jonas, lea, kai, rudi, sophie sind noch da – zum Wiederholen einfach hier eintragen.",
+  "note": "Neue Figur: Ordner mit character.json anlegen und hier eintragen. sprites: true, wenn sprites.png + sprites.json im Ordner liegen. Alle Figuren sind gleich stark (nur das Aussehen unterscheidet sich). Ketchup Kid (Ordner ketchupkid, mit Tube, Pfütze und Final Smash) ist abgeschaltet – zum Zurückholen hier eintragen.",
   "characters": [
     {
-      "id": "ketchupkid"
+      "id": "niklas"
+    },
+    {
+      "id": "marie"
+    },
+    {
+      "id": "tobi"
+    },
+    {
+      "id": "jonas"
+    },
+    {
+      "id": "lea"
+    },
+    {
+      "id": "kai"
+    },
+    {
+      "id": "rudi"
+    },
+    {
+      "id": "sophie"
     }
   ]
 }

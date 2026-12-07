@@ -911,7 +911,8 @@ export class Fighter implements Body {
           if (!this.ground) this.usedSide = true;
           this.start('sspecial');
         }
-      } else if (dir === 'down') {
+      } else if (dir === 'down' && this.char.weapon) {
+        // Ketchup-Pfütze gibt es nur mit Tube (Ketchup Kid); andere Figuren schießen normal
         this.start('dspecial');
       } else if (this.finalReady) {
         this.start('final');
