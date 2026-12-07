@@ -1,7 +1,7 @@
 import '../common/base.css';
 import './play.css';
 import { RULES } from '../shared/config';
-import { PLAYER_COLORS, type FighterStatus, type RoomState } from '../shared/protocol';
+import { PLAYER_COLORS, type FighterStatus, type HostCommand, type RoomState } from '../shared/protocol';
 import { figureImage, loadCharacters } from '../common/figure';
 import { icon, SLOT_SYMBOL } from '../common/icons';
 import { esc, newPlayerId, save, store } from '../common/net';
@@ -17,6 +17,9 @@ let initialCode = '';
 let goBack: () => void = () => {};
 let app: App;
 let pid = '';
+/** Gesetzt, wenn die Regie diese Ansicht öffnet: der Host spielt mit und steuert über die Regie-Verbindung. */
+let hostCmd: ((cmd: HostCommand) => void) | null = null;
+let onJoined: ((id: string) => void) | null = null;
 let joinError = '';
 let joining = false;
 let current: Screen | null = null;
@@ -28,6 +31,10 @@ export interface PlayOptions {
   onBack: () => void;
   /** Regie auf demselben Handy: Knopf „Zur Regie“ */
   onRegie?: () => void;
+  /** Host spielt mit: Befehle (Start, Nochmal …) laufen über die Regie-Verbindung; Beitreten passiert sofort */
+  hostCmd?: (cmd: HostCommand) => void;
+  /** Beigetreten (eigene Spieler-ID steht fest) */
+  onJoined?: (id: string) => void;
 }
 
 /** Neu zeichnen (z. B. wenn die Regie die Spieler-Ansicht wieder einblendet) */
@@ -46,11 +53,13 @@ export function start(el: HTMLElement, opts: PlayOptions): () => void {
     <div id="bb-rotate" class="px"><div class="rot-icon"></div><div>HANDY DREHEN</div>
       <div class="tx" style="font-size:15px;color:#a0a0c0;font-weight:600">Controller und Editor laufen im Querformat.</div></div>
     <div id="bb-flash"></div><div id="bb-toast" class="px"></div>
-    ${opts.onRegie ? `<button type="button" class="bb-toregie px" aria-label="Zur Regie" title="Zur Regie">${icon('back', 12, '#0B0B12')}REGIE</button>` : ''}`;
+    ${opts.onRegie ? `<button type="button" class="bb-toregie px" aria-label="Zur Regie" title="Zur Regie">${icon('crown', 14, '#0B0B12')}REGIE</button>` : ''}`;
   el.querySelector('.bb-toregie')?.addEventListener('click', () => opts.onRegie?.());
   root = el.querySelector<HTMLElement>('#bb-app')!;
   initialCode = (opts.code ?? '').toUpperCase().slice(0, 4);
   goBack = opts.onBack;
+  hostCmd = opts.hostCmd ?? null;
+  onJoined = opts.onJoined ?? null;
   joinError = '';
   joining = false;
   current = null;
@@ -148,7 +157,7 @@ export function start(el: HTMLElement, opts: PlayOptions): () => void {
 
   // Automatisch wieder beitreten (Seite neu geladen / gleicher Raum)
   const code = initialCode || store('bb_code', '');
-  if (code && store('bb_code', '') === code) connectAndJoin(code, '');
+  if (code && (hostCmd || store('bb_code', '') === code)) connectAndJoin(code, '');
   else render();
 
   const onDbl = (e: Event) => e.preventDefault();
@@ -160,6 +169,8 @@ export function start(el: HTMLElement, opts: PlayOptions): () => void {
   document.addEventListener('contextmenu', onCtx);
 
   return () => {
+    hostCmd = null;
+    onJoined = null;
     client.close();
     current?.destroy?.();
     current = null;
@@ -206,6 +217,7 @@ function emitJoin() {
     app.state = r.state!;
     if (first) app.view = app.player()?.ready ? 'room' : 'figure';
     render();
+    onJoined?.(app.me);
   });
 }
 
@@ -493,7 +505,14 @@ function roomScreen(): Screen {
           ${canStart ? `<p class="hint" style="text-align:center">${esc(canStart)}</p>` : ''}
           <button class="btn-main" data-start ${canStart ? 'disabled' : ''}>${icon('play', 30, canStart ? '#5A5A78' : '#0B0B12')}<span>Start!</span></button>
         </div>`
-          : `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-shadow:0 -3px 0 0 #2A2A3D,0 3px 0 0 #2A2A3D,-3px 0 0 0 #2A2A3D,3px 0 0 0 #2A2A3D;margin:3px;padding:28px">
+          : hostCmd
+            ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:4px">
+          <div class="label" style="display:flex;align-items:center;gap:6px">${icon('crown', 14, '#FFE14D')}DU BIST HOST</div>
+          ${canStart ? `<p class="hint" style="text-align:center">${esc(canStart)}</p>` : ''}
+          <button class="btn-main" data-hoststart ${canStart ? 'disabled' : ''}>${icon('play', 30, canStart ? '#5A5A78' : '#0B0B12')}<span>Spiel starten</span></button>
+          <button class="btn-sec" data-toregie style="height:52px;display:flex;align-items:center;justify-content:center;gap:8px">${icon('crown', 16, '#FFE14D')}Regie: Map &amp; Regeln</button>
+        </div>`
+            : `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-shadow:0 -3px 0 0 #2A2A3D,0 3px 0 0 #2A2A3D,-3px 0 0 0 #2A2A3D,3px 0 0 0 #2A2A3D;margin:3px;padding:28px">
           ${icon('crown', 40, '#FFE14D')}<div class="px blink" style="font-size:26px">WARTE AUF HOST …</div>
           <div style="font-size:15px;color:#A0A0C0;text-align:center">${
             !st.regieClaimed
@@ -516,6 +535,11 @@ function roomScreen(): Screen {
     );
     el.querySelectorAll<HTMLElement>('[data-time]').forEach((b) => b.addEventListener('click', () => app.socket.emit('settings', { timeLimit: Number(b.dataset.time) })));
     el.querySelector('[data-map]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'editor', open: true }));
+    el.querySelector('[data-hoststart]')?.addEventListener('click', () => {
+      keepAwake();
+      hostCmd?.({ type: 'start' });
+    });
+    el.querySelector('[data-toregie]')?.addEventListener('click', () => app.onRegie?.());
     el.querySelector('[data-start]')?.addEventListener('click', () => {
       keepAwake();
       app.socket.emit('cmd', { type: 'start' });
@@ -548,7 +572,7 @@ function endScreen(): Screen {
       const me = app.player();
       const rows = st.results ?? [];
       const mine = rows.find((r) => r.id === app.me);
-      const host = app.isHost();
+      const host = app.isHost() || !!hostCmd;
       el.className = 'landscape tx';
       el.innerHTML = `<div style="position:absolute;inset:0;display:flex;gap:28px;padding:20px calc(24px + env(safe-area-inset-right)) 16px calc(24px + env(safe-area-inset-left))">
         <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px">
@@ -582,8 +606,9 @@ function endScreen(): Screen {
           }
         </div></div>`;
       wireCtrlSwitch(el);
-      el.querySelector('[data-again]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'again' }));
-      el.querySelector('[data-lobby]')?.addEventListener('click', () => app.socket.emit('cmd', { type: 'lobby' }));
+      const send = (cmd: HostCommand) => (hostCmd ? hostCmd(cmd) : app.socket.emit('cmd', cmd));
+      el.querySelector('[data-again]')?.addEventListener('click', () => send({ type: 'again' }));
+      el.querySelector('[data-lobby]')?.addEventListener('click', () => send({ type: 'lobby' }));
     },
     true,
   );

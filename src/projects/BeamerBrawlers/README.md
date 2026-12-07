@@ -24,6 +24,10 @@ Startseite → Party & Quiz → **Beamer Brawlers** → **SPIEL ERSTELLEN** („
 4. Host-Handy weg (Akku, Seite zu)? Der Platz bleibt **2 Minuten** reserviert (gleiches Handy koppelt automatisch neu),
    danach zeigt der Beamer wieder den Start-QR.
 5. **Spiel beenden** (Regie → RUNDE → SPIEL): alle Handys werden getrennt, der Beamer zeigt wieder den Start-QR.
+6. **Host spielt mit:** gelber Knopf **SPIELEN** in der Regie-Kopfzeile → eigener Controller (tritt sofort bei), Knopf **REGIE**
+   führt zurück. Im Controller-Warteraum hat der Host „Spiel starten“. Fehlt nur noch die eigene Figur, heißt START in der Regie
+   „FIGUR WÄHLEN“. Beim Spielstart springt das Handy in den Controller, nach dem Spiel (4 s) bzw. beim Abbruch zurück zur Regie.
+   Am Beamer trägt der Host-Spieler eine Krone, die Lobby zeigt „NAME RICHTET EIN …“.
 
 **Regie (mobile-first):** Handy quer ist das Hauptgerät, ab 1100 px Breite dasselbe Layout großzügiger (Laptop).
 - Kopfzeile in einer Reihe: Zurück, Map-Name, Raumcode · Status (LIVE AN DER WAND / LOBBY / TESTLAUF / KEIN BEAMER) ·

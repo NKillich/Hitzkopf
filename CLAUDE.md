@@ -915,6 +915,9 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   besetzt → Fehler `HOST`, „Als Spieler beitreten“). **Regie** (`regie/`) = Host, ist kein Spieler; kein Handy-Host mehr (`isHost` nur Regie).
   Kopplung: Beamer `bb_regie` {id, token, code}, Handy `bb_regie_cred`. Host weg → Platz bleibt `NET.hostGraceMs` (2 Min.), dann
   `room.release()`. „Spiel beenden“ (`cmd end`) → Ereignis `ended` an alle, `room.endGame()`; Rauswurf → `kicked` (Handy tritt nicht neu bei).
+  Host spielt mit: Regie öffnet `play/main` als Ebene mit `hostCmd` (Befehle über die Regie-Verbindung, sofort beitreten) und meldet
+  den eigenen Spieler per `cmd me` → `RoomState.hostId` (nur Anzeige: Krone, „NAME RICHTET EIN …“); Countdown → Controller, Ergebnis/Abbruch → Regie.
+  Beamer-Start/Lobby nach Design-Canvas (mittig QR + „Scannen & Host werden“, OK nur als kleine Zeile).
   Menü in `BeamerBrawlers.jsx`: Spiel erstellen (Host/Beamer) / Spiel beitreten. Testseite `#bb-check` (`check/`). Testfigur der Regie = Spieler-ID `regie`.
   Mikrofon-Freigabe am Beamer (`net/lan.ts`) gibt die echte WLAN-Adresse frei; VPN im Browser/Handy blockiert WebRTC.
   Firestore nur für den Verbindungsaufbau (`bbSignal`: `room_CODE`, `peer_CODE_PID`) und Maps (`bbMaps`, Dok.-ID `bbmap_<slug>`).

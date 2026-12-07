@@ -201,6 +201,20 @@ body.bb-regie-on .bbx {
 .bbx.bbx .rg-btn.main:hover:not(:disabled) {
   background: #ff5555;
 }
+.bbx.bbx .rg-btn.rg-play {
+  background: #ffe14d;
+  color: #0b0b12;
+  box-shadow: 0 -3px 0 0 #ffe14d, 0 3px 0 0 #ffe14d, -3px 0 0 0 #ffe14d, 3px 0 0 0 #ffe14d;
+}
+.bbx.bbx .rg-btn.rg-play:hover {
+  background: #fff07a;
+}
+/* Handy quer: nur das Symbol, die Kopfzeile ist schmal */
+@media (max-width: 1099px) {
+  .bbx.bbx .rg-play-t {
+    display: none;
+  }
+}
 .bbx.bbx .rg-btn.on {
   background: var(--text);
   color: var(--ink);

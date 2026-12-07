@@ -36,21 +36,16 @@ export function badge(slot: number, size = 40, withSym = true) {
 //  Start: noch kein Host – wer den QR-Code zuerst scannt, wird Host
 // ---------------------------------------------------------------------
 export function startHtml(_st: RoomState, qr: string, needOk: boolean): string {
-  const big = qr.replace(/width="380" height="380"/, 'width="560" height="560"');
+  const big = qr.replace(/width="380" height="380"/, 'width="420" height="420"');
   return `
-  <div class="abs" style="left:96px;top:60px">
-    <div class="abs burst-red" style="left:760px;top:-60px;width:260px;height:260px"></div>
-    <div class="abs burst-yellow" style="left:815px;top:-5px;width:150px;height:150px"></div>
-    <div class="px rel" style="font-size:84px;line-height:1;letter-spacing:10px">BEAMER</div>
-    <div class="px rel" style="font-size:200px;line-height:.9;text-shadow:8px 8px 0 #FF3B3B,16px 16px 0 #8A1020">BRAWLERS</div>
+  <div class="abs" style="left:0;top:64px;width:1920px;display:flex;flex-direction:column;align-items:center">
+    <div class="px" style="font-size:50px;line-height:1;letter-spacing:12px;margin-left:12px">BEAMER</div>
+    <div class="px" style="font-size:128px;line-height:1;margin-top:14px;text-shadow:6px 6px 0 #FF3B3B,12px 12px 0 #8A1020">BRAWLERS</div>
   </div>
-  <div class="abs" style="left:100px;top:500px;display:flex;flex-direction:column;gap:22px">
-    <span class="px" style="font-size:88px;line-height:1">SCANNEN =</span>
-    <span class="px" style="font-size:88px;line-height:1;color:#FFE14D">HOST WERDEN →</span>
-  </div>
-  <div class="abs" style="left:1240px;top:250px;width:600px;height:600px;background:#fff;display:flex;align-items:center;justify-content:center">${big}</div>
-  <div class="abs px" style="left:1190px;top:205px;background:#FF3B3B;color:#000;font-size:44px;padding:8px 18px;transform:rotate(-6deg)">SPIEL STARTEN!</div>
-  ${needOk ? `<button type="button" id="bb-ok" class="px bb-ok" autofocus>OK DRÜCKEN: VOLLBILD + TON</button>` : ''}`;
+  <div class="abs" style="left:735px;top:365px;width:450px;height:450px;background:#fff;display:flex;align-items:center;justify-content:center">${big}</div>
+  <div class="abs px" style="left:0;top:868px;width:1920px;display:flex;align-items:center;justify-content:center;gap:20px;font-size:46px">
+    ${icon('crown', 44, '#FFE14D')}SCANNEN &amp; HOST WERDEN</div>
+  ${needOk ? `<button type="button" id="bb-ok" class="px bb-ok" autofocus>OK = VOLLBILD + TON</button>` : ''}`;
 }
 
 // ---------------------------------------------------------------------
@@ -59,37 +54,31 @@ export function startHtml(_st: RoomState, qr: string, needOk: boolean): string {
 export function lobbyHtml(st: RoomState, chars: Map<string, CharacterData>, qr: string): string {
   const players = st.players;
   const connected = players.filter((p) => p.connected);
+  const host = players.find((p) => p.id === st.hostId);
   const allReady = connected.length > 0 && connected.every((p) => p.ready);
-  let status = 'CODE SCANNEN!';
-  if (connected.length) status = allReady ? 'WARTE AUF HOST' : 'WARTE AUF SPIELER';
+  const who = host ? esc(host.name) : 'HOST';
+  const status = !st.regie
+    ? `<span class="blink" style="color:#FF5A3D">HOST IST WEG …</span>`
+    : allReady
+      ? `<span>ALLE BEREIT – ${who} STARTET …</span>`
+      : `<span>${who} RICHTET EIN …</span>`;
   const slots = [0, 1, 2, 3]
     .map((slot) => {
       const p = players.find((q) => q.slot === slot);
-      return slotHtml(slot, p, p ? charOf(chars, p.figure) : undefined, false);
+      return slotHtml(slot, p, p ? charOf(chars, p.figure) : undefined, !!p && p.id === st.hostId);
     })
     .join('');
   return `
-  <div class="abs" style="left:96px;top:70px">
-    <div class="abs burst-red" style="left:760px;top:-60px;width:260px;height:260px"></div>
-    <div class="abs burst-yellow" style="left:815px;top:-5px;width:150px;height:150px"></div>
-    <div class="px rel" style="font-size:84px;line-height:1;letter-spacing:10px">BEAMER</div>
-    <div class="px rel" style="font-size:200px;line-height:.9;text-shadow:8px 8px 0 #FF3B3B,16px 16px 0 #8A1020">BRAWLERS</div>
+  <div class="abs" style="left:100px;top:96px">
+    <div class="px" style="font-size:40px;line-height:1;letter-spacing:9px">BEAMER</div>
+    <div class="px" style="font-size:108px;line-height:1;margin-top:10px;text-shadow:5px 5px 0 #FF3B3B,10px 10px 0 #8A1020">BRAWLERS</div>
   </div>
-  <div class="abs" style="left:100px;top:380px;display:flex;align-items:center;gap:24px">
-    <div class="blink" style="width:28px;height:28px;background:#FF3B3B"></div>
-    <span class="px" style="font-size:56px">${status}</span>
-    <span class="tx" style="font-size:34px;font-weight:600;color:#A0A0C0">${connected.length} / 4 Spieler da</span>
-  </div>
-  <div class="abs" style="left:1420px;top:52px;width:400px;height:400px;background:#fff;display:flex;align-items:center;justify-content:center">${qr}</div>
-  <div class="abs px" style="left:1340px;top:30px;background:#FF3B3B;color:#000;font-size:36px;padding:8px 16px;transform:rotate(-8deg)">SCAN MICH!</div>
-  <div class="abs px" style="left:1420px;top:474px;font-size:32px;color:#A0A0C0;letter-spacing:4px">RAUMCODE</div>
-  <div class="abs" style="left:1410px;top:512px;display:flex;gap:14px;transform:scale(.62);transform-origin:0 0">
-    ${st.code
-      .split('')
-      .map((ch) => `<div class="px frame-w" style="width:92px;height:116px;display:flex;align-items:center;justify-content:center;font-size:96px">${ch}</div>`)
-      .join('')}
-  </div>
-  ${regieBox(st)}
+  <div class="abs px" style="left:100px;top:384px;display:flex;align-items:center;gap:16px;font-size:34px;color:#A0A0C0">
+    ${icon('crown', 32, st.regie ? '#FFE14D' : '#FF5A3D')}${status}</div>
+  <div class="abs" style="left:1410px;top:70px;width:400px;height:400px;background:#fff;display:flex;align-items:center;justify-content:center">${qr}</div>
+  <div class="abs px" style="left:1410px;top:496px;width:400px;display:flex;align-items:baseline;justify-content:flex-end;gap:18px">
+    <span style="font-size:22px;color:#A0A0C0;letter-spacing:2px">CODE</span>
+    <span style="font-size:64px;line-height:1;letter-spacing:8px">${esc(st.code)}</span></div>
   ${slots}`;
 }
 
@@ -103,14 +92,6 @@ export function hudGhost(hud: HudSettings): string {
         <span class="px" style="font-size:${Math.round(38 * hud.size + 14)}px;color:${col}">P${r.slot + 1} · 0%</span></div>`;
     })
     .join('');
-}
-
-/** Host-Status: kleines Zeichen neben dem Raumcode. */
-function regieBox(st: RoomState): string {
-  const on = st.regie;
-  const col = on ? '#FFE14D' : '#FF5A3D';
-  return `<div class="abs px ${on ? '' : 'blink'}" style="left:1700px;top:530px;display:flex;align-items:center;gap:10px;font-size:30px;color:${col}">
-    ${icon('crown', 28, col)}${on ? 'HOST ✓' : 'HOST WEG'}</div>`;
 }
 
 /** Kleine Lobby unten rechts (während Editor/Test), damit man weiter beitreten kann. */
@@ -142,33 +123,21 @@ function miniLobby(st: RoomState, chars: Map<string, CharacterData>, qr: string)
 }
 
 function slotHtml(slot: number, p: PlayerInfo | undefined, c: CharacterData | undefined, isHost: boolean): string {
-  const left = 72 + slot * 452;
+  const left = 100 + slot * 430;
+  const box = (col: string) => `left:${left}px;top:586px;width:390px;height:414px;box-shadow:0 -6px 0 0 ${col},0 6px 0 0 ${col},-6px 0 0 0 ${col},6px 0 0 0 ${col}`;
   if (!p || !c) {
-    return `<div class="abs" style="left:${left}px;top:600px;width:420px;height:420px;box-shadow:0 -6px 0 0 #5A5A78,0 6px 0 0 #5A5A78,-6px 0 0 0 #5A5A78,6px 0 0 0 #5A5A78;display:flex;flex-direction:column;align-items:center">
-      <div class="px" style="align-self:stretch;height:64px;background:#1A1A28;color:#5A5A78;display:flex;align-items:center;gap:12px;padding:0 20px;font-size:40px">${icon(SLOT_SYMBOL[slot], 32, '#5A5A78')}P${slot + 1}</div>
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px">
-        <div class="blink">${icon('plus', 96, '#7A7A9A')}</div>
-        <div class="px" style="font-size:56px;color:#7A7A9A">FREI</div>
-        <div class="tx" style="font-size:30px;color:#8A8AA8;font-weight:600">Code scannen</div>
-      </div></div>`;
+    return `<div class="abs" style="${box('#4A4A66')};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px">
+      ${icon('plus', 96, '#5A5A78')}
+      <div class="px" style="display:flex;align-items:center;gap:10px;font-size:30px;color:#5A5A78">${icon(SLOT_SYMBOL[slot], 22, '#5A5A78')}P${slot + 1}</div></div>`;
   }
   const col = PLAYER_COLORS[slot].main;
-  const state = !p.connected
-    ? `<div class="px blink" style="font-size:32px;color:#FF5A3D">VERBINDUNG WEG …</div>`
-    : p.ready
-      ? `<div class="px" style="display:flex;align-items:center;gap:10px;font-size:32px">${icon('check', 30, '#fff')}BEREIT</div>`
-      : `<div class="px blink" style="font-size:32px;color:#A0A0C0">WÄHLT FIGUR …</div>`;
-  return `<div class="abs" style="left:${left}px;top:600px;width:420px;height:420px;box-shadow:0 -6px 0 0 ${col},0 6px 0 0 ${col},-6px 0 0 0 ${col},6px 0 0 0 ${col};display:flex;flex-direction:column;align-items:center">
-    <div class="px" style="align-self:stretch;height:64px;background:${col};color:#000;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:40px">
-      <span style="display:flex;align-items:center;gap:12px">${icon(SLOT_SYMBOL[slot], 32, '#000')}P${slot + 1}</span>
-      ${isHost ? `<span style="display:flex;align-items:center;gap:8px">${icon('crown', 34, '#000')}HOST</span>` : ''}
-    </div>
-    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end">
-      <img src="${figureImage(c, col, 9)}" width="144" height="180" alt="" style="image-rendering:pixelated">
-      <div style="width:220px;height:6px;background:${col};margin-top:4px"></div>
-    </div>
-    <div class="px" style="font-size:56px;line-height:1.1;margin-top:10px">${esc(p.name)}</div>
-    <div style="height:52px;display:flex;align-items:center">${state}</div>
+  const off = !p.connected;
+  return `<div class="abs" style="${box(col)}">
+    <div class="abs px" style="left:22px;top:20px;display:flex;align-items:center;gap:10px;font-size:28px;color:${col}">${icon(SLOT_SYMBOL[slot], 22, col)}P${slot + 1}</div>
+    <div class="abs" style="left:0;top:90px;width:390px;display:flex;justify-content:center;${off ? 'opacity:.35' : ''}">
+      <img src="${figureImage(c, col, 9)}" width="144" height="180" alt="" style="image-rendering:pixelated"></div>
+    <div class="abs px" style="left:0;top:320px;width:390px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:40px">
+      ${isHost ? icon('crown', 34, '#FFE14D') : ''}<span ${off ? 'class="blink" style="color:#FF5A3D"' : ''}>${esc(p.name)}</span></div>
   </div>`;
 }
 

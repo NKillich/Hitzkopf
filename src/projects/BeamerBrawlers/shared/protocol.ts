@@ -117,7 +117,9 @@ export type HostCommand =
   | { type: 'bot'; kind: BotKind }
   | { type: 'resetPct' }
   /** Spiel beenden: alle trennen, Host frei, Beamer zeigt wieder den Start-QR */
-  | { type: 'end' };
+  | { type: 'end' }
+  /** Eigener Spieler der Regie (Host spielt mit), null = nicht mehr */
+  | { type: 'me'; id: string | null };
 
 export interface MapListEntry {
   name: string;
