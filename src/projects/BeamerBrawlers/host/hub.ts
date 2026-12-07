@@ -69,6 +69,7 @@ export class Hub {
       this.room.hostId = saved.hostId ?? null;
       if (saved.settings) this.room.settings = { ...this.room.settings, ...saved.settings };
       if (saved.map) this.room.setMap(saved.map, false);
+      this.room.fixFigures();
       for (const p of this.room.players) if (!p.bot) this.room.disconnect(p.id);
     } else {
       const last = store<unknown>('bb_last_map', null);

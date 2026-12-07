@@ -136,7 +136,8 @@ export class Game {
     this.scale = map.scale || 1;
     for (const p of players) {
       const f = new Fighter(p, opts.test || opts.mode === 'time' ? 99 : opts.lives, this.scale);
-      f.finalEnabled = opts.finalSmash !== false;
+      // Final Smash „Ketchup-Flut“ gehört zur Tube (Ketchup Kid) – Figuren ohne Waffe haben keinen
+      f.finalEnabled = opts.finalSmash !== false && !!p.char.weapon;
       this.fighters.push(f);
       this.inputs.set(p.id, new PlayerInput());
     }

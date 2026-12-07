@@ -7,6 +7,8 @@ import type { FighterInfo } from '../display/game/fighter';
 import { Room } from '../host/rooms';
 
 const char = (id: string) => ({ ...DEFAULT_STATS, id, name: id.toUpperCase() });
+/** Figur mit Tube (wie Ketchup Kid): hat Pfütze und Final Smash */
+const tube = (id: string) => ({ ...char(id), weapon: { kind: 'tube' } });
 const map: MapData = {
   name: 't',
   scale: 1,
@@ -213,7 +215,7 @@ describe('Items, Pfütze, Final Smash, Wiedereinstieg', () => {
   });
 
   it('Ketchup-Pfütze lässt Gegner ausrutschen', () => {
-    const g = game([info(0), info(1)]);
+    const g = game([info(0, { char: tube('c0') }), info(1)]);
     run(g, 30);
     const [a, d] = g.fighters;
     a.facing = 1;
@@ -227,8 +229,19 @@ describe('Items, Pfütze, Final Smash, Wiedereinstieg', () => {
     expect(g.events.some((e) => e.type === 'trip')).toBe(true);
   });
 
-  it('Final Smash: Leiste füllt sich, Flut trifft', () => {
+  it('Figuren ohne Waffe: keine Pfütze, kein Final Smash', () => {
     const g = game([info(0), info(1)]);
+    run(g, 30);
+    const [a] = g.fighters;
+    expect(a.finalEnabled).toBe(false);
+    a.facing = 1;
+    hold(g, a.id, [0, 100, BTN.SPECIAL], 1);
+    hold(g, a.id, [0, 0, 0], 40);
+    expect(g.puddles.length).toBe(0);
+  });
+
+  it('Final Smash: Leiste füllt sich, Flut trifft', () => {
+    const g = game([info(0, { char: tube('c0') }), info(1)]);
     run(g, 30);
     const [a, d] = g.fighters;
     a.fs = FINAL.max;
@@ -265,5 +278,17 @@ describe('Raum: Bots und Einstellungen', () => {
     expect(r.settings.finalSmash).toBe(false);
     r.updateSettings({ mode: 'quatsch' as never });
     expect(r.settings.mode).toBe('time');
+  });
+
+  it('ersetzt abgeschaltete Figuren (gespeicherte Lobby) durch freie', () => {
+    const r = new Room('ABCD', () => {}, () => ['niklas', 'marie'], (id) => id.toUpperCase());
+    r.players = [
+      { id: 'aaaaaa', name: 'KETCHUP KID', slot: 0, figure: 'ketchupkid', ready: true, connected: false },
+      { id: 'bbbbbb', name: 'NIKLAS', slot: 1, figure: 'niklas', ready: true, connected: false },
+    ];
+    r.fixFigures();
+    expect(r.players[0].figure).toBe('marie');
+    expect(r.players[0].name).toBe('MARIE');
+    expect(r.players[1].figure).toBe('niklas');
   });
 });
