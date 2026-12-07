@@ -1,10 +1,11 @@
-import { BLAST, CRACKS, FPS, KB, PROJECTILES, RULES, STAINS, WORLD, type SplatterMode } from '../../shared/config';
+import { BLAST, CRACKS, FINAL, FPS, ITEMS, KB, PROJECTILES, PUDDLE, RULES, STAINS, WORLD, type GameMode, type SplatterMode } from '../../shared/config';
 import { AUTO_LAVA, fanAccel, fanActive, FAN_VEC, lavaLevel, moverFactor, sawPoint, type Lava } from '../../shared/hazards';
 import { floorYAt, resolveSpawns, toSegments, type MapBox, type MapData, type Segment } from '../../shared/map';
 import { PHYS } from '../../shared/config';
 import type { FighterStatus, ResultRow } from '../../shared/protocol';
 import { Fighter, resetLedges, type FighterInfo, type GameEvent, type Projectile } from './fighter';
 import { PlayerInput } from './input';
+import { botPacket } from './bots';
 
 export interface GameOptions {
   lives: number;
@@ -15,6 +16,35 @@ export interface GameOptions {
   sudden?: boolean;
   /** Spritzer bei Treffern (Standard: Blut) */
   splatter?: SplatterMode;
+  /** Leben (Standard) oder Zeit mit Punkten */
+  mode?: GameMode;
+  /** Treffer gegen das eigene Team */
+  friendlyFire?: boolean;
+  /** Items fallen vom Himmel */
+  items?: boolean;
+  /** Final Smash (Standard: an) */
+  finalSmash?: boolean;
+}
+
+/** Item auf dem Spielfeld */
+export interface Item {
+  id: number;
+  kind: 'senf' | 'burger';
+  x: number;
+  y: number;
+  vy: number;
+  landed: boolean;
+  born: number;
+}
+
+/** Pfütze (Spezial unten): Gegner rutschen beim Rennen aus */
+export interface Puddle {
+  x: number;
+  y: number;
+  w: number;
+  owner: string;
+  team: number;
+  born: number;
 }
 
 interface MoverState {
@@ -69,6 +99,11 @@ export class Game {
   /** Flecken auf Boden/Wand (verschwinden nach `STAINS.life` Frames) */
   stains: Stain[] = [];
   cracks: Crack[] = [];
+  items: Item[] = [];
+  puddles: Puddle[] = [];
+  private itemId = 0;
+  private nextItem: number = ITEMS.firstAt;
+  private seed = 12345;
   fighters: Fighter[] = [];
   inputs = new Map<string, PlayerInput>();
   projectiles: Projectile[] = [];
@@ -100,7 +135,8 @@ export class Game {
     this.spawns = resolveSpawns(map);
     this.scale = map.scale || 1;
     for (const p of players) {
-      const f = new Fighter(p, opts.test ? 99 : opts.lives, this.scale);
+      const f = new Fighter(p, opts.test || opts.mode === 'time' ? 99 : opts.lives, this.scale);
+      f.finalEnabled = opts.finalSmash !== false;
       this.fighters.push(f);
       this.inputs.set(p.id, new PlayerInput());
     }
@@ -109,7 +145,7 @@ export class Game {
       f.spawnAt(sp.x, sp.y, 0);
       f.facing = sp.x < WORLD.W / 2 ? 1 : -1;
     });
-    this.startCount = this.fighters.length;
+    this.startCount = this.fighters.filter((f) => !f.infinite).length;
   }
 
   private spawnFor(f: Fighter, i = f.slot) {
@@ -145,6 +181,35 @@ export class Game {
     return m ? { x: m.ox / WORLD.W, y: m.oy / WORLD.H } : null;
   }
 
+  /** Zufall, aber reproduzierbar (für Tests und gleiche Abläufe) */
+  rand(): number {
+    this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
+    return this.seed / 0x7fffffff;
+  }
+
+  /** Dürfen sich a und d treffen? (Teams ohne Eigentreffer) */
+  canHurt(a: Fighter, d: Fighter): boolean {
+    return a !== d && !(a.ally(d) && !this.opts.friendlyFire);
+  }
+
+  /** Prozent aller Computer-Spieler auf 0 (Regie-Knopf im Training) */
+  resetBotPct() {
+    for (const f of this.fighters) if (f.bot) f.pct = 0;
+  }
+
+  /** Boden direkt unter (x, y) – oder null, wenn darunter nichts ist */
+  floorBelow(x: number, y: number): { y: number; seg: Segment } | null {
+    let best: { y: number; seg: Segment } | null = null;
+    for (const seg of this.segs) {
+      if (seg.kind === 'wall') continue;
+      if (x < Math.min(seg.x1, seg.x2) || x > Math.max(seg.x1, seg.x2)) continue;
+      const fy = floorYAt(seg, x);
+      if (fy === null || fy < y - 2) continue;
+      if (!best || fy < best.y) best = { y: fy, seg };
+    }
+    return best;
+  }
+
   /** Spielzeit in Sekunden */
   get time(): number {
     return this.frame / FPS;
@@ -164,13 +229,14 @@ export class Game {
 
     this.checkSuddenDeath(emit);
     this.stepMovers();
+    for (const f of this.fighters) if (f.bot) this.inputs.get(f.id)!.apply(botPacket(f, this, frame), frame);
 
     for (const f of this.fighters) {
       if (f.koTimer > 0) {
         f.koTimer--;
         if (f.koTimer === 0) {
           const sp = this.spawnFor(f);
-          f.spawnAt(sp.x, sp.y, RULES.respawnInvuln, this.suddenDeath ? RULES.suddenPct : 0);
+          f.reviveAt(sp.x, sp.y, this.suddenDeath ? RULES.suddenPct : 0);
           emit({ type: 'respawn', x: sp.x, y: sp.y, id: f.id });
         }
         continue;
@@ -178,14 +244,18 @@ export class Game {
       f.update(this.inputs.get(f.id)!, frame, this.segs, spawnProj, emit);
     }
 
+    this.resolveGrabs(emit);
     this.resolveHits(frame, emit);
     this.updateProjectiles(frame, emit);
+    this.stepItems(frame, emit);
+    this.stepPuddles(frame, emit);
     this.stepHazards(frame, emit);
     this.checkBlastZones(emit);
     this.checkEnd();
     for (let i = ev0; i < this.events.length; i++) {
       const e = this.events[i];
       if (e.type === 'land' && e.hard) this.addCrack(e.x, e.y, 1, frame);
+      if (e.type === 'puddle') this.addPuddle(e, frame);
     }
     this.cracks = this.cracks.filter((c) => frame - c.born < CRACKS.life);
   }
@@ -393,6 +463,23 @@ export class Game {
     return true;
   }
 
+  // -------------------------------------------------------------------
+  //  Griff
+  // -------------------------------------------------------------------
+  private resolveGrabs(emit: (e: GameEvent) => void) {
+    for (const a of this.fighters) {
+      if (!a.alive || a.hitlag > 0 || a.holding) continue;
+      const gb = a.grabBox();
+      if (!gb) continue;
+      for (const d of this.fighters) {
+        if (!d.alive || !this.canHurt(a, d) || d.invuln > 0 || d.intangible() || d.ledge || d.grabbedBy || d.holding) continue;
+        if (!overlap(gb, d.hurtbox())) continue;
+        a.grabTarget(d, emit);
+        break;
+      }
+    }
+  }
+
   private resolveHits(frame: number, emit: (e: GameEvent) => void) {
     for (const a of this.fighters) {
       if (!a.alive || a.hitlag > 0) continue;
@@ -401,16 +488,25 @@ export class Game {
       const act = a.action!;
       const m = a.move()!;
       for (const d of this.fighters) {
-        if (d === a || !d.alive || d.invuln > 0 || act.hit.has(d)) continue;
+        if (!d.alive || !this.canHurt(a, d) || d.invuln > 0 || d.intangible() || act.hit.has(d)) continue;
         if (!overlap(hb, d.hurtbox())) continue;
         act.hit.add(d);
-        const frontal = act.kind === 'jab' || act.kind === 'smash';
-        const dir = frontal ? a.facing : d.x >= a.x ? 1 : -1;
+        const frontal = act.kind === 'jab' || act.kind === 'smash' || act.kind === 'fair' || act.kind === 'sspecial' || act.kind === 'ledgeatk';
+        const back = act.kind === 'bair';
+        const dir = frontal ? a.facing : back ? -a.facing : d.x >= a.x ? 1 : -1;
+        const smashy = act.kind === 'smash' || act.kind === 'usmash' || act.kind === 'dsmash';
+        // Schild hält den Treffer ab
+        if (d.blockHit(m.damage * act.mult * a.char.damage, dir, emit)) {
+          a.hitlag = d.hitlag = Math.min(8, 3 + Math.round(m.damage * 0.3));
+          continue;
+        }
         const g0 = d.ground;
         const r = d.takeHit(a, m.damage, m.angle, m.kbBase, m.kbGrowth, dir, act.mult, frame);
-        this.bleed(d, g0, dir, r.dmg, r.kb >= 6 || act.kind === 'smash', frame);
-        if (act.kind === 'smash' && g0 && !g0.moving) this.addCrack(d.x, floorYAt(g0, d.x) ?? d.y, 1.6, frame);
-        const lag = act.kind === 'smash' ? Math.min(KB.hitlagMax + 4, r.hitlag + Math.round(act.charge * 6)) : r.hitlag;
+        a.addMeter(r.dmg * FINAL.perDealt, emit);
+        d.addMeter(r.dmg * FINAL.perTaken, emit);
+        this.bleed(d, g0, dir, r.dmg, r.kb >= 6 || smashy, frame);
+        if (smashy && g0 && !g0.moving) this.addCrack(d.x, floorYAt(g0, d.x) ?? d.y, 1.6, frame);
+        const lag = smashy ? Math.min(KB.hitlagMax + 4, r.hitlag + Math.round(act.charge * 6)) : r.hitlag;
         a.hitlag = d.hitlag = lag;
         emit({
           type: 'hit',
@@ -420,9 +516,84 @@ export class Game {
           kb: r.kb,
           attacker: a.id,
           defender: d.id,
-          strong: r.kb >= 6 || act.kind === 'smash',
+          strong: r.kb >= 6 || smashy,
           projectile: false,
+          combo: d.combo,
         });
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------
+  //  Items
+  // -------------------------------------------------------------------
+  private stepItems(frame: number, emit: (e: GameEvent) => void) {
+    if (!this.opts.items) return;
+    const s = this.scale;
+    if (frame >= this.nextItem) {
+      this.nextItem = frame + ITEMS.every;
+      if (this.items.length < ITEMS.max) this.spawnItem(frame);
+    }
+    for (const it of this.items) {
+      if (!it.landed) {
+        const oy = it.y;
+        it.vy = Math.min(3 * s, it.vy + 0.12 * s);
+        it.y += it.vy;
+        const fb = this.floorBelow(it.x, oy);
+        if (fb && it.y >= fb.y) {
+          it.y = fb.y;
+          it.landed = true;
+        }
+        if (it.y > BLAST.bottom) it.born = -99999; // ins Nichts gefallen
+      }
+      // Aufheben: Burger heilt sofort, Senf nimmt man in die Hand
+      for (const f of this.fighters) {
+        if (!f.alive || f.grabbedBy || f.holding) continue;
+        const hb = f.hurtbox();
+        if (!overlap(hb, { x: it.x - 6 * s, y: it.y - 10 * s, w: 12 * s, h: 10 * s })) continue;
+        if (it.kind === 'burger') {
+          f.pct = Math.max(0, f.pct - ITEMS.heal);
+          emit({ type: 'heal', x: it.x, y: it.y, id: f.id });
+        } else if (!f.heldItem) {
+          f.heldItem = 'senf';
+          emit({ type: 'item', x: it.x, y: it.y, id: f.id, kind: it.kind });
+        } else continue;
+        it.born = -99999;
+        break;
+      }
+    }
+    this.items = this.items.filter((it) => frame - it.born < ITEMS.life);
+  }
+
+  private spawnItem(frame: number) {
+    const floors = this.segs.filter((q) => q.kind !== 'wall' && !q.moving && Math.abs(q.x2 - q.x1) > 30);
+    if (!floors.length) return;
+    const seg = floors[Math.floor(this.rand() * floors.length)];
+    const x = Math.min(seg.x1, seg.x2) + 10 + this.rand() * (Math.abs(seg.x2 - seg.x1) - 20);
+    this.items.push({ id: ++this.itemId, kind: this.rand() < 0.6 ? 'senf' : 'burger', x, y: -12, vy: 0, landed: false, born: frame });
+  }
+
+  // -------------------------------------------------------------------
+  //  Pfützen
+  // -------------------------------------------------------------------
+  private addPuddle(e: { x: number; y: number; id: string }, frame: number) {
+    const f = this.fighters.find((q) => q.id === e.id);
+    const fb = this.floorBelow(e.x, e.y - 4 * this.scale);
+    if (!f || !fb || fb.seg.moving || fb.y - e.y > 120) return;
+    this.puddles.push({ x: e.x, y: fb.y, w: PUDDLE.w * this.scale, owner: f.id, team: f.team, born: frame });
+    const mine = this.puddles.filter((p) => p.owner === f.id);
+    if (mine.length > PUDDLE.max) this.puddles.splice(this.puddles.indexOf(mine[0]), 1);
+    this.stains.push({ x: e.x, y: fb.y, kind: 'ketchup', surface: 'floor', side: 0, size: 6 * this.scale, born: frame });
+  }
+
+  private stepPuddles(frame: number, emit: (e: GameEvent) => void) {
+    this.puddles = this.puddles.filter((p) => frame - p.born < PUDDLE.life);
+    for (const p of this.puddles) {
+      for (const f of this.fighters) {
+        if (!f.alive || !f.ground || f.tripCd > 0 || f.trip > 0 || f.id === p.owner) continue;
+        if (p.team >= 0 && p.team === f.team && !this.opts.friendlyFire) continue;
+        if (Math.abs(f.vx) < 1.2 * this.scale || Math.abs(f.y - p.y) > 3 || Math.abs(f.x - p.x) > p.w / 2) continue;
+        f.slip(emit);
       }
     }
   }
@@ -455,19 +626,33 @@ export class Game {
       p.y += p.vy;
       if (def.splat && this.splatOnSurface(p, ox, oy, frame, emit)) continue;
       if (p.t > p.life * (def.returns ? 2.5 : 1)) p.dead = true;
-      if (p.x < BLAST.left || p.x > BLAST.right || p.y > BLAST.bottom || p.y < BLAST.top) p.dead = true;
+      if (!def.pierce && (p.x < BLAST.left || p.x > BLAST.right || p.y > BLAST.bottom || p.y < BLAST.top)) p.dead = true;
+      if (def.pierce && (p.x < -WORLD.W * 0.3 || p.x > WORLD.W * 1.3)) p.dead = true;
       if (p.dead) continue;
       const box = { x: p.x - p.w / 2, y: p.y - p.h / 2, w: p.w, h: p.h };
       for (const d of this.fighters) {
-        if (d === p.owner || !d.alive || d.invuln > 0) continue;
+        if (!d.alive || !this.canHurt(p.owner, d) || d.invuln > 0 || d.intangible() || p.hits?.has(d)) continue;
         if (!overlap(box, d.hurtbox())) continue;
         const dir = Math.sign(p.vx) || p.dir;
+        if (!def.pierce && d.blockHit(def.damage * p.owner.char.damage, dir, emit)) {
+          p.dead = true;
+          break;
+        }
         const g0 = d.ground;
         const r = d.takeHit(p.owner, def.damage, def.angle, def.kbBase, def.kbGrowth, dir, 1, frame);
         d.hitlag = Math.max(2, r.hitlag - 2);
+        // Der Final Smash selbst lädt keine Leiste
+        if (p.kind !== 'flut') {
+          p.owner.addMeter(r.dmg * FINAL.perDealt, emit);
+          d.addMeter(r.dmg * FINAL.perTaken, emit);
+        }
+        this.bleed(d, g0, dir, r.dmg, r.kb >= 6, frame, p.kind === 'hotdog' || p.kind === 'flut');
+        emit({ type: 'hit', x: p.x, y: p.y, dmg: r.dmg, kb: r.kb, attacker: p.owner.id, defender: d.id, strong: r.kb >= 6, projectile: true, combo: d.combo });
+        if (def.pierce) {
+          p.hits!.add(d);
+          continue;
+        }
         p.dead = true;
-        this.bleed(d, g0, dir, r.dmg, r.kb >= 6, frame, p.kind === 'hotdog');
-        emit({ type: 'hit', x: p.x, y: p.y, dmg: r.dmg, kb: r.kb, attacker: p.owner.id, defender: d.id, strong: r.kb >= 6, projectile: true });
         break;
       }
     }
@@ -481,9 +666,15 @@ export class Game {
       if (f.x > BLAST.left && f.x < BLAST.right && midY > BLAST.top && f.y - f.h < BLAST.bottom) continue;
       // KO!
       const killer = f.lastHitBy && this.frame - f.lastHitFrame <= KB.koCreditFrames ? f.lastHitBy : null;
-      if (killer && killer !== f) killer.stats.kos++;
+      if (killer && killer !== f) {
+        killer.stats.kos++;
+        if (!killer.ally(f)) killer.score++;
+      }
       f.stats.falls++;
-      if (!this.opts.test) f.stocks--;
+      f.score--;
+      f.releaseGrab();
+      f.heldItem = null;
+      if (!this.opts.test && !f.infinite && this.opts.mode !== 'time') f.stocks--;
       const out = f.stocks <= 0;
       emit({
         type: 'ko',
@@ -510,26 +701,48 @@ export class Game {
       if (this.over) this.overTimer++;
       return;
     }
-    const alive = this.fighters.filter((f) => !f.out);
+    const alive = this.fighters.filter((f) => !f.out && !f.infinite);
     const timeUp = this.opts.timeLimit > 0 && this.timeLeft <= 0;
-    const lastStanding = this.startCount >= 2 ? alive.length <= 1 : alive.length === 0;
+    let lastStanding: boolean;
+    if (this.opts.mode === 'time') lastStanding = false;
+    else if (this.fighters.some((f) => f.team >= 0)) {
+      const teams = new Set(alive.map((f) => f.team));
+      const startTeams = new Set(this.fighters.filter((f) => !f.infinite).map((f) => f.team));
+      lastStanding = startTeams.size >= 2 ? teams.size <= 1 : alive.length === 0;
+    } else lastStanding = this.startCount >= 2 ? alive.length <= 1 : alive.length === 0;
     if (timeUp || lastStanding) {
       this.over = true;
       this.overTimer = 0;
     }
   }
 
-  /** Platzierung: Überlebende nach Leben/Prozent, dann Ausgeschiedene rückwärts. */
+  /** Platzierung: Überlebende nach Leben/Prozent, dann Ausgeschiedene rückwärts; Zeit-Modus nach Punkten; Teams gemeinsam. Dummys zählen nicht. */
   results(): ResultRow[] {
-    const alive = this.fighters.filter((f) => !f.out).sort((a, b) => b.stocks - a.stocks || a.pct - b.pct);
-    const order = [...alive, ...[...this.eliminated].reverse()];
+    const real = this.fighters.filter((f) => !f.infinite);
+    const elim = this.eliminated.filter((f) => !f.infinite);
+    // Rangfolge einzelner Figuren (kleiner = besser)
+    const order =
+      this.opts.mode === 'time'
+        ? [...real].sort((a, b) => b.score - a.score || a.pct - b.pct)
+        : [...real.filter((f) => !f.out).sort((a, b) => b.stocks - a.stocks || a.pct - b.pct), ...[...elim].reverse()];
+    const same = (a: Fighter, b: Fighter) =>
+      this.opts.mode === 'time' ? a.score === b.score && Math.round(a.pct) === Math.round(b.pct) : !a.out && !b.out && a.stocks === b.stocks && Math.round(a.pct) === Math.round(b.pct);
+    const row = (f: Fighter, place: number): ResultRow => ({ id: f.id, place, kos: f.stats.kos, damage: Math.round(f.stats.damage), falls: f.stats.falls });
+    if (real.some((f) => f.team >= 0)) {
+      // Teams: Platz des Teams = Platz seines besten Mitglieds
+      const teamRank = new Map<number, number>();
+      order.forEach((f, i) => {
+        if (!teamRank.has(f.team)) teamRank.set(f.team, i);
+      });
+      const ranks = [...new Set(teamRank.values())].sort((a, b) => a - b);
+      return order.map((f) => row(f, ranks.indexOf(teamRank.get(f.team)!) + 1)).sort((a, b) => a.place - b.place);
+    }
     let place = 0;
     let prev: Fighter | null = null;
     return order.map((f, i) => {
-      const tie = prev && !prev.out && !f.out && prev.stocks === f.stocks && Math.round(prev.pct) === Math.round(f.pct);
-      if (!tie) place = i + 1;
+      if (!(prev && same(prev, f))) place = i + 1;
       prev = f;
-      return { id: f.id, place, kos: f.stats.kos, damage: Math.round(f.stats.damage), falls: f.stats.falls };
+      return row(f, place);
     });
   }
 
@@ -540,6 +753,8 @@ export class Game {
       stocks: f.stocks,
       state: f.out ? 'out' : f.koTimer > 0 ? 'ko' : 'ok',
       respawnIn: Math.ceil(f.koTimer / FPS),
+      score: this.opts.mode === 'time' ? f.score : undefined,
+      final: f.finalReady,
     }));
   }
 

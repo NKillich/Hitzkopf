@@ -2,15 +2,15 @@ import '../common/base.css';
 import './display.css';
 import { applyFeel, FPS, RULES } from '../shared/config';
 import { sanitizeMap, type MapData } from '../shared/map';
-import { BTN, PLAYER_COLORS, REGIE_FIGHTER, type EditorSelection, type InputPacket, type Phase, type RoomState } from '../shared/protocol';
+import { BTN, PLAYER_COLORS, REGIE_FIGHTER, type EditorSelection, type HostCommand, type InputPacket, type Phase, type RoomState } from '../shared/protocol';
 import { loadCharacters, loadSpriteSheet, type CharacterData } from '../common/figure';
 import { save } from '../common/net';
 import { Hub } from '../host/hub';
 import { initLan, lanState, onLanState, requestLan } from '../net/lan';
-import { sfx, startSiren, stopSiren, unlockAudio, audioReady } from './audio';
+import { announce, sfx, startSiren, stopSiren, unlockAudio, audioReady } from './audio';
 import { Fx } from './fx';
 import type { FighterInfo, GameEvent } from './game/fighter';
-import { Game } from './game/game';
+import { Game, type GameOptions } from './game/game';
 import { analyzeMap, type Analysis } from '../shared/analyze';
 import { Renderer, type RenderOpts } from './render';
 import { countdownHtml, editorHtml, Hud, lobbyHtml, qrSvg, winnerHtml } from './screens';
@@ -100,6 +100,13 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     if (game) game.inputs.get(id)?.apply(p, game.frame);
   });
 
+  hub.on('cmd', (cmd: HostCommand) => {
+    if (cmd?.type === 'resetPct' && game) {
+      game.resetBotPct();
+      showToast('Prozent der Dummys zurückgesetzt');
+    }
+  });
+
   hub.on('editor:map', (data: { map: MapData; sel: EditorSelection | null }) => {
     const m = sanitizeMap(data.map);
     if (!m || !st) return;
@@ -131,7 +138,31 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     return st.players
       .filter((p) => (ids ? ids.includes(p.id) : p.connected))
       .sort((a, b) => a.slot - b.slot)
-      .map((p) => ({ id: p.id, name: p.name, slot: p.slot, color: PLAYER_COLORS[p.slot].main, char: chars.get(p.figure) ?? first }));
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        slot: p.slot,
+        color: PLAYER_COLORS[p.slot].main,
+        char: chars.get(p.figure) ?? first,
+        bot: p.bot,
+        team: st!.settings.teams ? p.slot % 2 : -1,
+      }));
+  }
+
+  /** Spiel-Optionen aus den Regie-Einstellungen */
+  function gameOpts(): GameOptions {
+    const s = st!.settings;
+    const time = s.mode === 'time';
+    return {
+      lives: s.lives,
+      timeLimit: time && !s.timeLimit ? 120 : s.timeLimit,
+      sudden: s.suddenDeath,
+      splatter: s.splatter,
+      mode: s.mode,
+      friendlyFire: s.friendlyFire,
+      items: s.items,
+      finalSmash: s.finalSmash,
+    };
   }
 
   function enterPhase(phase: Phase) {
@@ -151,25 +182,27 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
       case 'test': {
         // Regie testet mit der Tastatur am Laptop, sonst der Handy-Host
         const first = chars.values().next().value!;
+        const bots = st.players.filter((p) => p.bot).map((p) => p.id);
         const testers: FighterInfo[] = st.regie
-          ? [{ id: REGIE_FIGHTER, name: 'TEST', slot: 0, color: PLAYER_COLORS[0].main, char: first }]
-          : fighterInfos(st.hostId ? [st.hostId] : []);
-        game = new Game(st.map, testers, { lives: 99, timeLimit: 0, test: true, splatter: st.settings.splatter });
+          ? [{ id: REGIE_FIGHTER, name: 'TEST', slot: 0, color: PLAYER_COLORS[0].main, char: first }, ...fighterInfos(bots)]
+          : fighterInfos([...(st.hostId ? [st.hostId] : []), ...bots]);
+        game = new Game(st.map, testers, { ...gameOpts(), lives: 99, timeLimit: 0, test: true, mode: 'stock', items: false });
         fx.reset();
         fx.scale = game.scale;
         break;
       }
       case 'countdown':
-        game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit, sudden: st.settings.suddenDeath, splatter: st.settings.splatter });
+        game = new Game(st.map, fighterInfos(), gameOpts());
         fx.reset();
         fx.scale = game.scale;
         resultsSent = false;
+        slowmo = 0;
         countdown = { n: 3, t: 0, running: true };
         sfx.countdown(false);
         break;
       case 'game':
         if (!game) {
-          game = new Game(st.map, fighterInfos(), { lives: st.settings.lives, timeLimit: st.settings.timeLimit, sudden: st.settings.suddenDeath, splatter: st.settings.splatter });
+          game = new Game(st.map, fighterInfos(), gameOpts());
           fx.scale = game.scale;
         }
         break;
@@ -230,6 +263,7 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     return false;
   }
 
+  let slowmo = 0;
   function tick() {
     if (st?.phase === 'countdown' && countdown.running) {
       countdown.t += STEP;
@@ -246,6 +280,16 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
     }
     if (running() && game) {
       pumpKeyboard();
+      // Spielende: „GAME!“ und kurz Zeitlupe (nur jeder 3. Schritt)
+      if (game.over && st?.phase === 'game' && slowmo === 0) {
+        slowmo = 1;
+        fx.gameOver();
+        announce('Game!');
+      }
+      if (slowmo > 0 && slowmo++ < 120 && slowmo % 3 !== 0) {
+        fx.update(game);
+        return;
+      }
       game.step();
       const tl = game.timeLeft;
       if (tl >= 0 && tl <= 10 && Math.ceil(tl) !== lastTickSec && game.frame > 1) {
@@ -316,6 +360,39 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         sfx.ko();
         hub.ko({ id: e.id });
         break;
+      case 'block':
+        sfx.block();
+        break;
+      case 'shieldBreak':
+        sfx.shieldBreak();
+        break;
+      case 'dodge':
+        sfx.dodge();
+        break;
+      case 'tech':
+        sfx.tech();
+        break;
+      case 'grab':
+        sfx.grab();
+        break;
+      case 'throw':
+        sfx.throwIt();
+        break;
+      case 'trip':
+        sfx.trip();
+        break;
+      case 'item':
+        sfx.item();
+        break;
+      case 'heal':
+        sfx.heal();
+        break;
+      case 'finalReady':
+        sfx.finalReady();
+        break;
+      case 'final':
+        sfx.final();
+        break;
     }
   }
 
@@ -370,7 +447,9 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
         ro = { platforms: st.settings.showPlatforms ? 'line' : 'hidden' };
         break;
       default:
+        // Lobby/Ergebnis: ruhiger Hintergrund ohne Map
         g = null;
+        ro = { platforms: 'hidden', noMap: true };
     }
     renderer.draw(g, map, fx, ro, (f) => figureOf(f.id));
   }
@@ -398,12 +477,12 @@ export function start(root: HTMLElement, opts: DisplayOptions): () => void {
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('pointerdown', onPointer);
 
-  /** Mit ?kb=1 steuert die Tastatur Spieler 1 (Pfeile, Z = Sprung, X = Angriff, C = Spezial). */
+  /** Mit ?kb=1 steuert die Tastatur Spieler 1 (Pfeile, Z = Sprung, X = Angriff, C = Spezial, V = Schild). */
   function pumpKeyboard() {
     if (!kbDebug || !game?.fighters.length) return;
     const x = (keys.has('ArrowRight') ? 100 : 0) - (keys.has('ArrowLeft') ? 100 : 0);
     const y = (keys.has('ArrowDown') ? 100 : 0) - (keys.has('ArrowUp') ? 100 : 0);
-    const b = BTN.DPAD | (keys.has('KeyZ') ? BTN.JUMP : 0) | (keys.has('KeyX') ? BTN.ATTACK : 0) | (keys.has('KeyC') ? BTN.SPECIAL : 0);
+    const b = BTN.DPAD | (keys.has('KeyZ') ? BTN.JUMP : 0) | (keys.has('KeyX') ? BTN.ATTACK : 0) | (keys.has('KeyC') ? BTN.SPECIAL : 0) | (keys.has('KeyV') ? BTN.SHIELD : 0);
     game.inputs.get(game.fighters[0].id)?.apply([x, y, b], game.frame);
   }
 

@@ -103,6 +103,23 @@ export const sfx = {
   countdown: (last: boolean) => tone('square', last ? 880 : 440, last ? 880 : 440, last ? 0.5 : 0.15, 0.18),
   win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('square', f, f, 0.16, 0.12, i * 0.12)),
   blip: () => tone('square', 660, 660, 0.04, 0.06),
+  block: () => tone('triangle', 520, 380, 0.08, 0.14),
+  shieldBreak: () => {
+    noise(0.5, 0.4, 3000, 200);
+    tone('sawtooth', 600, 80, 0.6, 0.2);
+  },
+  dodge: () => noise(0.08, 0.08, 2500, 6000, 'highpass'),
+  tech: () => tone('square', 700, 1000, 0.06, 0.1),
+  grab: () => tone('square', 300, 220, 0.06, 0.12),
+  throwIt: () => noise(0.15, 0.18, 1800, 600),
+  trip: () => tone('sine', 500, 150, 0.25, 0.14),
+  item: () => [880, 1175].forEach((f, i) => tone('square', f, f, 0.07, 0.1, i * 0.06)),
+  heal: () => [523, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.1, 0.12, i * 0.06)),
+  finalReady: () => [784, 988, 1175, 1568].forEach((f, i) => tone('square', f, f, 0.08, 0.1, i * 0.05)),
+  final: () => {
+    noise(1.4, 0.4, 600, 3000, 'bandpass');
+    tone('sawtooth', 80, 320, 1.2, 0.25);
+  },
   burn: () => {
     noise(0.25, 0.3, 3500, 300);
     tone('sawtooth', 220, 60, 0.3, 0.14);
@@ -136,4 +153,21 @@ export function startSiren() {
 export function stopSiren() {
   if (siren) clearInterval(siren);
   siren = 0;
+}
+
+/** Ansage per Sprachausgabe des Browsers (z. B. „Game!“) */
+export function announce(text: string) {
+  try {
+    const ss = window.speechSynthesis;
+    if (!ss) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US';
+    u.rate = 0.9;
+    u.pitch = 0.6;
+    u.volume = 1;
+    ss.cancel();
+    ss.speak(u);
+  } catch {
+    /* keine Sprachausgabe */
+  }
 }

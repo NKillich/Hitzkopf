@@ -10,7 +10,7 @@ export class PlayerInput {
   x = 0;
   y = 0;
   btns = 0;
-  private pressed: Record<number, number> = { [BTN.JUMP]: -999, [BTN.ATTACK]: -999, [BTN.SPECIAL]: -999 };
+  private pressed: Record<number, number> = { [BTN.JUMP]: -999, [BTN.ATTACK]: -999, [BTN.SPECIAL]: -999, [BTN.SHIELD]: -999 };
   /** Joystick-Richtung zum Zeitpunkt des Drucks – für Richtungs-Angriffe */
   private pressedDir: Record<number, { x: number; y: number }> = {};
   lastPacket = 0;
@@ -27,7 +27,7 @@ export class PlayerInput {
     const [x, y, b] = p;
     this.x = clamp(x / 100);
     this.y = clamp(y / 100);
-    for (const bit of [BTN.JUMP, BTN.ATTACK, BTN.SPECIAL]) {
+    for (const bit of [BTN.JUMP, BTN.ATTACK, BTN.SPECIAL, BTN.SHIELD]) {
       if (b & bit && !(this.btns & bit)) {
         this.pressed[bit] = frame;
         this.pressedDir[bit] = { x: this.x, y: this.y };
@@ -70,6 +70,11 @@ export class PlayerInput {
       return Math.hypot(cur.x, cur.y) >= Math.hypot(at.x, at.y) ? cur : at;
     }
     return null;
+  }
+
+  /** Frame des letzten Drucks (ohne zu verbrauchen) – für Abrollen */
+  pressedAt(bit: number): number {
+    return this.pressed[bit] ?? -999;
   }
 
   clear() {

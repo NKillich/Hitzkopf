@@ -172,6 +172,23 @@ export const MOVES = {
   smash: { startup: 8, active: 4, recovery: 22, damage: 14, angle: 38, kbBase: 3.0, kbGrowth: 1.0, hitbox: { x: 3, y: -17, w: 17, h: 13 } },
   special: { startup: 9, active: 1, recovery: 14, damage: 0, angle: 0, kbBase: 0, kbGrowth: 0, hitbox: { x: 0, y: 0, w: 0, h: 0 } },
   recovery: { startup: 3, active: 16, recovery: 6, damage: 5, angle: 80, kbBase: 2.4, kbGrowth: 0.7, hitbox: { x: -7, y: -22, w: 14, h: 22 } },
+  // --- Luftangriffe ---
+  nair: { startup: 4, active: 8, recovery: 10, damage: 6, angle: 40, kbBase: 2.0, kbGrowth: 0.7, hitbox: { x: -11, y: -20, w: 22, h: 20 } },
+  fair: { startup: 6, active: 4, recovery: 14, damage: 9, angle: 35, kbBase: 2.6, kbGrowth: 1.0, hitbox: { x: 3, y: -17, w: 15, h: 12 } },
+  bair: { startup: 6, active: 4, recovery: 13, damage: 10, angle: 145, kbBase: 2.8, kbGrowth: 1.05, hitbox: { x: -18, y: -16, w: 14, h: 11 } },
+  uair: { startup: 4, active: 5, recovery: 11, damage: 7, angle: 85, kbBase: 2.4, kbGrowth: 0.9, hitbox: { x: -9, y: -30, w: 18, h: 13 } },
+  // --- Smash nach oben / unten (aufladbar) ---
+  usmash: { startup: 9, active: 5, recovery: 24, damage: 15, angle: 88, kbBase: 3.0, kbGrowth: 1.05, hitbox: { x: -9, y: -34, w: 18, h: 20 } },
+  dsmash: { startup: 8, active: 5, recovery: 24, damage: 13, angle: 25, kbBase: 2.8, kbGrowth: 1.0, hitbox: { x: -19, y: -7, w: 38, h: 8 } },
+  // --- Spezial seitlich: Vorstoß ---
+  sspecial: { startup: 8, active: 10, recovery: 14, damage: 8, angle: 30, kbBase: 2.6, kbGrowth: 0.8, hitbox: { x: 2, y: -16, w: 14, h: 13 } },
+  // --- Spezial unten: Pfütze (macht selbst keinen Schaden) ---
+  dspecial: { startup: 10, active: 1, recovery: 16, damage: 0, angle: 0, kbBase: 0, kbGrowth: 0, hitbox: { x: 0, y: 0, w: 0, h: 0 } },
+  // --- Griff (Schild + Angriff) und Kantenangriff ---
+  grab: { startup: 6, active: 3, recovery: 22, damage: 0, angle: 0, kbBase: 0, kbGrowth: 0, hitbox: { x: 3, y: -15, w: 12, h: 10 } },
+  ledgeatk: { startup: 8, active: 4, recovery: 16, damage: 7, angle: 30, kbBase: 2.4, kbGrowth: 0.6, hitbox: { x: 0, y: -14, w: 18, h: 12 } },
+  // --- Final Smash (Wert der Flut steht bei PROJECTILES.flut) ---
+  final: { startup: 30, active: 1, recovery: 30, damage: 0, angle: 0, kbBase: 0, kbGrowth: 0, hitbox: { x: 0, y: 0, w: 0, h: 0 } },
 } satisfies Record<string, MoveDef>;
 
 export type MoveId = keyof typeof MOVES;
@@ -198,6 +215,8 @@ export interface ProjectileDef {
   cooldown: number;
   /** Zerplatzt an Boden/Wand und hinterlässt Flecken */
   splat?: boolean;
+  /** Durchdringt Figuren (trifft jede nur einmal) */
+  pierce?: boolean;
 }
 
 export const PROJECTILES: Record<string, ProjectileDef> = {
@@ -206,6 +225,10 @@ export const PROJECTILES: Record<string, ProjectileDef> = {
   stein: { speed: 2.6, damage: 11, angle: 40, kbBase: 3.0, kbGrowth: 0.9, life: 110, w: 9, h: 9, gravity: 0.16, launchVy: -3.2, cooldown: 50 },
   strahl: { speed: 7.5, damage: 5, angle: 10, kbBase: 1.6, kbGrowth: 0.45, life: 45, w: 16, h: 4, cooldown: 36 },
   hotdog: { speed: 3.0, damage: 7, angle: 35, kbBase: 2.2, kbGrowth: 0.6, life: 90, w: 12, h: 6, gravity: 0.1, launchVy: -1.6, cooldown: 34, splat: true },
+  // Final Smash „Ketchup-Flut“: Welle über die ganze Höhe
+  flut: { speed: 4.2, damage: 24, angle: 38, kbBase: 5.5, kbGrowth: 1.3, life: 150, w: 40, h: 300, cooldown: 0, pierce: true },
+  // geworfene Senfflasche (Item)
+  senf: { speed: 5.0, damage: 10, angle: 35, kbBase: 3.0, kbGrowth: 0.9, life: 80, w: 8, h: 10, gravity: 0.12, launchVy: -1.8, cooldown: 0, splat: true },
   bumerang: { speed: 4.2, damage: 5, angle: 45, kbBase: 1.8, kbGrowth: 0.5, life: 70, w: 8, h: 8, returns: true, cooldown: 40 },
 };
 
@@ -266,6 +289,8 @@ export interface CharacterStats {
   projectile: string;
   recovery: string;
   weapon?: WeaponDef;
+  /** Final-Smash-Art (bisher nur „flut“) */
+  final?: string;
 }
 
 export const DEFAULT_STATS: Omit<CharacterStats, 'id' | 'name'> = {
@@ -280,6 +305,75 @@ export const DEFAULT_STATS: Omit<CharacterStats, 'id' | 'name'> = {
   projectile: 'feuerball',
   recovery: 'rakete',
 };
+
+/** Schild: hält Treffer ab, schrumpft beim Halten, bricht bei 0 → betäubt */
+export const SHIELD = {
+  max: 50,
+  drain: 0.18, // pro Frame beim Halten
+  regen: 0.12, // pro Frame, wenn nicht gehalten
+  dmgMult: 0.8, // Schaden am Schild = Trefferschaden × Faktor
+  stunBreak: 150, // Frames betäubt nach Schildbruch
+  stunPerDmg: 0.6, // Blockstun-Frames pro Schaden
+  pushPerDmg: 0.12, // Rückstoß beim Blocken
+  dropLag: 7, // Frames nach dem Loslassen
+} as const;
+
+/** Ausweichen: unverwundbare Frames (from–to), Gesamtdauer, Weg */
+export const DODGE = {
+  roll: { total: 28, from: 4, to: 18, dist: 30 },
+  spot: { total: 22, from: 3, to: 16 },
+  air: { total: 34, from: 3, to: 26, speed: 3.2 },
+  tech: 20, // Fenster: Schild so kurz vor dem Aufprall → abrollen
+} as const;
+
+/** Griff und Würfe */
+export const GRAB = {
+  hold: 90, // so lange hält man maximal
+  pummelDmg: 1.5,
+  pummelCd: 14,
+  throws: {
+    fthrow: { damage: 8, angle: 40, kbBase: 3.0, kbGrowth: 0.9 },
+    bthrow: { damage: 10, angle: 140, kbBase: 3.2, kbGrowth: 1.0 },
+    uthrow: { damage: 7, angle: 90, kbBase: 3.2, kbGrowth: 0.85 },
+    dthrow: { damage: 6, angle: 70, kbBase: 2.2, kbGrowth: 0.5 },
+  },
+} as const;
+
+/** DI: Richtung beim Treffer dreht die Flugbahn um höchstens so viel Grad */
+export const DI_MAX_DEG = 16;
+
+/** Final Smash: Leiste füllt sich durch ausgeteilten und eingesteckten Schaden */
+export const FINAL = {
+  max: 100,
+  perDealt: 0.7,
+  perTaken: 0.35,
+} as const;
+
+/** Items: Kisten fallen vom Himmel */
+export const ITEMS = {
+  firstAt: 600, // Frames bis zur ersten Kiste
+  every: 720, // dann alle 12 s
+  max: 2, // höchstens so viele gleichzeitig
+  heal: 25, // Burger heilt so viel Prozent
+  life: 1200, // liegt 20 s
+} as const;
+
+/** Wiedereinstieg auf einer schwebenden Plattform */
+export const REVIVAL = {
+  frames: 150, // max. so lange auf der Plattform
+  lift: 34, // so weit über dem Spawn
+} as const;
+
+/** Pfütze (Spezial unten) */
+export const PUDDLE = {
+  life: 420,
+  w: 22,
+  trip: 40, // Frames ausgerutscht
+  max: 3, // pro Spieler
+} as const;
+
+export type GameMode = 'stock' | 'time';
+export type BotKind = 'stand' | 'jump' | 'cpu';
 
 export const NET = {
   heartbeatMs: 250,
