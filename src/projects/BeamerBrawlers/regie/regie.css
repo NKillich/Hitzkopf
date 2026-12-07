@@ -1158,3 +1158,15 @@ body.bb-regie-on .bbx {
 .bbx.bbx .rg-ctx .rg-player .st {
   font-size: 11px;
 }
+
+.bbx.bbx .rg-note {
+  padding: 10px 12px;
+  background: #12301f;
+  color: #a8f5c8;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bbx.bbx .rg-btn.rg-danger {
+  color: #ff8a73;
+  box-shadow: 0 -3px 0 0 #5a1020, 0 3px 0 0 #5a1020, -3px 0 0 0 #5a1020, 3px 0 0 0 #5a1020;
+}

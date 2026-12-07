@@ -669,3 +669,12 @@ body.bb-need-landscape #bb-rotate {
 .bbx.bbx:has(.topbar) .bb-toregie {
   display: none;
 }
+.bbx.bbx .bb-link {
+  align-self: center;
+  margin-top: 18px;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: underline;
+}

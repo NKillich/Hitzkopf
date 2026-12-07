@@ -36,6 +36,8 @@ const PRECISE = 0.25; // Shift beim Ziehen = Feinziehen
 export interface RegieOptions {
   onBack: () => void;
   code: string | null;
+  /** Mit diesem Code als Spieler beitreten (Host-Platz schon vergeben) */
+  onPlay?: (code: string) => void;
 }
 
 export function start(root: HTMLElement, opts: RegieOptions): () => void {
@@ -47,6 +49,10 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   let paired = false;
   let pairError = '';
   let pairing = false;
+  /** Code, bei dem der Host-Platz schon vergeben ist → „Als Spieler beitreten“ anbieten */
+  let hostTaken = '';
+  /** Hinweis oben auf dem Koppel-Bildschirm (z. B. „Spiel beendet“) */
+  let pairNote = '';
   let chars: CharacterData[] = [];
   const status = new Map<string, FighterStatus>();
   let mapList: MapListEntry[] | null = null;
@@ -92,20 +98,28 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
   // -------------------------------------------------------------------
   //  Verbindung + Koppeln
   // -------------------------------------------------------------------
-  function pair(code: string, pin: string | null) {
+  /** Koppeln: mit gespeichertem Schlüssel (Wiederverbinden) oder als erster Host (claim) */
+  function pair(code: string) {
     pairing = true;
     pairError = '';
+    hostTaken = '';
     renderPair();
     const doPair = () =>
-      client.emit('regie:pair', pin ? { pin } : { token: cred?.token }, (r: { ok: boolean; error?: string; token?: string; state?: RoomState }) => {
+      client.emit('regie:pair', { token: cred?.code === code ? cred.token : undefined, claim: true }, (r: { ok: boolean; error?: string; text?: string; token?: string; state?: RoomState }) => {
         pairing = false;
         if (!r.ok) {
-          pairError = r.error ?? 'Koppeln fehlgeschlagen.';
           paired = false;
-          if (!pin) cred = null;
+          if (cred?.code === code) {
+            cred = null;
+            save('bb_regie_cred', null);
+          }
+          if (r.error === 'HOST') hostTaken = code;
+          pairError = r.text ?? r.error ?? 'Koppeln fehlgeschlagen.';
+          client.close();
           renderPair();
           return;
         }
+        pairNote = '';
         cred = { code, token: r.token! };
         save('bb_regie_cred', cred);
         paired = true;
@@ -132,7 +146,19 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
     renderPair();
   });
   client.on('disconnect', () => {
-    banner('Verbindung zum Beamer weg – verbinde neu …');
+    if (paired) banner('Verbindung zum Beamer weg – verbinde neu …');
+  });
+  // Spiel beendet (hier oder an einem anderen Gerät): zurück zum Koppel-Bildschirm
+  client.on('ended', () => {
+    paired = false; // vor close(): sonst kommt „Verbindung weg“
+    client.close();
+    cred = null;
+    save('bb_regie_cred', null);
+    st = null;
+    closeTestCtrl();
+    closePlay();
+    pairNote = 'Spiel beendet. Der Beamer zeigt wieder den Start-Code.';
+    renderPair();
   });
   client.on('room', (s: RoomState) => {
     const prevPhase = st?.phase;
@@ -148,38 +174,48 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
 
   // Automatisch mit gespeichertem Schlüssel koppeln
   const startCode = (opts.code ?? '').toUpperCase().slice(0, 4);
-  if (cred && (!startCode || startCode === cred.code)) pair(cred.code, null);
+  // Start-QR am Beamer gescannt (#bb-regie/CODE) → sofort als Host melden
+  if (cred && (!startCode || startCode === cred.code)) pair(cred.code);
+  else if (startCode.length === 4) pair(startCode);
   else renderPair();
 
   function renderPair() {
     if (!alive) return;
     shell.className = 'rg';
+    const code0 = hostTaken || startCode || cred?.code || '';
     shell.innerHTML = `<div class="rg-pair-wrap"><div class="rg-pair">
       <button type="button" class="bb-back px" data-back>${icon('back', 14, '#A0A0C0')}PARTY GAMES</button>
-      <div class="rg-logo"><span class="a">BEAMER BRAWLERS</span><span class="b">REGIE</span></div>
-      <p class="rg-hint" style="font-size:14px">Erst die Beamer-Seite öffnen. Dort stehen Raumcode und Regie-PIN.
-        Dieses Gerät (Handy quer oder Laptop) wird dann Host: Map, Einstellungen, Start. Mitspielen geht danach auch hier über „Als Spieler beitreten“.</p>
-      <label class="rg-h">RAUMCODE</label>
-      <input class="rg-input rg-big-in" data-code maxlength="4" autocomplete="off" value="${esc(startCode || cred?.code || '')}" aria-label="Raumcode">
-      <label class="rg-h">REGIE-PIN</label>
-      <input class="rg-input rg-big-in" data-pin maxlength="4" inputmode="numeric" autocomplete="off" aria-label="Regie-PIN">
+      <div class="rg-logo"><span class="a">BEAMER BRAWLERS</span><span class="b">SPIEL ERSTELLEN</span></div>
+      ${pairNote ? `<div class="rg-note">${esc(pairNote)}</div>` : ''}
+      <p class="rg-hint" style="font-size:14px">Am Beamer die Seite <b>…/Hitzkopf/#bb-beamer</b> öffnen. Dann den <b>Start-Code</b> am Beamer
+        mit der Handy-Kamera scannen – oder den Code hier eingeben. Wer zuerst kommt, ist Host: Map, Regeln, Start. Mitspielen geht danach über „Als Spieler beitreten“.</p>
+      <label class="rg-h" for="rg-code-in">CODE VOM BEAMER</label>
+      <input id="rg-code-in" class="rg-input rg-big-in" data-code maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code0)}" aria-label="Code vom Beamer">
       ${pairError ? `<div class="rg-err">${esc(pairError)}</div>` : ''}
-      <button type="button" class="rg-btn main" data-go style="min-height:56px;font-size:22px">${pairing ? 'VERBINDE …' : 'KOPPELN'}</button>
+      ${
+        hostTaken
+          ? `<button type="button" class="rg-btn main" data-play style="min-height:56px;font-size:20px">${icon('phone', 16, '#0B0B12')}ALS SPIELER BEITRETEN</button>
+             <button type="button" class="rg-btn" data-go>NOCHMAL VERSUCHEN</button>`
+          : `<button type="button" class="rg-btn main" data-go style="min-height:56px;font-size:22px">${pairing ? 'VERBINDE …' : 'HOST WERDEN'}</button>`
+      }
     </div></div>`;
     shell.querySelector('[data-back]')!.addEventListener('click', () => opts.onBack());
     const codeIn = shell.querySelector<HTMLInputElement>('[data-code]')!;
-    const pinIn = shell.querySelector<HTMLInputElement>('[data-pin]')!;
     const go = () => {
       const code = codeIn.value.trim().toUpperCase();
-      const pin = pinIn.value.trim();
-      if (code.length !== 4) return void ((pairError = 'Der Raumcode hat 4 Zeichen.'), renderPair());
-      if (!/^\d{4}$/.test(pin)) return void ((pairError = 'Die PIN hat 4 Ziffern.'), renderPair());
+      if (code.length !== 4) return void ((pairError = 'Der Code hat 4 Zeichen.'), renderPair());
+      pairNote = '';
       if (client.connected && cred?.code !== code) client.close();
-      pair(code, pin);
+      pair(code);
     };
-    shell.querySelector('[data-go]')!.addEventListener('click', go);
-    pinIn.addEventListener('keydown', (e) => e.key === 'Enter' && go());
-    (codeIn.value ? pinIn : codeIn).focus();
+    shell.querySelector('[data-go]')?.addEventListener('click', go);
+    shell.querySelector('[data-play]')?.addEventListener('click', () => {
+      const code = codeIn.value.trim().toUpperCase() || hostTaken;
+      if (opts.onPlay) opts.onPlay(code);
+      else location.hash = '#brawler/' + code;
+    });
+    codeIn.addEventListener('keydown', (e) => e.key === 'Enter' && go());
+    if (!pairing && !hostTaken) codeIn.focus();
   }
 
   // -------------------------------------------------------------------
@@ -1748,7 +1784,12 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         ${sw('Final Smash (Ketchup-Flut)', 'final', set.finalSmash)}
         ${sw('Sudden Death (letzte Minute)', 'sd', set.suddenDeath, { disabled: suddenOk ? '' : 'braucht Zeitlimit' })}
       </section>
-      ${can && st!.phase !== 'game' ? `<div class="rg-why2" role="note">Start nicht möglich: ${esc(can)}</div>` : ''}`;
+      ${can && st!.phase !== 'game' ? `<div class="rg-why2" role="note">Start nicht möglich: ${esc(can)}</div>` : ''}
+      <section class="rg-sec">
+        ${head('SPIEL')}
+        <button type="button" class="rg-btn sm rg-danger" data-endgame>${icon('close', 12, '#FF5A3D')}SPIEL BEENDEN</button>
+        <div class="rg-txt">Alle werden getrennt, der Beamer zeigt wieder den Start-Code für die nächste Gruppe.</div>
+      </section>`;
   }
   function botMenuHtml() {
     const opt = (k: string, t: string, d: string) => `<button type="button" class="rg-botopt" data-bot="${k}"><b class="px">${t}</b><span>${d}</span></button>`;
@@ -1876,6 +1917,13 @@ export function start(root: HTMLElement, opts: RegieOptions): () => void {
         // Eigene Spieler-Ansicht entfernt → schließen, sonst tritt sie gleich wieder bei
         if (playLayer && playLayer.myId() === b.dataset.kick) closePlay();
       }),
+    );
+    q('[data-endgame]').forEach((b) =>
+      b.addEventListener('click', () =>
+        confirmBox('Spiel beenden?', 'Alle Spieler werden getrennt, du bist dann nicht mehr Host. Der Beamer zeigt wieder den Start-Code.', 'BEENDEN', () =>
+          client.emit('cmd', { type: 'end' }),
+        ),
+      ),
     );
     q('[data-botmenu]').forEach((b) =>
       b.addEventListener('click', () => {

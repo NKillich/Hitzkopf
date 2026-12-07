@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { sanitizeMap } from '../shared/map';
 import { REGIE_FIGHTER, type FighterStatus, type HostCommand, type InputPacket, type Phase, type ResultRow, type RoomState } from '../shared/protocol';
+import { NET } from '../shared/config';
 import { save, store } from '../common/net';
 import { hostRoom, roomFree } from '../net/signal';
 import type { Link } from '../net/link';
@@ -21,9 +22,9 @@ export class Hub {
   private handlers = new Map<string, Set<Handler>>();
   private stopSignal: (() => void) | null = null;
   private stopped = false;
-  /** PIN zum Koppeln der Regie (steht am Beamer, solange keine Regie verbunden ist) */
-  pin = String(Math.floor(1000 + Math.random() * 9000));
   private regieLink: Link | null = null;
+  /** Läuft, solange die Regie getrennt ist – danach wird der Host-Platz frei */
+  private releaseTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private figures: () => string[],
@@ -54,14 +55,21 @@ export class Hub {
     this.room = new Room(code, () => this.broadcast(), this.figures, this.nameOf);
     this.room.joinUrl = `${joinBase}#brawler/${code}`;
     this.room.displayConnected = true;
+    // Host nach Neuladen des Beamers: Platz bleibt reserviert, bis die Regie sich neu meldet (oder die Frist abläuft)
+    const host = store<{ id: string; token: string; code?: string } | null>('bb_regie', null);
+    if (host && host.code === code) {
+      this.room.regieId = host.id;
+      this.startRelease();
+    } else save('bb_regie', null);
     // Raum nach Neuladen des Beamers wiederherstellen (Spieler verbinden sich neu)
     const saved = store<Partial<RoomState> | null>('bb_room_state', null);
     if (saved && saved.code === code) {
-      this.room.players = (saved.players ?? []).map((p) => ({ ...p, connected: false }));
+      // Bots (Dummys/CPU) laufen auf dem Beamer und bleiben verbunden
+      this.room.players = (saved.players ?? []).map((p) => ({ ...p, connected: !!p.bot }));
       this.room.hostId = saved.hostId ?? null;
       if (saved.settings) this.room.settings = { ...this.room.settings, ...saved.settings };
       if (saved.map) this.room.setMap(saved.map, false);
-      for (const p of this.room.players) this.room.disconnect(p.id);
+      for (const p of this.room.players) if (!p.bot) this.room.disconnect(p.id);
     } else {
       const last = store<unknown>('bb_last_map', null);
       if (last) this.room.setMap(last, false);
@@ -75,6 +83,7 @@ export class Hub {
 
   stop() {
     this.stopped = true;
+    if (this.releaseTimer) clearTimeout(this.releaseTimer);
     this.stopSignal?.();
     for (const l of this.peers.values()) l.close();
     this.peers.clear();
@@ -87,6 +96,31 @@ export class Hub {
     save('bb_room_state', { code: st.code, players: st.players, hostId: st.hostId, settings: st.settings, map: st.map });
     for (const l of this.peers.values()) l.emit('room', st);
     this.toDisplay('room', st);
+  }
+
+  /** Regie getrennt: Host-Platz noch NET.hostGraceMs reservieren, dann freigeben */
+  private startRelease() {
+    if (this.releaseTimer) clearTimeout(this.releaseTimer);
+    this.releaseTimer = setTimeout(() => {
+      this.releaseTimer = null;
+      if (this.room.regieConnected) return;
+      save('bb_regie', null);
+      this.room.release();
+    }, NET.hostGraceMs);
+  }
+
+  /** Spiel beenden: allen Bescheid geben, Verbindungen trennen, Host frei → Start-QR */
+  endGame() {
+    for (const l of this.peers.values()) l.emit('ended');
+    const links = [...this.peers.values()];
+    this.peers.clear();
+    this.regieLink = null;
+    if (this.releaseTimer) clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
+    save('bb_regie', null);
+    // Kurz warten, damit „ended“ noch ankommt
+    setTimeout(() => links.forEach((l) => l.close()), 400);
+    this.room.endGame();
   }
 
   private toPlayer(id: string, ev: string, ...args: any[]) {
@@ -102,14 +136,18 @@ export class Hub {
     let regieId: string | null = null;
     const isHost = () => (regieId ? room.isHost(regieId) : !!playerId && room.isHost(playerId));
 
-    // Regie (Host-Laptop) koppeln: per PIN vom Beamer oder mit gespeichertem Schlüssel
-    link.on('regie:pair', (data: { pin?: string; token?: string }, ack?: Handler) => {
-      const saved = store<{ id: string; token: string } | null>('bb_regie', null);
-      const byToken = !!data?.token && !!saved && data.token === saved.token;
-      const byPin = !!data?.pin && String(data.pin).trim() === this.pin;
-      if (!byToken && !byPin) return ack?.({ ok: false, error: 'Falsche PIN. Sie steht am Beamer.' });
-      const cred = byToken && saved ? saved : { id: pid, token: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) };
+    // Regie (Host) koppeln: Wer den Start-QR zuerst scannt, wird Host. Danach nur noch mit dem gespeicherten Schlüssel.
+    link.on('regie:pair', (data: { token?: string; claim?: boolean }, ack?: Handler) => {
+      const saved = store<{ id: string; token: string; code?: string } | null>('bb_regie', null);
+      const byToken = !!data?.token && !!saved && data.token === saved.token && room.regieId === saved.id;
+      const free = room.regieId === null;
+      if (!byToken && !(data?.claim && free)) {
+        return ack?.({ ok: false, error: 'HOST', text: 'Dieses Spiel hat schon einen Host.' });
+      }
+      const cred = byToken && saved ? saved : { id: pid, token: Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2), code: room.code };
       save('bb_regie', cred);
+      if (this.releaseTimer) clearTimeout(this.releaseTimer);
+      this.releaseTimer = null;
       if (this.regieLink && this.regieLink !== link) this.regieLink.close();
       this.regieLink = link;
       regieId = cred.id;
@@ -138,7 +176,13 @@ export class Hub {
     });
     link.on('cmd', (cmd: HostCommand) => {
       if (!isHost() || !cmd) return;
-      if (cmd.type === 'kick') this.peers.get(cmd.id)?.close();
+      if (cmd.type === 'end') return this.endGame();
+      if (cmd.type === 'kick') {
+        // Erst Bescheid geben, sonst tritt das Handy gleich wieder bei
+        const l = this.peers.get(cmd.id);
+        l?.emit('kicked');
+        setTimeout(() => l?.close(), 300);
+      }
       if (room.command(cmd)) this.toDisplay('cmd', cmd);
     });
     link.on('editor:map', (data: { map: unknown; sel: unknown }) => {
@@ -174,7 +218,10 @@ export class Hub {
       if (regieId && this.regieLink === link) {
         this.regieLink = null;
         this.peers.delete('regie:' + regieId);
-        room.setRegie(regieId, false);
+        if (room.regieId === regieId) {
+          room.setRegie(regieId, false);
+          this.startRelease();
+        }
       }
       if (playerId && this.peers.get(playerId) === link) {
         this.peers.delete(playerId);

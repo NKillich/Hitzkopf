@@ -62,8 +62,10 @@ export interface RoomState {
   joinUrl: string;
   lanUrls: string[];
   paused: boolean;
-  /** Ist eine Regie (Host-Laptop) verbunden? Dann ist kein Handy Host. */
+  /** Ist die Regie (Host) gerade verbunden? */
   regie: boolean;
+  /** Hat der Raum einen Host (auch wenn er gerade kurz weg ist)? Sonst zeigt der Beamer den Start-QR. */
+  regieClaimed: boolean;
 }
 
 /** Live-Status eines Spielers während des Matches (Display → Handys). */
@@ -113,7 +115,9 @@ export type HostCommand =
   | { type: 'editor'; open: boolean }
   | { type: 'kick'; id: string }
   | { type: 'bot'; kind: BotKind }
-  | { type: 'resetPct' };
+  | { type: 'resetPct' }
+  /** Spiel beenden: alle trennen, Host frei, Beamer zeigt wieder den Start-QR */
+  | { type: 'end' };
 
 export interface MapListEntry {
   name: string;

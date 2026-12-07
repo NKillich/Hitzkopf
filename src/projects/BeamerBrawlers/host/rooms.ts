@@ -25,9 +25,9 @@ export type JoinResult = { ok: true; player: PlayerInfo } | { ok: false; error: 
  */
 export class Room {
   phase: Phase = 'lobby';
-  /** Handy-Host (nur Notlösung, wenn keine Regie verbunden ist) */
+  /** Früher: Handy-Host als Notlösung. Seit „erster Scan = Host“ nur noch intern, Rechte hat nur die Regie. */
   hostId: string | null = null;
-  /** Regie (Host-Laptop): Kennung + ob gerade verbunden */
+  /** Regie (Host-Handy oder -Laptop): Kennung + ob gerade verbunden. regieId ≠ null = Platz vergeben. */
   regieId: string | null = null;
   regieConnected = false;
   players: PlayerInfo[] = [];
@@ -53,8 +53,9 @@ export class Room {
     return {
       code: this.code,
       phase: this.phase,
-      hostId: this.hostId,
+      hostId: null,
       regie: this.regieConnected,
+      regieClaimed: this.regieId !== null,
       players: this.players,
       settings: this.settings,
       map: this.map,
@@ -140,10 +141,30 @@ export class Room {
     this.onChange();
   }
 
-  /** Host-Rechte: die Regie – oder, solange keine Regie verbunden ist, der Handy-Host. */
+  /** Host-Rechte hat nur die verbundene Regie (wer den Start-QR zuerst gescannt hat). Handys nie. */
   isHost(id: string) {
-    if (this.regieConnected) return id === this.regieId;
-    return this.hostId === id;
+    return this.regieConnected && id === this.regieId;
+  }
+
+  /** Host-Platz freigeben (Host zu lange weg oder Spiel beendet) – der Beamer zeigt wieder den Start-QR. */
+  release() {
+    this.regieId = null;
+    this.regieConnected = false;
+    if (this.phase === 'editor' || this.phase === 'test' || this.phase === 'results') this.phase = 'lobby';
+    this.onChange();
+  }
+
+  /** Spiel beenden: alle Spieler raus, Host frei, zurück zur Lobby (Map und Beamer-Einstellungen bleiben). */
+  endGame() {
+    for (const t of this.removeTimers.values()) clearTimeout(t);
+    this.removeTimers.clear();
+    if (this.hostTimer) clearTimeout(this.hostTimer);
+    this.players = [];
+    this.hostId = null;
+    this.results = null;
+    this.paused = false;
+    this.phase = 'lobby';
+    this.release();
   }
 
   setRegie(id: string | null, connected: boolean) {
