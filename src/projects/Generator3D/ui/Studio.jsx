@@ -8,7 +8,8 @@ import { createBuilder } from '../core/builder.js'
 import { textGrid } from '../core/raster.js'
 import { zip, safeName } from '../core/exporters.js'
 import { loadCurrent, saveCurrent, loadDesigns, saveDesigns, loadScene, saveScene, newId } from '../core/storage.js'
-import { drawLayersOf, imageAnalysisOf, imageLayersOf, assetsForState } from './assets.js'
+import { drawLayersOf, imageAnalysisOf, imageLayersOf, assetsForState, thinWarnings } from './assets.js'
+import { looksLikeSvg, svgToDataUrl, normalizeSvg } from '../core/svgImport.js'
 import { askAiShape } from './ai.js'
 import { exportFiles, download } from './files.js'
 import { Viewer } from './Viewer.js'
@@ -51,15 +52,16 @@ export default function Studio({ onBack }) {
     const drawLayers = useMemo(() => (state.source === 'draw' ? drawLayersOf(state.draw) : null), [state.source, state.draw])
     const [imgAn, setImgAn] = useState(null)
     const [imgBusy, setImgBusy] = useState(false)
+    const [imgError, setImgError] = useState(null)
     const imgSrc = state.source === 'image' ? state.image.src : null
     const imgK = state.image.k
     useEffect(() => {
         if (!imgSrc) return undefined
         let off = false
-        Promise.resolve().then(() => { if (!off) setImgBusy(true) })
+        Promise.resolve().then(() => { if (!off) { setImgBusy(true); setImgError(null) } })
         imageAnalysisOf({ src: imgSrc, k: imgK })
             .then(a => { if (!off) setImgAn(a) })
-            .catch(() => { if (!off) setImgAn(null) })
+            .catch(e => { if (!off) { setImgAn(null); setImgError(e?.message || 'Das Bild konnte nicht gelesen werden.') } })
             .finally(() => { if (!off) setImgBusy(false) })
         return () => { off = true }
     }, [imgSrc, imgK])
@@ -143,13 +145,75 @@ export default function Studio({ onBack }) {
         }
     }
 
+    const applySvg = (code) => patch(s => ({ ...s, source: 'image', image: { ...s.image, src: svgToDataUrl(normalizeSvg(code)), roles: [], colors: [] }, colors: {}, depth: null }))
     const onImageFile = async (file) => {
+        if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) {
+            const code = await file.text()
+            if (looksLikeSvg(code)) applySvg(code)
+            else setNotice('Die SVG-Datei ließ sich nicht lesen.')
+            return
+        }
         const { loadImage } = await import('../core/raster.js')
         try {
             const px = await loadImage(file, 360)
             patch(s => ({ ...s, source: 'image', image: { ...s.image, src: px.dataUrl, roles: [], colors: [] }, colors: {} }))
         } catch {
             setPreview(p => ({ ...p, error: 'Das Bild konnte nicht gelesen werden.' }))
+        }
+    }
+
+    // ---------- Einfügen (Strg+V überall in „Gestalten“, außer in Textfeldern) ----------
+    const [notice, setNotice] = useState(null)
+    useEffect(() => {
+        if (!notice) return undefined
+        const t = setTimeout(() => setNotice(null), 7000)
+        return () => clearTimeout(t)
+    }, [notice])
+    const NO_SVG = 'In der Zwischenablage ist keine Vektorform. In Illustrator die Form auswählen, Strg+C, dann hier Strg+V. Klappt es nicht: in Illustrator unter Voreinstellungen → Dateihandhabung/Zwischenablage „SVG-Code“ beim Kopieren einschalten.'
+    const takeClipboard = useCallback(async ({ text, file }) => {
+        if (text && looksLikeSvg(text)) { applySvg(text); setNotice(null); return true }
+        if (file) { await onImageFile(file); setNotice(null); return true }
+        setNotice(NO_SVG)
+        return false
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+    useEffect(() => {
+        if (mode !== 'edit') return undefined
+        const onPaste = (e) => {
+            const t = e.target
+            if (t instanceof HTMLElement && (t.closest('input, textarea, select, [contenteditable="true"]'))) return
+            const cd = e.clipboardData
+            if (!cd) return
+            const text = cd.getData('image/svg+xml') || cd.getData('text/plain') || cd.getData('text/html')
+            const file = [...(cd.files || [])].find(f => f.type.startsWith('image/')) || null
+            e.preventDefault()
+            takeClipboard({ text, file })
+        }
+        window.addEventListener('paste', onPaste)
+        return () => window.removeEventListener('paste', onPaste)
+    }, [mode, takeClipboard])
+    /** Knopf „Aus Zwischenablage einfügen“ (fragt den Browser nach Erlaubnis) */
+    const onPasteButton = async () => {
+        try {
+            if (navigator.clipboard?.read) {
+                const items = await navigator.clipboard.read()
+                for (const it of items) {
+                    for (const type of ['image/svg+xml', 'text/plain', 'text/html']) {
+                        if (!it.types.includes(type)) continue
+                        const text = await (await it.getType(type)).text()
+                        if (looksLikeSvg(text)) return takeClipboard({ text })
+                    }
+                    const img = it.types.find(t => t.startsWith('image/') && t !== 'image/svg+xml')
+                    if (img) {
+                        const blob = await it.getType(img)
+                        return takeClipboard({ file: new File([blob], 'zwischenablage.png', { type: img }) })
+                    }
+                }
+                return takeClipboard({})
+            }
+            return takeClipboard({ text: await navigator.clipboard.readText() })
+        } catch {
+            setNotice('Kein Zugriff auf die Zwischenablage – einfach Strg+V drücken.')
         }
     }
 
@@ -279,6 +343,10 @@ export default function Studio({ onBack }) {
     const info = result?.info
     const footprint = info ? (info.orientation === 'upright' ? [info.dims[0], info.dims[2], info.dims[1]] : [info.dims[0], info.dims[1], info.dims[2]]) : null
     const tooBig = footprint && Math.max(footprint[0], footprint[1]) > bed
+    const thin = useMemo(() => {
+        const layers = state.source === 'draw' ? drawLayers : state.source === 'image' ? imageLayers : null
+        return src.fixedScale ? [] : thinWarnings(layers, state.size)
+    }, [state.source, state.size, drawLayers, imageLayers, src.fixedScale])
     const grams = info ? (info.volume / 1000) * 1.24 * 0.45 : 0
 
     return (
@@ -296,7 +364,7 @@ export default function Studio({ onBack }) {
 
             <div className={`g3-main${mode === 'scene' ? ' scene' : ''}`}>
                 {mode === 'edit'
-                    ? <SourcePanel state={state} patch={patch} setSource={setSource} imgAn={imgSrc ? imgAn : null} imgBusy={imgBusy} onImageFile={onImageFile} ai={ai} onAsk={onAsk} />
+                    ? <SourcePanel state={state} patch={patch} setSource={setSource} imgAn={imgSrc ? imgAn : null} imgBusy={imgBusy} imgError={imgError} onImageFile={onImageFile} onPaste={onPasteButton} ai={ai} onAsk={onAsk} />
                     : <ScenePanel scene={scene} setScene={setScene} designs={designs} status={sceneStatus} onExport={onSceneExport} exporting={sceneExporting} />}
 
                 <section className="g3-stage" aria-label="3D-Ansicht">
@@ -330,7 +398,7 @@ export default function Studio({ onBack }) {
                             {state.mount.mode !== 'flat' && state.mount.mode !== 'gecko' && <span className={info.magnets.length ? 'ok' : 'warn'}>{info.magnets.length} Magnet{info.magnets.length === 1 ? '' : 'e'}</span>}
                             {info.pauseZ != null && <span>Pause bei Z = {fmt(info.pauseZ, 1)} mm</span>}
                             {tooBig && <span className="warn">größer als das Druckbett ({bed} mm)</span>}
-                            {info.warnings.map(w => <span key={w} className="warn">{w}</span>)}
+                            {[...info.warnings, ...thin].map(w => <span key={w} className="warn">{w}</span>)}
                         </div>
                     )}
                 </section>
@@ -343,6 +411,7 @@ export default function Studio({ onBack }) {
 
             {showDesigns && <DesignsDialog designs={designs} currentName={state.name} onSave={onSave} onOpen={onOpen} onDelete={onDelete} onNew={onNew} onClose={() => setShowDesigns(false)} />}
             {saveError && <div className="g3-toast" role="alert">{saveError}</div>}
+            {notice && !saveError && <div className="g3-toast g3-toast-info" role="status" onClick={() => setNotice(null)}>{notice}</div>}
             {exportOut && <ExportDialog out={exportOut} onDownload={onDownload} onClose={() => setExportOut(null)} />}
         </div>
     )

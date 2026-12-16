@@ -242,7 +242,8 @@ export function imageLabels(an, roles, colors) {
     for (let i = 0; i < labels.length; i++) labels[i] = clusters[i] === 255 ? 0 : map[clusters[i]]
     const fg = new Uint8Array(w * h)
     for (let i = 0; i < labels.length; i++) fg[i] = labels[i] ? 1 : 0
-    cleanMask(fg, w, h, Math.max(12, Math.round(w * h * 0.002)))
+    // exakte Vektorfarben: nur echte Krümel entfernen, Fotos/Bilder: Rauschen kräftiger aufräumen
+    cleanMask(fg, w, h, an.exact ? 6 : Math.max(12, Math.round(w * h * 0.002)))
     // gefüllte Löcher bekommen die häufigste Nachbarfarbe (einfach: Grundfarbe)
     const counts = palette.map(() => 0)
     for (const l of labels) if (l) counts[l - 1]++

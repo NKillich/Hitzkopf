@@ -25,7 +25,7 @@ function Inflate({ cfg, onChange }) {
     )
 }
 
-export default function SourcePanel({ state, patch, setSource, imgAn, imgBusy, onImageFile, ai, onAsk }) {
+export default function SourcePanel({ state, patch, setSource, imgAn, imgBusy, imgError, onImageFile, onPaste, ai, onAsk }) {
     const fileRef = useRef(null)
     const [drag, setDrag] = useState(false)
     const [prompt, setPrompt] = useState(state.ai.prompt || '')
@@ -39,7 +39,7 @@ export default function SourcePanel({ state, patch, setSource, imgAn, imgBusy, o
         e.preventDefault()
         setDrag(false)
         const f = e.dataTransfer?.files?.[0]
-        if (f && f.type.startsWith('image/')) onImageFile(f)
+        if (f && (f.type.startsWith('image/') || /\.svg$/i.test(f.name))) onImageFile(f)
     }
 
     return (
@@ -87,19 +87,25 @@ export default function SourcePanel({ state, patch, setSource, imgAn, imgBusy, o
 
                 {state.source === 'image' && (
                     <>
-                        <Section title="Bild">
+                        <Section title="Bild oder Vektorform">
                             <div className={`g3-drop${drag ? ' on' : ''}`} onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={dropFile}>
                                 {state.image.src
                                     ? <img src={state.image.src} alt="Gewähltes Bild" />
-                                    : <span>Bild hierher ziehen – am besten eine einfache Zeichnung oder Clipart auf hellem Grund.</span>}
-                                <button type="button" className="g3-btn g3-btn-p" onClick={() => fileRef.current?.click()}>{state.image.src ? 'Anderes Bild' : 'Bild wählen'}</button>
-                                <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onImageFile(f); e.target.value = '' }} />
+                                    : <span>Form in Illustrator kopieren und hier <b>Strg+V</b> drücken – oder ein Bild / eine SVG-Datei hierher ziehen.</span>}
+                                <div className="g3-row g3-row-wrap g3-row-c">
+                                    <button type="button" className="g3-btn g3-btn-p" onClick={onPaste}>Aus Zwischenablage einfügen</button>
+                                    <button type="button" className="g3-btn" onClick={() => fileRef.current?.click()}>{state.image.src ? 'Andere Datei' : 'Datei wählen'}</button>
+                                </div>
+                                <input ref={fileRef} type="file" accept="image/*,.svg" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onImageFile(f); e.target.value = '' }} />
                             </div>
                             {imgBusy && <Note>Farben werden gesucht …</Note>}
+                            {imgError && !imgBusy && <Note kind="bad">{imgError}</Note>}
                         </Section>
                         {imgAn && (
-                            <Section title="Farben im Bild">
-                                <Range label="Anzahl Farben" value={state.image.k} min={2} max={8} onChange={k => patch(s => ({ ...s, image: { ...s.image, k, roles: [], colors: [] }, colors: {} }))} />
+                            <Section title={imgAn.exact ? 'Farben der Vektorform' : 'Farben im Bild'}>
+                                {imgAn.exact
+                                    ? <Note>Jede Füllfarbe ist ein Teil (Konturen werden ignoriert).</Note>
+                                    : <Range label="Anzahl Farben" value={state.image.k} min={2} max={8} onChange={k => patch(s => ({ ...s, image: { ...s.image, k, roles: [], colors: [] }, colors: {} }))} />}
                                 <div className="g3-clusters">
                                     {clusterChoices(imgAn, state.image).map((c, j) => {
                                         const share = Math.round((imgAn.counts[j] / imgAn.counts.reduce((a, b) => a + b, 0)) * 100)
