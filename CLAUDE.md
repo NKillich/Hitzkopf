@@ -980,7 +980,11 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Koordinaten: Spiegel = Ebene z = 0, gedruckt wird nur z ≥ cut; Druck-Rückseite bei Z = 0. **Spaltausgleich** cut = Glasdicke/Brechzahl
   + Überstand von Filz/Folie (`spec.js` `mirrorGap`). Teile mit `fixedScale` (Becher, Ablage) sind in echten mm gebaut und stehen beim Druck.
 - Quellen: Vorlagen (`templates.js`, Gruppen „Bild-Bausteine“/„Nützlich“), Zeichnen (`raster.js`, jede Farbe = Teil, größte Fläche = Körper),
-  Bild (k-means-Farben, Rolle Teil/Weg je Farbe), **KI** über Firebase-Funktion `generator3dShape` (Claude Opus 5.5, Secret
+  Bild (k-means-Farben, Rolle Teil/Weg je Farbe), **Einfügen aus Illustrator** (Strg+V überall in „Gestalten“ außer in Textfeldern,
+  Knopf im Bild-Tab, auch .svg-Dateien; `core/svgImport.js`: SVG-Code aus der Zwischenablage, **nur Füllungen**, jede Füllfarbe wird mit einer
+  Kennfarbe gezeichnet → exakte Teile, Verläufe = erste Farbe, `defs`/`clipPath` zählen nicht, fehlendes `xmlns` wird ergänzt;
+  gespeichert als SVG-Data-URL in `image.src`), Hinweis bei Farben unter 1 mm Breite (`thinWarnings`), **KI** über Firebase-Funktion `generator3dShape` (Claude Opus 5.5, Secret
   `ANTHROPIC_API_KEY`, 15 pro Tag und UID in `generator3dUsage`, Antwort wird in `aiSpec.js` geprüft/begrenzt). Name als Gravur hinten.
+- Zeichnen: Werkzeugleiste ↶ ↷ 🗑 + Strg+Z/Strg+Y/Strg+Umschalt+Z, eigener Verlauf in `DrawPad.jsx` („Alles löschen“ ist rückgängig machbar).
 - Entwürfe/Szene nur im localStorage (`g3_designs_v1`, `g3_current_v1`, `g3_scene_v1`). Klassen nur `g3-…` unter `.g3`
   (Reset setzt u. a. `min-height` der globalen Buttons zurück). Tests: `core/generator3d.test.js`.
