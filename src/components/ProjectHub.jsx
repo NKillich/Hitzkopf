@@ -34,6 +34,12 @@ const GROUPS = [
         ]
     },
     {
+        label: 'Tools',
+        games: [
+            { id: 'generator3d', name: '3D-Generator', emoji: '🪞', tint: '#2EC4B6', description: 'Halbe Figuren für den Spiegel gestalten – der Spiegel macht sie ganz. Export als Druckdatei.' }
+        ]
+    },
+    {
         label: 'Designs',
         games: [
             { id: 'niederrheinmoto', name: 'Niederrhein Moto', emoji: '🏍️', tint: '#CC0000', description: 'Redesign-Konzept der Startseite – Desktop, Tablet und Mobile.' }

@@ -13,6 +13,8 @@ exports.lastfmTop = require('./lastfmTop').lastfmTop;
 // Testify: KI-Fragen (Pool + Claude)
 exports.testifyQuestions = require('./testifyQuestions').testifyQuestions;
 exports.testifyVote = require('./testifyVotes').testifyVote;
+// 3D-Generator: KI-Figur aus einer Beschreibung
+exports.generator3dShape = require('./generator3dShape').generator3dShape;
 
 // Fragekategorien - vollständig aus src/data/questionCategories.js kopiert
 const { questionCategories, getAllQuestions } = require('./questionCategories');
