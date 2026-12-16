@@ -974,7 +974,10 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Kein Spiel: halbe, runde Spielzeug-Figuren für einen Spiegel gestalten (Spiegelbild macht sie ganz) und als **3MF (ein Teil je Farbe)
   + STL-ZIP** exportieren. Alles im Browser; Hülle `Generator3D.jsx` lädt `ui/Studio.jsx` (three.js) erst beim Öffnen. Für den PC gedacht.
 - Kern ohne React in `core/`: SDF-Modell (`sdf.js`, 2D-Formen/Raster `shape2d.js`), Felder je Farbgruppe (`field.js`, Teile-Vorrang,
-  aufgemalte Teile mit `skin`), Netz per Surface Nets + Newton-Schritt, an scharfen Kanten QEF (`mesher.js`), Halterung (`mount.js`:
+  aufgemalte Teile mit `skin`), **ein gemeinsames Netz für alle Farben** (`multinets.js`: Bereich je Gitterpunkt = außen / hinter
+  dem Spiegel / Farbe, Farben teilen ihre Grenzpunkte; Punkte per Newton genau auf die Fläche, an Linien mit 3+ Bereichen –
+  Kante am Spiegel, Farbgrenze an der Oberfläche – per Gauß-Newton genau auf die Linie, Grenze zum Spiegel immer exakt Z = 0;
+  Gitter um eine halbe Zelle versetzt; Vorschau-Normalen an Kanten getrennt per `splitSharp`), Halterung (`mount.js`:
   Magnet + Filz / Magnet innen mit Pause-Höhe / Gecko-Vertiefung / flach, Magnete automatisch verteilt), Rechnen im Web Worker
   (`worker.js`, `builder.js` – neuer Auftrag bricht den alten ab), Export (`exporters.js`, eigener ZIP-Schreiber).
 - Koordinaten: Spiegel = Ebene z = 0, gedruckt wird nur z ≥ cut; Druck-Rückseite bei Z = 0. **Spaltausgleich** cut = Glasdicke/Brechzahl

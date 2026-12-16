@@ -129,7 +129,7 @@ export function surfaceNets(vals, g, field = null, { project = 2 } = {}) {
  * Punkt, der am besten auf allen Tangentialebenen (Kantenschnitt p_i, Normale n_i) liegt – mit leichtem Zug zum
  * Mittelpunkt (λ), damit er bei fast parallelen Ebenen stabil bleibt. Rechnung in Zellkoordinaten, Ergebnis in der Zelle.
  */
-function qef(P, N, cnt, mx, my, mz) {
+export function qef(P, N, cnt, mx, my, mz) {
     const L = 0.02
     let a00 = L, a01 = 0, a02 = 0, a11 = L, a12 = 0, a22 = L, b0 = 0, b1 = 0, b2 = 0
     for (let q = 0; q < cnt; q++) {

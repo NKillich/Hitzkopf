@@ -9,7 +9,7 @@ self.onmessage = (e) => {
             if (p - last > 0.05) { last = p; self.postMessage({ id, progress: p }) }
         })
         const transfer = new Set()
-        const pack = (m) => { if (m) { transfer.add(m.positions.buffer); transfer.add(m.normals.buffer); transfer.add(m.indices.buffer) } }
+        const pack = (m) => { if (m) { transfer.add(m.positions.buffer); transfer.add(m.normals.buffer); transfer.add(m.indices.buffer); if (m.display) pack(m.display) } }
         r.layers.forEach(l => pack(l.mesh))
         pack(r.all)
         self.postMessage({ id, result: r }, [...transfer])
