@@ -969,3 +969,18 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   geprüft (`fixSel`). Presets `FEEL_PRESETS` (SMASH 64 = `FEEL_DEFAULTS`). „Als Spieler beitreten“ lädt `play/main` als Ebene (`.rg-layer`),
   Rückweg per `onRegie`; Testlauf am Handy = Controller-Overlay (`controllerScreen` mit `REGIE_FIGHTER`). Klassen nur `rg-…` – `.nm` ist z. B.
   global von Niederrhein Moto belegt.
+
+### 3D-Generator (Kachel-Gruppe „Tools“, `#3d-generator`, `src/projects/Generator3D/`)
+- Kein Spiel: halbe, runde Spielzeug-Figuren für einen Spiegel gestalten (Spiegelbild macht sie ganz) und als **3MF (ein Teil je Farbe)
+  + STL-ZIP** exportieren. Alles im Browser; Hülle `Generator3D.jsx` lädt `ui/Studio.jsx` (three.js) erst beim Öffnen. Für den PC gedacht.
+- Kern ohne React in `core/`: SDF-Modell (`sdf.js`, 2D-Formen/Raster `shape2d.js`), Felder je Farbgruppe (`field.js`, Teile-Vorrang,
+  aufgemalte Teile mit `skin`), Netz per Surface Nets + Newton-Schritt, an scharfen Kanten QEF (`mesher.js`), Halterung (`mount.js`:
+  Magnet + Filz / Magnet innen mit Pause-Höhe / Gecko-Vertiefung / flach, Magnete automatisch verteilt), Rechnen im Web Worker
+  (`worker.js`, `builder.js` – neuer Auftrag bricht den alten ab), Export (`exporters.js`, eigener ZIP-Schreiber).
+- Koordinaten: Spiegel = Ebene z = 0, gedruckt wird nur z ≥ cut; Druck-Rückseite bei Z = 0. **Spaltausgleich** cut = Glasdicke/Brechzahl
+  + Überstand von Filz/Folie (`spec.js` `mirrorGap`). Teile mit `fixedScale` (Becher, Ablage) sind in echten mm gebaut und stehen beim Druck.
+- Quellen: Vorlagen (`templates.js`, Gruppen „Bild-Bausteine“/„Nützlich“), Zeichnen (`raster.js`, jede Farbe = Teil, größte Fläche = Körper),
+  Bild (k-means-Farben, Rolle Teil/Weg je Farbe), **KI** über Firebase-Funktion `generator3dShape` (Claude Opus 5.5, Secret
+  `ANTHROPIC_API_KEY`, 15 pro Tag und UID in `generator3dUsage`, Antwort wird in `aiSpec.js` geprüft/begrenzt). Name als Gravur hinten.
+- Entwürfe/Szene nur im localStorage (`g3_designs_v1`, `g3_current_v1`, `g3_scene_v1`). Klassen nur `g3-…` unter `.g3`
+  (Reset setzt u. a. `min-height` der globalen Buttons zurück). Tests: `core/generator3d.test.js`.
