@@ -55,12 +55,18 @@ export function compileModel(spec) {
     const tmp = new Float64Array(n)
     const claim = new Float64Array(n)
 
-    /** Alle Felder an einem Punkt: out[0] = ganzer Körper, out[1 + g] = Farbgruppe g. Rückgabe: S (ungeschnitten) */
+    /** Alle Felder an einem Punkt: out[0] = ganzer Körper, out[1 + g] = Farbgruppe g, out[1 + G] (falls Platz) = Körper ohne Spiegelebene. Rückgabe: S */
     const evalLayers = (X, Y, Z, out) => {
         evalParts(X, Y, Z, tmp)
         const S = unionOf(tmp)
         const P = printOf(S, X, Y, Z)
         out[0] = P
+        // optional dahinter: Körper ohne Spiegelebene (nur Halterung abgezogen) – für die Grenze nach außen
+        if (out.length > 1 + groups.length) {
+            let Pn = S
+            if (mount) { const m = -mount(X, Y, Z); if (m > Pn) Pn = m }
+            out[1 + groups.length] = Pn
+        }
         for (let g = 0; g < groups.length; g++) out[1 + g] = Infinity
         for (let i = 0; i < n; i++) {
             let c = tmp[i] - grow[i]

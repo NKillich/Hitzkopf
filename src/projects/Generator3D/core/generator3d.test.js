@@ -8,6 +8,7 @@ import { make3mf, stlBinary, zip, crc32 } from './exporters.js'
 import { sanitizeAi } from './aiSpec.js'
 import { looksLikeSvg, normalizeSvg, cssToHex, svgToDataUrl, svgFromDataUrl, isSvgDataUrl, labelsFromPixels, LABEL_COLORS } from './svgImport.js'
 import { imageLabels, layersFromLabels } from './raster.js'
+import { compileModel } from './field.js'
 
 const stateFor = (id, extra = {}) => ({ ...structuredClone(DEFAULT_STATE), template: { id, params: {} }, ...extra })
 
@@ -75,6 +76,42 @@ test('KI-Antwort wird bereinigt', () => {
     expect(ai.parts[0].name).toBe('Körper')
     const r = buildMeshes(buildSpec({ ...structuredClone(DEFAULT_STATE), source: 'ai', ai: { prompt: 'x', result: ai } }), 'preview')
     for (const l of r.layers) expect(checkClosed(l.mesh).openEdges).toBe(0)
+})
+
+describe('Glatte Kanten (gemeinsames Netz)', () => {
+    const spec = buildSpec(stateFor('sonne', { mount: { ...DEFAULT_STATE.mount, mode: 'flat' } }))
+    const r = buildMeshes(spec, 'preview')
+    const model = compileModel(spec)
+    const buf = new Float64Array(model.groups.length + 1)
+
+    test('Außenhaut liegt auf der Form, Kante am Spiegel exakt', () => {
+        const P = r.all.positions
+        let n = 0, good = 0, rim = 0, rimGood = 0
+        for (let i = 0; i < P.length; i += 3) {
+            const S = model.evalLayers(P[i], P[i + 1], Math.max(P[i + 2], 1e-3), buf)
+            if (P[i + 2] > 0.01) { n++; if (Math.abs(S) < 0.1) good++ }
+            else if (Math.abs(S) < 0.6 * r.info.cell) { rim++; if (Math.abs(S) < 0.1) rimGood++ }
+        }
+        expect(good / n).toBeGreaterThan(0.97)
+        expect(rim).toBeGreaterThan(100)
+        expect(rimGood / rim).toBeGreaterThan(0.95)
+    })
+
+    test('Farben teilen sich die Grenzpunkte', () => {
+        const key = (P, i) => `${P[i]},${P[i + 1]},${P[i + 2]}`
+        const a = r.layers[0].mesh.positions, b = r.layers[1].mesh.positions
+        const set = new Set()
+        for (let i = 0; i < a.length; i += 3) set.add(key(a, i))
+        let shared = 0
+        for (let i = 0; i < b.length; i += 3) if (set.has(key(b, i))) shared++
+        expect(shared).toBeGreaterThan(200)
+    })
+
+    test('Maße wie die Form (dünne Spitzen bleiben)', () => {
+        let lo = Infinity, hi = -Infinity
+        for (let y = -60; y <= 60; y += 0.1) if (model.bodyAt(0, y, 0.05) < 0) { lo = Math.min(lo, y); hi = Math.max(hi, y) }
+        expect(Math.abs(r.info.bounds[4] - r.info.bounds[1] - (hi - lo))).toBeLessThan(0.6)
+    })
 })
 
 describe('Einfügen aus Illustrator (SVG)', () => {

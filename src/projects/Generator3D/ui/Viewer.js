@@ -33,7 +33,7 @@ function geometryOf(mesh) {
 export function partGroup(result) {
     const group = new THREE.Group()
     for (const l of result.layers) {
-        const m = new THREE.Mesh(geometryOf(l.mesh), makeMaterial(l.color, l.finish))
+        const m = new THREE.Mesh(geometryOf(l.mesh.display || l.mesh), makeMaterial(l.color, l.finish))
         m.castShadow = true
         m.receiveShadow = true
         group.add(m)
