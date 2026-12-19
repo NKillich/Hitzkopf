@@ -1002,7 +1002,7 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Kein Firebase, alles auf dem Gerät. Design nach Design-Canvas „UGA UGA – App-Gestaltung“ („Steinzeit-Neon“, Lilita One + Rubik per Fontsource,
   Logo `public/uga-uga/logo.webp` für Hell, `logo-dark.webp` (heller Rand) für Dunkel). **Text-Regel:** Die Oberfläche spricht normales, klares Deutsch – einsilbig ist nur die Spielregel.
 - Logik ohne React in `ugaLogic.js` (Tests `ugaLogic.test.js`: Runden, Stechen, Liste einfügen, Stapel). Begriffe in `words.js`
-  (**11 Kategorien wie bei Quizspielen à 150 Begriffe, nur Nomen**, bekannte Namen erlaubt, keine 18+-Kategorie, kein Begriff doppelt –
+  (**11 Kategorien wie bei Quizspielen à 150 Begriffe, nur Nomen, leicht zu erraten – nichts Spezielles/Fachsprache**, bekannte Namen erlaubt, keine 18+-Kategorie, kein Begriff doppelt –
   Test prüft das), wird erst beim Öffnen geladen (eigener Bundle-Teil). Stapel = Ziehen ohne Zurücklegen → im Spiel keine Wiederholung,
   solange er reicht; `estimateCards` schätzt den Bedarf, der Kategorien-Screen warnt bei zu wenig Begriffen.
 - **Eigene Listen** (Kachel „+ Eigene Liste“, `Lists.jsx`): Kategoriename + **Name des Erstellers (Pflicht)** + Begriffe (Zeilen/Komma,
@@ -1016,8 +1016,9 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   Klappt Speichern nicht (Regeln nicht veröffentlicht, offline): „Nur für dieses Spiel“
   (Liste nur in der Sitzung, Kachel „Nur für heute“). Regeln testen: Firestore-Emulator (Java vorhanden), `firebase emulators:exec`.
 - **Spielabend-Paket:** Spielstand wird nach jeder Aktion gespeichert (`uga_game_v1` + `uga_game_meta_v1` = Phase, Restzeit, Kartenzeit;
-  `restoreGame` prüft ihn) → beim Öffnen „Spiel fortsetzen?“, mitten im Zug geht es in der Pause mit der Restzeit weiter. Spielstart:
-  Karten-Misch-Animation, vor jedem Zug Countdown „3, 2, 1, UGA!“ (Uhr startet danach). „Spiel beenden“ mit Nachfrage.
+  `restoreGame` prüft ihn) → beim Öffnen „Spiel fortsetzen?“, mitten im Zug geht es in der Pause mit der Restzeit weiter. Vor jedem Zug
+  Countdown „3, 2, 1, UGA!“ (Uhr startet danach); beim Spielstart direkt nach „Los geht's!“ (kein zweiter Klick), über dem Countdown
+  „Team X beginnt“ (nur allererster Zug), sonst „Team X ist dran“. Keine Misch-Animation, kein Hinweis unter dem Begriff. „Spiel beenden“ mit Nachfrage.
   Siegerehrung mit 4 Spaß-Statistiken (`funStats`: bester Zug, schnellster Treffer, längste Serie ohne X, meiste Buzzer; Daten in
   `game.cur`/`game.log`). Regeln mit Abschnitt „Im Zweifel“ (Wortteile/Übersetzungen tabu, keine Gesten/Geräusche, Zahlen/Namen nur
   einsilbig, Mehrheit der Gegner entscheidet, bei Gleichstand zählt der Buzzer).
