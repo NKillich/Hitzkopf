@@ -1,10 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { hit, skip, passTurn, currentCard, currentTeam, nextTeamIndex, secondsLeft, formatTime } from './ugaLogic'
+import {
+    hit, skip, endTurn, nextRound, currentCard, currentTeam, nextTeamIndex, isLastTurn, places, shortName,
+    secondsLeft, formatTime,
+} from './ugaLogic'
 import { sfx, buzz, unlockSound } from './sound'
 import { IconCheck, IconPause, IconX, ThemeBtn } from './icons'
 
 const RAYS = [0, 45, 90, 135, 180, 225, 270, 315]
 const WORD_PX = 50
+const ROW_H = 76
 
 // Begriff so groß wie im Design (50 px), bei langen Wörtern kleiner, bis das längste Wort in die Karte passt
 function FitWord({ text, className }) {
@@ -24,7 +28,68 @@ function FitWord({ text, className }) {
     return <div ref={ref} className={className}>{text}</div>
 }
 
-// Phasen: ready (Team X ist dran) → run → pause / up (Zeit um) / won (Ziel erreicht)
+/** „A“, „A und B“, „A, B und C“ */
+const listNames = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} und ${names.at(-1)}`)
+
+// Zwischenstand nach der Runde: Plätze rutschen vom alten an den neuen Stand
+function RoundBoard({ game, onWin, onNext }) {
+    const [moved, setMoved] = useState(false)
+    useEffect(() => {
+        const id = setTimeout(() => setMoved(true), 700)
+        return () => clearTimeout(id)
+    }, [])
+    const scores = game.teams.map((t) => t.score)
+    const oldR = places(game.roundStart)
+    const newR = places(scores)
+    const won = game.winner != null
+    const tied = game.tied.length > 1
+    const tiedNames = game.tied.map((i) => game.teams[i].name)
+    const title = won ? `${game.teams[game.winner].name} gewinnt!` : tied ? 'Gleichstand!' : 'Zwischenstand'
+    const first = tied ? game.teams[game.tied[0]].name : game.teams[0].name
+
+    return (
+        <div className="ug-over ug-round" role="dialog" aria-modal="true" aria-labelledby="ug-round-t">
+            <div className="ug-label">{game.tiebreak ? 'STECHEN VORBEI' : `RUNDE ${game.round} VORBEI`}</div>
+            <h2 id="ug-round-t" className="ug-roundt">{title}</h2>
+            <div className="ug-ranks" style={{ height: game.teams.length * ROW_H - 10 }}>
+                {game.teams.map((t, i) => {
+                    const pos = moved ? newR[i] : oldR[i]
+                    const delta = oldR[i] - newR[i]
+                    const top = won && game.winner === i
+                    return (
+                        <div key={i} className={`ug-rk${top ? ' top' : ''}`} style={{ top: pos * ROW_H }}>
+                            <span className="ug-rkplace">{pos + 1}</span>
+                            <span className="ug-dot ug-dot10" style={{ background: t.color }} />
+                            <span className="ug-rkname">{t.name}</span>
+                            <span className="ug-rkgain">+{t.score - game.roundStart[i]}</span>
+                            <span className="ug-rkscore">{moved ? t.score : game.roundStart[i]}</span>
+                            <span className={`ug-rkarrow${delta > 0 ? ' up' : ''}`} style={{ opacity: moved ? 1 : 0 }}>
+                                {delta > 0 && <svg role="img" aria-label="aufgestiegen" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5l8 12H4z" /></svg>}
+                                {delta < 0 && <svg role="img" aria-label="abgestiegen" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 19L4 7h16z" /></svg>}
+                            </span>
+                        </div>
+                    )
+                })}
+            </div>
+            <p className="ug-roundnote">
+                {tied
+                    ? `${listNames(tiedNames)} liegen mit je ${game.teams[game.tied[0]].score} Punkten vorn. Im Stechen spielen nur sie noch eine Runde.`
+                    : `Ziel: ${game.goal} Punkte. Das Spiel endet erst, wenn alle Teams der Runde dran waren. Erreichen mehrere das Ziel, gewinnt die höchste Punktzahl.`}
+            </p>
+            <div className="ug-grow" />
+            {won ? (
+                <button type="button" className="ug-b ug-main ug-press" onClick={onWin}>Zur Siegerehrung</button>
+            ) : (
+                <>
+                    <p className="ug-roundnext">{tied ? `Stechen: ${first} beginnt.` : `Runde ${game.round + 1}: ${first} beginnt.`}</p>
+                    <button type="button" className="ug-b ug-main ug-press" onClick={onNext}>{tied ? 'Zum Stechen' : 'Nächste Runde'}</button>
+                </>
+            )}
+        </div>
+    )
+}
+
+// Phasen: ready (Team X ist dran) → run → pause / up (Zeit um) → ready … → round (Zwischenstand)
 export default function Play({ game, setGame, onWin, onQuit, light, onToggleTheme }) {
     const [phase, setPhase] = useState('ready')
     const [left, setLeft] = useState(game.time)
@@ -75,12 +140,10 @@ export default function Play({ game, setGame, onWin, onQuit, light, onToggleThem
     const act = (kind) => {
         if (phase !== 'run') return
         const word = currentCard(game)?.w
-        const next = kind === 'hit' ? hit(game) : skip(game)
         fxId.current += 1
         setFx({ kind, id: fxId.current, word })
-        setGame(next)
+        setGame(kind === 'hit' ? hit(game) : skip(game))
         if (kind === 'hit') { sfx.hit(); buzz(12) } else sfx.skip()
-        if (next.winner != null) setPhase('won')
     }
 
     const pause = () => {
@@ -89,17 +152,29 @@ export default function Play({ game, setGame, onWin, onQuit, light, onToggleThem
         setPhase('pause')
     }
 
-    const nextTurn = () => {
-        setGame(passTurn(game))
-        startClock(game.time)
+    // „Weiter“ nach „Zeit um“: nächstes Team bekommt erst „… ist dran“ (Uhr läuft nicht beim Weitergeben)
+    const afterTurn = () => {
+        const last = isLastTurn(game)
+        setGame(endTurn(game))
+        setFx(null)
+        setLeft(game.time)
+        setPhase(last ? 'round' : 'ready')
+    }
+
+    const startNextRound = () => {
+        setGame(nextRound(game))
+        setLeft(game.time)
+        setPhase('ready')
     }
 
     const team = currentTeam(game)
     const card = currentCard(game)
-    const hot = phase !== 'ready' && left > 0 && left <= 10
+    const running = phase === 'run'
+    const hot = (running || phase === 'pause') && left > 0 && left <= 10
     const timeHot = hot || left === 0
     const hitFx = fx?.kind === 'hit' ? fx : null
-    const next = game.teams[nextTeamIndex(game)]
+    const nextIdx = nextTeamIndex(game)
+    const reached = !game.tiebreak && team.score >= game.goal
 
     return (
         <div className="ug-scr ug-play">
@@ -114,33 +189,40 @@ export default function Play({ game, setGame, onWin, onQuit, light, onToggleThem
             <div className="ug-top">
                 <div className="ug-teamtag">
                     <span className="ug-dot" style={{ background: team.color }} />
-                    <span>{team.name}</span>
+                    <span className="ug-teamtxt">{team.name} <span className="ug-isup">ist dran</span></span>
                 </div>
                 <div className="ug-topbtns">
                     <ThemeBtn light={light} onToggle={onToggleTheme} />
-                    <button type="button" className="ug-b ug-icon" onClick={pause} aria-label="Halt"><IconPause /></button>
+                    <button type="button" className="ug-b ug-icon" onClick={pause} aria-label="Pause"><IconPause /></button>
                 </div>
             </div>
 
-            <div className="ug-hud">
-                <div className="ug-stand">
-                    <div className="ug-label">STAND</div>
-                    <div className="ug-num">
-                        <span key={`b${hitFx?.id ?? 0}`} className={hitFx ? 'ug-bump' : ''}>{team.score}</span>
-                        <span className="ug-goal"> / {game.goal}</span>
-                    </div>
-                    {hitFx && <span key={`p${hitFx.id}`} className="ug-pop" aria-hidden="true">+1</span>}
-                </div>
-                <div className="ug-time">
-                    <div className="ug-label">ZEIT</div>
-                    <div key={hot ? `t${left}` : 't'} className={`ug-num${hot ? (left <= 3 ? ' ug-tickbig' : ' ug-tick') : ''}`}
-                        style={{ color: timeHot ? 'var(--hot)' : 'var(--amber)' }} role="timer" aria-live="off">
-                        {formatTime(left)}
-                    </div>
-                </div>
+            <div className="ug-chips" style={{ gridTemplateColumns: `repeat(${game.teams.length}, minmax(0, 1fr))` }}>
+                {game.teams.map((t, i) => {
+                    const active = i === game.turn
+                    const done = t.score >= game.goal
+                    return (
+                        <div key={i} className={`ug-chip${active ? ' on' : ''}${running && !active ? ' dim' : ''}`}>
+                            <div className="ug-chipname"><span className="ug-dot ug-dot8" style={{ background: t.color }} /><span className="ug-chipn">{shortName(t.name)}</span></div>
+                            <div className="ug-chipscore">
+                                <span key={active && hitFx ? `b${hitFx.id}` : 'b'} className={active && hitFx ? 'ug-bump' : ''}>{t.score}</span>
+                            </div>
+                            <div className="ug-chipbar"><div style={{ width: `${Math.min(100, (t.score / game.goal) * 100)}%`, background: t.color }} /></div>
+                            {done && <span className="ug-goalbadge">Ziel</span>}
+                            {active && hitFx && <span key={`p${hitFx.id}`} className="ug-pop" aria-hidden="true">+1</span>}
+                        </div>
+                    )
+                })}
             </div>
-            <div className="ug-bar">
-                <div style={{ width: `${(left / game.time) * 100}%`, background: timeHot ? 'var(--hot)' : 'var(--amber)' }} />
+
+            <div className="ug-timerow">
+                <div key={hot ? `t${left}` : 't'} className={`ug-timenum${hot ? (left <= 3 ? ' ug-tickbig' : ' ug-tick') : ''}`}
+                    style={{ color: timeHot ? 'var(--hot)' : 'var(--amber)' }} role="timer" aria-live="off">
+                    {formatTime(left)}
+                </div>
+                <div className="ug-bar">
+                    <div style={{ width: `${(left / game.time) * 100}%`, background: timeHot ? 'var(--hot)' : 'var(--amber)' }} />
+                </div>
             </div>
 
             <div className="ug-deck">
@@ -156,56 +238,63 @@ export default function Play({ game, setGame, onWin, onQuit, light, onToggleThem
                         <span className="ug-cardtag">{card.tag}</span>
                         <span className="ug-cardnr">Nr. {game.drawn}</span>
                         <FitWord text={card.w} className="ug-word" />
-                        <div className="ug-cardhint">Nur ein Laut pro Wort!</div>
+                        <div className="ug-cardhint">Nur einsilbige Wörter!</div>
                     </div>
                 )}
             </div>
 
-            {phase === 'won' && (
-                <button type="button" className="ug-b ug-goalbar" onClick={onWin}>Ziel! Hier geht&apos;s zum Sieg</button>
-            )}
-
             <div className="ug-acts">
-                <button type="button" className="ug-b ug-skip ug-press" onClick={() => act('skip')} aria-label="Weg"
-                    disabled={phase !== 'run'}><IconX /></button>
+                <button type="button" className="ug-b ug-skip ug-press" onClick={() => act('skip')} aria-label="Überspringen"
+                    disabled={!running}><IconX /></button>
                 <div className="ug-hitwrap">
                     <div className="ug-rays" aria-hidden="true">
                         {hitFx && RAYS.map((deg) => (
                             <div key={`${hitFx.id}-${deg}`} style={{ transform: `rotate(${deg}deg)` }}><div className="ug-spark" /></div>
                         ))}
                     </div>
-                    <button type="button" className="ug-b ug-hit ug-press" onClick={() => act('hit')} aria-label="Punkt"
-                        disabled={phase !== 'run'}><IconCheck size={60} width={3.2} /></button>
+                    <button type="button" className="ug-b ug-hit ug-press" onClick={() => act('hit')} aria-label="Erraten"
+                        disabled={!running}><IconCheck size={60} width={3.2} /></button>
                 </div>
             </div>
-            <p className="ug-foot">Es dröhnt? Dann drück links.</p>
+            <p className="ug-foot">Buzzer ertönt? Links tippen und weiter.</p>
 
             {phase === 'ready' && (
-                <div className="ug-over" role="dialog" aria-modal="true" aria-label="Wer ist dran">
-                    <div className="ug-label">JETZT DRAN</div>
+                <div className="ug-over" role="dialog" aria-modal="true" aria-label={`${team.name} ist dran`}>
+                    <div className="ug-label">{game.tiebreak ? 'STECHEN' : `RUNDE ${game.round}`}</div>
                     <div className="ug-overname" style={{ color: team.color }}>{team.name}</div>
-                    <p className="ug-overp">Der Rest sieht mit zu.</p>
-                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={() => startClock(game.time)}>Los!</button>
+                    <p className="ug-overp ug-isdran">ist dran.</p>
+                    <p className="ug-overs">Die anderen Teams schauen mit aufs Handy und passen auf.</p>
+                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={() => startClock(game.time)}>Los geht&apos;s</button>
                 </div>
             )}
 
             {phase === 'pause' && (
-                <div className="ug-over" role="dialog" aria-modal="true" aria-label="Halt">
-                    <div className="ug-big">HALT</div>
-                    <p className="ug-overp">Die Zeit steht.</p>
-                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={() => startClock(pausedLeft.current)}>Los!</button>
-                    <button type="button" className="ug-b ug-sec ug-overbtn2" onClick={onQuit}>Raus</button>
+                <div className="ug-over" role="dialog" aria-modal="true" aria-label="Pause">
+                    <div className="ug-big">PAUSE</div>
+                    <p className="ug-overp">Die Zeit ist angehalten.</p>
+                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={() => startClock(pausedLeft.current)}>Weiter</button>
+                    <button type="button" className="ug-b ug-sec ug-overbtn2" onClick={onQuit}>Spiel beenden</button>
                 </div>
             )}
 
             {phase === 'up' && (
                 <div className="ug-over" role="dialog" aria-modal="true" aria-label="Zeit um">
-                    <div className="ug-big ug-slam">ZEIT<br />UM!</div>
-                    <p className="ug-overp">Gib&apos;s an {next.name}.</p>
-                    <p className="ug-overs">{team.name} hat jetzt {team.score}.</p>
-                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={nextTurn}>Los!</button>
+                    <div className="ug-big ug-up ug-slam">ZEIT<br />UM!</div>
+                    <div className="ug-gain ug-gainin">+{game.turnGain}</div>
+                    <p className="ug-upscore">{team.name} hat jetzt {team.score} {team.score === 1 ? 'Punkt' : 'Punkte'}.</p>
+                    {reached && <p className="ug-reached">Ziel erreicht! Ihr setzt ab jetzt aus.</p>}
+                    <p className="ug-upnext">
+                        {nextIdx != null
+                            ? `Handy an ${game.teams[nextIdx].name} weitergeben.`
+                            : game.tiebreak ? 'Das Stechen ist vorbei.' : `Runde ${game.round} ist vorbei.`}
+                    </p>
+                    <button type="button" className="ug-b ug-main ug-press ug-upbtn" onClick={afterTurn}>
+                        {nextIdx != null ? 'Weiter' : 'Zum Zwischenstand'}
+                    </button>
                 </div>
             )}
+
+            {phase === 'round' && game.roundOver && <RoundBoard game={game} onWin={onWin} onNext={startNextRound} />}
         </div>
     )
 }

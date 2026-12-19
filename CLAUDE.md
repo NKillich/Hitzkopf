@@ -993,15 +993,22 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   (Reset setzt u. a. `min-height` der globalen Buttons zurück). Tests: `core/generator3d.test.js`.
 
 ### UGA UGA (Kachel „Party & Quiz“, `#uga-uga`, `src/projects/UgaUga/`)
-- Partyspiel an **einem Handy**, 2–4 Teams reihum: Wer dran ist, erklärt den Begriff auf der Karte nur mit Wörtern aus **einer Silbe**;
-  die Gegner sehen mit und drücken bei Fehlern. Häkchen = +1, X = „Der Knopf traf“ (keine Strafe, nur gezählt, steht im Sieg-Screen).
-  Ziel 15/25/40, Zeit 45/60/90 s; wer das Ziel erreicht, gewinnt **sofort** (Knöpfe sperren, Leiste „Ziel! Hier geht's zum Sieg“).
-  Kein Firebase, alles auf dem Gerät. Design nach Design-Canvas „UGA UGA – App-Gestaltung“ („Steinzeit-Neon“, Lilita One + Rubik per Fontsource,
-  Logo `public/uga-uga/logo.webp`). **Text-Regel:** jedes Wort der Oberfläche hat nur eine Silbe (Ausnahmen: Begriffe, Logo).
-- Logik ohne React in `ugaLogic.js` (Tests `ugaLogic.test.js`), Begriffe in `words.js` (6 Packs, Pack „Nacht“ = 18+: frech, nicht derb;
-  kein Begriff doppelt – Test prüft das). Screens in `UgaUga.jsx`, Spiel in `Play.jsx` (Uhr gegen festen Endzeitpunkt, Wake Lock),
-  Töne per WebAudio + Vibration in `sound.js`. Zusätzlich zum Design: Overlay „Jetzt dran“ vor dem ersten Zug, Pause-Overlay „Halt“,
-  Blatt „So geht's“, Zurück-Knopf auf dem Start, Team 3/4 entfernen (×).
+- Partyspiel an **einem Handy**, 2–4 Teams reihum: Wer dran ist, erklärt den Begriff auf der Karte nur mit **einsilbigen Wörtern**;
+  die Gegner sehen mit und drücken bei Fehlern. Häkchen = +1, X = Buzzer (keine Strafe, nur gezählt). Ziel 15/25/40, Zeit 45/60/90 s.
+- **Punkte nach Runden:** Runde = jedes Team einmal, feste Reihenfolge. Über das Ziel hinaus weiterspielen ist erlaubt; Sieg erst am
+  Rundenende (höchste Punktzahl unter den Teams im Ziel). Liegen die **Ersten** gleichauf, spielen **nur sie** eine weitere Runde (Stechen),
+  bis einer vorn liegt. Nach jeder Runde Zwischenstand (Plätze rutschen animiert, +Punkte der Runde). Punkteleiste oben zeigt alle Teams.
+- Kein Firebase, alles auf dem Gerät. Design nach Design-Canvas „UGA UGA – App-Gestaltung“ („Steinzeit-Neon“, Lilita One + Rubik per Fontsource,
+  Logo `public/uga-uga/logo.webp`). **Text-Regel:** Die Oberfläche spricht normales, klares Deutsch – einsilbig ist nur die Spielregel.
+- Logik ohne React in `ugaLogic.js` (Tests `ugaLogic.test.js`: Runden, Stechen, Liste einfügen, Stapel). Begriffe in `words.js`
+  (**11 Kategorien wie bei Quizspielen à 150 Begriffe, nur Nomen**, bekannte Namen erlaubt, keine 18+-Kategorie, kein Begriff doppelt –
+  Test prüft das), wird erst beim Öffnen geladen (eigener Bundle-Teil). Stapel = Ziehen ohne Zurücklegen → im Spiel keine Wiederholung,
+  solange er reicht; `estimateCards` schätzt den Bedarf, der Kategorien-Screen warnt bei zu wenig Begriffen.
+- **Eigene Listen** (Kachel „+ Eigene Liste“): Name + Begriffe einfügen (Zeilen/Komma, `parseList`), gelten nur in der Sitzung –
+  nicht gespeichert, nicht in `uga_played_v1`.
+- Screens in `UgaUga.jsx`, Spiel in `Play.jsx` (Uhr gegen festen Endzeitpunkt, Wake Lock), Töne per WebAudio + Vibration in `sound.js`.
+  Zusätzlich zum Design: „Team X ist dran“ vor jedem Zug (Uhr läuft erst nach „Los geht's“), Pause-Overlay, Blatt „So geht's“,
+  Zurück-Knopf auf dem Start, Team 3/4 entfernen (×), Sieg-Zeile „hat das Stechen gewonnen“ bzw. meiste Buzzer.
 - localStorage: `uga-theme` (Hell/Dunkel, Start = Startseiten-Wahl `app_theme`), `uga_setup_v1`, `uga_played_v1` (gespielte Begriffe → neue zuerst;
-  sind weniger als 30 neue übrig, gelten die Packs wieder als neu). Klassen nur `ug-…` unter `.uga`, Knöpfe mit `.ug-b` (hebt globale Knopf-Stile auf,
+  sind weniger als 30 neue übrig, gelten die Kategorien wieder als neu). Klassen nur `ug-…` unter `.uga`, Knöpfe mit `.ug-b` (hebt globale Knopf-Stile auf,
   eigene Regeln mit `.uga.uga …`).

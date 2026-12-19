@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
-    newGame, hit, skip, passTurn, rematch, ranking, mostBonked, buildDeck, cardsOf, rememberPlayed,
-    sanitizeSetup, secondsLeft, formatTime, currentCard, DEFAULT_SETUP, MIN_FRESH,
+    newGame, hit, skip, endTurn, nextRound, rematch, ranking, places, mostBonked, buildDeck, cardsOf, rememberPlayed,
+    sanitizeSetup, secondsLeft, formatTime, currentCard, parseList, estimateCards, shortName, nextTeamIndex,
+    DEFAULT_SETUP, MIN_FRESH, TERM_MAX,
 } from './ugaLogic'
 import { PACKS, PACK_IDS } from './words'
 
@@ -10,12 +11,23 @@ const seeded = (seed = 1) => () => { seed = (seed * 16807) % 2147483647; return 
 
 const deckOf = (n) => Array.from({ length: n }, (_, i) => ({ w: `W${i}`, tag: 'T', pack: 'x' }))
 const setup = { teams: ['A', 'B', 'C'], goal: 3, time: 60 }
+const hits = (g, n) => { for (let i = 0; i < n; i++) g = hit(g); return g }
 
 describe('Begriffe', () => {
-    it('kein Begriff doppelt, jedes Pack hat genug', () => {
-        const all = PACKS.flatMap((p) => p.words)
-        expect(new Set(all).size).toBe(all.length)
-        for (const p of PACKS) expect(p.words.length).toBeGreaterThanOrEqual(60)
+    it('kein Begriff doppelt (auch nicht in anderer Schreibweise), jede Kategorie hat 150', () => {
+        const all = PACKS.flatMap((p) => p.words.map((w) => w.toLocaleLowerCase('de')))
+        const dup = all.filter((w, i) => all.indexOf(w) !== i)
+        expect(dup).toEqual([])
+        for (const p of PACKS) expect([p.id, p.words.length]).toEqual([p.id, 150])
+    })
+
+    it('keine 18+-Kategorie, Begriffe sauber', () => {
+        expect(PACKS.some((p) => p.adult)).toBe(false)
+        for (const w of PACKS.flatMap((p) => p.words)) {
+            expect(w).toBe(w.trim())
+            expect(w.length).toBeLessThanOrEqual(TERM_MAX)
+            expect(w).not.toMatch(/[,;\n]/)
+        }
     })
 })
 
@@ -25,34 +37,81 @@ describe('Spielablauf', () => {
         expect(currentCard(g).w).toBe('W0')
         g = hit(g)
         expect(g.teams[0].score).toBe(1)
+        expect(g.turnGain).toBe(1)
         expect(currentCard(g).w).toBe('W1')
         expect(g.drawn).toBe(2)
         expect(g.used).toEqual(['W0'])
     })
 
-    it('X zählt nur den Knopf, keine Strafe', () => {
+    it('X zählt nur den Buzzer, keine Strafe', () => {
         let g = skip(newGame(setup, deckOf(10)))
         expect(g.teams[0].score).toBe(0)
         expect(g.teams[0].bonks).toBe(1)
         expect(currentCard(g).w).toBe('W1')
     })
 
-    it('Zug weitergeben geht reihum und überspringt die offene Karte', () => {
+    it('Zug weitergeben geht reihum, die offene Karte fällt weg, am Ende ist die Runde vorbei', () => {
         let g = newGame(setup, deckOf(10))
-        g = passTurn(g); expect(g.turn).toBe(1)
-        g = passTurn(g); expect(g.turn).toBe(2)
-        g = passTurn(g); expect(g.turn).toBe(0)
+        expect(nextTeamIndex(g)).toBe(1)
+        g = endTurn(g); expect(g.turn).toBe(1)
+        g = endTurn(g); expect(g.turn).toBe(2)
+        expect(nextTeamIndex(g)).toBe(null)
+        g = endTurn(g)
+        expect(g.roundOver).toBe(true)
+        expect(g.winner).toBe(null)
         expect(currentCard(g).w).toBe('W3')
         expect(g.used).toEqual([])
+        g = nextRound(g)
+        expect([g.round, g.turn, g.roundOver]).toEqual([2, 0, false])
     })
 
-    it('Ziel erreicht → sofort Sieg, danach zählt nichts mehr', () => {
-        let g = newGame(setup, deckOf(10))
-        g = hit(hit(hit(g)))
+    it('über das Ziel hinaus weiterspielen, Sieg erst am Rundenende', () => {
+        let g = newGame(setup, deckOf(30))
+        g = hits(g, 5)
+        expect(g.teams[0].score).toBe(5)
+        expect(g.winner).toBe(null)
+        g = endTurn(g)
+        g = hits(g, 4)              // B auch im Ziel, aber weniger
+        g = endTurn(g)
+        g = hits(g, 2)              // C nicht im Ziel
+        g = endTurn(g)
+        expect(g.roundOver).toBe(true)
         expect(g.winner).toBe(0)
-        const after = skip(hit(g))
-        expect(after).toBe(g)
-        expect(passTurn(g)).toBe(g)
+        expect(hit(g)).toBe(g)
+        expect(nextRound(g)).toBe(g)
+    })
+
+    it('niemand im Ziel → nächste Runde mit allen, Punkte der Runde zählbar', () => {
+        let g = newGame(setup, deckOf(30))
+        g = endTurn(hits(g, 2)); g = endTurn(hits(g, 1)); g = endTurn(g)
+        expect(g.winner).toBe(null)
+        g = nextRound(g)
+        expect(g.order).toEqual([0, 1, 2])
+        expect(g.roundStart).toEqual([2, 1, 0])
+        expect(g.tiebreak).toBe(false)
+    })
+
+    it('Gleichstand nur zählt, wenn die Ersten gleichauf sind', () => {
+        let g = newGame(setup, deckOf(40))
+        g = endTurn(hits(g, 4)); g = endTurn(hits(g, 3)); g = endTurn(hits(g, 3))
+        expect(g.winner).toBe(0)    // B und C gleichauf, aber nicht vorn → kein Stechen
+    })
+
+    it('Stechen: nur die Gleichauf-Ersten spielen eine weitere Runde, bis einer vorn liegt', () => {
+        let g = newGame(setup, deckOf(60))
+        g = endTurn(hits(g, 4)); g = endTurn(hits(g, 2)); g = endTurn(hits(g, 4))
+        expect(g.winner).toBe(null)
+        expect(g.tied).toEqual([0, 2])
+        g = nextRound(g)
+        expect([g.tiebreak, g.order, g.turn]).toEqual([true, [0, 2], 0])
+        g = endTurn(hits(g, 1))
+        expect(g.turn).toBe(2)
+        g = endTurn(hits(g, 1))     // wieder gleichauf → noch ein Stechen
+        expect(g.tied).toEqual([0, 2])
+        g = nextRound(g)
+        g = endTurn(g); g = endTurn(hits(g, 2))
+        expect(g.winner).toBe(2)
+        expect(g.hadTiebreak).toBe(true)
     })
 
     it('Stapel läuft im Kreis, wenn er leer ist', () => {
@@ -61,36 +120,49 @@ describe('Spielablauf', () => {
         expect(currentCard(g).w).toBe('W0')
     })
 
-    it('Noch mal: gleiche Teams, alles auf 0', () => {
+    it('Revanche: gleiche Teams, alles auf 0', () => {
         let g = hit(skip(newGame(setup, deckOf(5))))
         g = rematch(g, deckOf(5))
         expect(g.teams.map((t) => [t.name, t.score, t.bonks])).toEqual([['A', 0, 0], ['B', 0, 0], ['C', 0, 0]])
-        expect(g.goal).toBe(3)
-        expect(g.winner).toBe(null)
+        expect([g.goal, g.winner, g.round]).toEqual([3, null, 1])
     })
 
-    it('Rangliste und meist getroffenes Team', () => {
+    it('Rangliste, Plätze und meiste Buzzer', () => {
         let g = newGame(setup, deckOf(20))
-        g = hit(g); g = passTurn(g)
-        g = hit(hit(g)); g = skip(skip(g)); g = passTurn(g)
+        g = endTurn(hit(g))
+        g = skip(skip(hits(g, 2))); g = endTurn(g)
         g = skip(g)
         expect(ranking(g).map((t) => t.name)).toEqual(['B', 'A', 'C'])
+        expect(ranking(g, [0, 0, 5]).map((t) => t.name)).toEqual(['C', 'A', 'B'])
+        expect(places([1, 2, 0])).toEqual([1, 0, 2])
         expect(mostBonked(g).name).toBe('B')
         expect(mostBonked(newGame(setup, deckOf(3)))).toBe(null)
     })
 
-    it('leere Namen bekommen den Standardnamen', () => {
+    it('leere Namen bekommen den Standardnamen, Kurzname ohne „Team“', () => {
         const g = newGame({ ...setup, teams: ['  ', 'B'] }, deckOf(3))
         expect(g.teams[0].name).toBe('Team Stein')
+        expect(shortName('Team Stein')).toBe('Stein')
+        expect(shortName('Die Füchse')).toBe('Die Füchse')
     })
 })
 
 describe('Stapel', () => {
-    const cards = cardsOf(PACKS, ['haus', 'tier'])
+    const cards = cardsOf(PACKS, ['alltag', 'tiere'])
 
-    it('nur gewählte Packs', () => {
-        expect(cards.every((c) => c.pack === 'haus' || c.pack === 'tier')).toBe(true)
-        expect(cards.length).toBe(PACKS[0].words.length + PACKS[1].words.length)
+    it('nur gewählte Kategorien', () => {
+        expect(cards.every((c) => c.pack === 'alltag' || c.pack === 'tiere')).toBe(true)
+        expect(cards.length).toBe(300)
+    })
+
+    it('eigene Listen: gleiche Begriffe nur einmal, werden nicht gemerkt', () => {
+        const own = { id: 'eigen1', name: 'Firma', tag: 'FIRMA', custom: true, words: ['Chef', 'Kühlschrank', 'kühlschrank'] }
+        const c = cardsOf([...PACKS, own], ['alltag', 'eigen1'])
+        expect(c.filter((x) => x.w.toLowerCase() === 'kühlschrank').length).toBe(1)
+        const chef = c.find((x) => x.w === 'Chef')
+        expect(chef.custom).toBe(true)
+        const g = hit(newGame(setup, [chef, ...deckOf(3)]))
+        expect(g.used).toEqual([])
     })
 
     it('neue Begriffe zuerst', () => {
@@ -114,15 +186,29 @@ describe('Stapel', () => {
         expect(rememberPlayed(['a', 'b', 'x'], ['c'], ['a', 'b'])).toEqual(['x', 'c'])
         expect(rememberPlayed(['a', 'b', 'c'], ['d'], [], 2)).toEqual(['c', 'd'])
     })
+
+    it('Schätzung: eine Kategorie reicht fürs Standardspiel, das größte Spiel braucht mehr', () => {
+        expect(estimateCards(DEFAULT_SETUP)).toBeLessThanOrEqual(150)
+        expect(estimateCards({ teams: 4, goal: 40, time: 90 })).toBeGreaterThan(150)
+    })
+})
+
+describe('Eigene Liste einfügen', () => {
+    it('Zeilen, Kommas, Aufzählungen, Doppelte, zu lange', () => {
+        const long = 'x'.repeat(TERM_MAX + 1)
+        expect(parseList('Chef\n- Kaffee, Drucker;  \n\n1. Meeting\n• chef\n' + long)).toEqual(['Chef', 'Kaffee', 'Drucker', 'Meeting'])
+        expect(parseList('')).toEqual([])
+        expect(parseList(null)).toEqual([])
+    })
 })
 
 describe('Setup und Zeit', () => {
     it('kaputtes Setup → Standard', () => {
         expect(sanitizeSetup(null, PACK_IDS)).toEqual(DEFAULT_SETUP)
-        const s = sanitizeSetup({ teams: ['X'], goal: 7, time: 60, packs: ['tier', 'gibtsnicht', 'tier'] }, PACK_IDS)
+        const s = sanitizeSetup({ teams: ['X'], goal: 7, time: 60, packs: ['tiere', 'gibtsnicht', 'tiere'] }, PACK_IDS)
         expect(s.teams).toEqual(['X', 'Team Speer'])
         expect(s.goal).toBe(25)
-        expect(s.packs).toEqual(['tier'])
+        expect(s.packs).toEqual(['tiere'])
     })
 
     it('Restzeit rundet auf, nie unter 0', () => {
