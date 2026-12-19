@@ -14,7 +14,17 @@ export const TIMES = [45, 60, 90]
 export const NAME_MAX = 18
 export const LIST_NAME_MAX = 24
 export const TERM_MAX = 40
-export const LIST_MAX = 500
+export const LIST_MAX = 300
+export const CREATOR_MAX = 18
+/** Listen-Codes: ohne leicht verwechselbare Zeichen (B/8, S/5, O/0, I/1, Z/2) */
+export const CODE_CHARS = 'ACDEFGHJKLMNPQRTUVWXY34679'
+export const CODE_LEN = 5
+export const MAX_OWN_LISTS = 10
+/** Eingetippten Code säubern: Großbuchstaben, nur erlaubte Zeichen */
+export const cleanCode = (s) => String(s ?? '').toUpperCase().split('').filter((c) => CODE_CHARS.includes(c)).join('').slice(0, CODE_LEN)
+/** Pack-ID einer gespeicherten Liste */
+export const cloudId = (code) => `code:${code}`
+const CLOUD_ID = new RegExp(`^code:[${CODE_CHARS}]{${CODE_LEN}}$`)
 /** Weniger neue Begriffe als das → gespielte der gewählten Kategorien wieder freigeben */
 export const MIN_FRESH = 30
 
@@ -35,7 +45,7 @@ export function sanitizeSetup(raw, packIds) {
     const s = raw && typeof raw === 'object' ? raw : {}
     let teams = Array.isArray(s.teams) ? s.teams.slice(0, MAX_TEAMS).map((t) => cleanName(t)) : DEFAULT_SETUP.teams
     while (teams.length < MIN_TEAMS) teams = [...teams, TEAM_NAMES[teams.length]]
-    const packs = Array.isArray(s.packs) ? s.packs.filter((p) => packIds.includes(p)) : DEFAULT_SETUP.packs
+    const packs = Array.isArray(s.packs) ? s.packs.filter((p) => packIds.includes(p) || CLOUD_ID.test(p)) : DEFAULT_SETUP.packs
     return {
         teams,
         rounds: ROUNDS.includes(s.rounds) ? s.rounds : DEFAULT_SETUP.rounds,
@@ -147,8 +157,13 @@ export function newGame(setup, deck) {
         tied: [],       // Gleichauf-Erste nach der Runde → Stechen
         winner: null,
         used: [],       // in diesem Spiel erledigte Begriffe aus festen Kategorien (fürs Merken)
+        cur: freshTurn(),
+        log: [],        // abgeschlossene Züge (für die Spaß-Statistik)
     }
 }
+
+/** Werte des laufenden Zugs (Statistik) */
+const freshTurn = () => ({ gain: 0, bonks: 0, streak: 0, best: 0, fast: null })
 
 export const currentCard = (g) => g.deck.length ? g.deck[g.pos % g.deck.length] : null
 export const currentTeam = (g) => g.teams[g.turn]
@@ -157,27 +172,35 @@ export const isLastTurn = (g) => g.slot >= g.order.length - 1
 export const nextTeamIndex = (g) => (isLastTurn(g) ? null : g.order[g.slot + 1])
 const locked = (g) => g.roundOver || g.winner != null
 
-function advance(g, teams, gain) {
+function advance(g, teams, gain, cur) {
     const card = currentCard(g)
     return {
-        ...g, teams, pos: g.pos + 1, drawn: g.drawn + 1, turnGain: g.turnGain + gain,
+        ...g, teams, cur, pos: g.pos + 1, drawn: g.drawn + 1, turnGain: g.turnGain + gain,
         used: card && !card.custom ? [...g.used, card.w] : g.used,
     }
 }
 
-/** Häkchen: +1 für das Team am Zug, nächste Karte */
-export function hit(g) {
+/** Häkchen: +1 für das Team am Zug, nächste Karte. `ms` = wie lange die Karte offen lag (Statistik) */
+export function hit(g, ms = null) {
     if (locked(g)) return g
     const teams = g.teams.map((t, i) => (i === g.turn ? { ...t, score: t.score + 1 } : t))
-    return advance(g, teams, 1)
+    const c = g.cur || freshTurn()
+    const streak = c.streak + 1
+    const w = currentCard(g)?.w
+    const fast = Number.isFinite(ms) && ms >= 0 && (!c.fast || ms < c.fast.ms) ? { ms: Math.round(ms), w } : c.fast
+    return advance(g, teams, 1, { ...c, gain: c.gain + 1, streak, best: Math.max(c.best, streak), fast })
 }
 
 /** X: Buzzer – kein Punktabzug, nur gezählt, nächste Karte */
 export function skip(g) {
     if (locked(g)) return g
     const teams = g.teams.map((t, i) => (i === g.turn ? { ...t, bonks: t.bonks + 1 } : t))
-    return advance(g, teams, 0)
+    const c = g.cur || freshTurn()
+    return advance(g, teams, 0, { ...c, bonks: c.bonks + 1, streak: 0 })
 }
+
+/** Zug ins Protokoll schreiben */
+const logTurn = (g) => [...(g.log || []), { team: g.turn, round: g.round, tiebreak: g.tiebreak, ...(g.cur || freshTurn()) }]
 
 /** Letzte reguläre Runde (nicht im Stechen)? */
 export const isFinalRound = (g) => !g.tiebreak && g.round >= g.rounds
@@ -199,7 +222,7 @@ export function roundOutcome(g) {
  */
 export function endTurn(g) {
     if (locked(g)) return g
-    const base = { ...g, pos: g.pos + 1, drawn: g.drawn + 1 }
+    const base = { ...g, pos: g.pos + 1, drawn: g.drawn + 1, log: logTurn(g), cur: freshTurn() }
     if (!isLastTurn(g)) {
         const slot = g.slot + 1
         return { ...base, slot, turn: g.order[slot], turnGain: 0 }
@@ -226,6 +249,57 @@ export function nextRound(g) {
 /** Revanche: gleiche Teams und Regeln, Stand auf 0, neuer Stapel */
 export function rematch(g, deck) {
     return newGame({ teams: g.teams.map((t) => t.name), rounds: g.rounds, time: g.time }, deck)
+}
+
+/**
+ * Spaß-Statistik fürs Ende: bester Zug, schnellster Treffer, längste Serie ohne X, meiste Buzzer.
+ * Jeder Eintrag: { key, label, value, team } (team = Index oder null)
+ */
+export function funStats(g) {
+    const log = g.log || []
+    const out = []
+    const top = (key) => log.reduce((b, t) => (t[key] > (b?.[key] ?? 0) ? t : b), null)
+    const best = top('gain')
+    out.push(best
+        ? { key: 'turn', label: 'Bester Zug', value: `${best.gain} ${best.gain === 1 ? 'Wort' : 'Wörter'}`, sub: best.tiebreak ? 'im Stechen' : `in Runde ${best.round}`, team: best.team }
+        : { key: 'turn', label: 'Bester Zug', value: '–', sub: 'Kein Wort erraten', team: null })
+    const fast = log.filter((t) => t.fast).reduce((b, t) => (!b || t.fast.ms < b.fast.ms ? t : b), null)
+    out.push(fast
+        ? { key: 'fast', label: 'Schnellster Treffer', value: `${(fast.fast.ms / 1000).toFixed(1).replace('.', ',')} s`, sub: fast.fast.w, team: fast.team }
+        : { key: 'fast', label: 'Schnellster Treffer', value: '–', sub: 'Kein Wort erraten', team: null })
+    const run = top('best')
+    out.push(run
+        ? { key: 'streak', label: 'Längste Serie', value: `${run.best} in Folge`, sub: 'ohne Buzzer', team: run.team }
+        : { key: 'streak', label: 'Längste Serie', value: '–', sub: 'ohne Buzzer', team: null })
+    const bonk = mostBonked(g)
+    out.push(bonk
+        ? { key: 'bonk', label: 'Meiste Buzzer', value: `${bonk.bonks}×`, sub: 'UGA!', team: bonk.i }
+        : { key: 'bonk', label: 'Meiste Buzzer', value: '0×', sub: 'Alle sauber!', team: null })
+    return out
+}
+
+/** Gespeicherten Spielstand prüfen (Neuladen) – passt etwas nicht, gibt es keinen */
+export function restoreGame(raw) {
+    const g = raw && typeof raw === 'object' ? raw : null
+    if (!g || !Array.isArray(g.teams) || g.teams.length < MIN_TEAMS || g.teams.length > MAX_TEAMS) return null
+    if (!g.teams.every((t) => t && typeof t.name === 'string' && Number.isInteger(t.score) && Number.isInteger(t.bonks))) return null
+    if (!Array.isArray(g.deck) || !g.deck.length || !g.deck.every((c) => c && typeof c.w === 'string')) return null
+    if (!Array.isArray(g.order) || !g.order.length || !g.order.every((i) => Number.isInteger(i) && g.teams[i])) return null
+    if (!Number.isInteger(g.rounds) || g.rounds < 1 || g.rounds > 20 || !TIMES.includes(g.time) || !Number.isInteger(g.round) || g.round < 1) return null
+    if (!Number.isInteger(g.slot) || g.order[g.slot] !== g.turn) return null
+    if (g.winner != null) return null       // fertige Spiele werden nicht fortgesetzt
+    return {
+        ...g,
+        teams: g.teams.map((t, i) => ({ ...t, color: TEAM_COLORS[i] })),
+        roundStart: Array.isArray(g.roundStart) && g.roundStart.length === g.teams.length ? g.roundStart : g.teams.map((t) => t.score),
+        tied: Array.isArray(g.tied) ? g.tied : [],
+        used: Array.isArray(g.used) ? g.used : [],
+        log: Array.isArray(g.log) ? g.log : [],
+        cur: g.cur && typeof g.cur === 'object' ? g.cur : freshTurn(),
+        pos: Number.isInteger(g.pos) ? g.pos : 0,
+        drawn: Number.isInteger(g.drawn) ? g.drawn : 1,
+        turnGain: Number.isInteger(g.turnGain) ? g.turnGain : 0,
+    }
 }
 
 /** Rangliste nach Punkten (bei Gleichstand Reihenfolge der Teams); `scores` erlaubt einen älteren Stand */

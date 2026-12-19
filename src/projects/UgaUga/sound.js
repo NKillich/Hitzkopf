@@ -39,6 +39,12 @@ export const sfx = {
     skip: () => tone({ freq: 180, to: 90, dur: 0.12, type: 'triangle', vol: 0.18 }),
     /** Sekunden-Ticken in den letzten 10 s, ab 3 s lauter */
     tick: (strong) => tone({ freq: strong ? 1100 : 900, dur: 0.035, type: 'square', vol: strong ? 0.16 : 0.06 }),
+    /** Karten mischen: schnelles Rattern */
+    shuffle: () => { for (let i = 0; i < 9; i++) tone({ freq: 2400 - i * 90, dur: 0.02, type: 'square', vol: 0.04, delay: 0.1 + i * 0.11 }) },
+    /** Countdown 3, 2, 1 */
+    count: () => tone({ freq: 520, dur: 0.12, type: 'square', vol: 0.1 }),
+    /** „UGA!“ – los geht's */
+    go: () => { tone({ freq: 520, to: 1040, dur: 0.18, type: 'square', vol: 0.12 }); tone({ freq: 1040, dur: 0.25, type: 'triangle', vol: 0.08, delay: 0.12 }) },
     /** Zeit um: Gong */
     gong: () => {
         tone({ freq: 196, dur: 1.4, type: 'sine', vol: 0.35 })

@@ -1005,8 +1005,20 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   (**11 Kategorien wie bei Quizspielen à 150 Begriffe, nur Nomen**, bekannte Namen erlaubt, keine 18+-Kategorie, kein Begriff doppelt –
   Test prüft das), wird erst beim Öffnen geladen (eigener Bundle-Teil). Stapel = Ziehen ohne Zurücklegen → im Spiel keine Wiederholung,
   solange er reicht; `estimateCards` schätzt den Bedarf, der Kategorien-Screen warnt bei zu wenig Begriffen.
-- **Eigene Listen** (Kachel „+ Eigene Liste“): Name + Begriffe einfügen (Zeilen/Komma, `parseList`), gelten nur in der Sitzung –
-  nicht gespeichert, nicht in `uga_played_v1`.
+- **Eigene Listen** (Kachel „+ Eigene Liste“, `Lists.jsx`): Kategoriename + **Name des Erstellers (Pflicht)** + Begriffe (Zeilen/Komma,
+  `parseList`, max. 300). Gespeichert in Firestore **ohne Konto** (`listCloud.js`, erst beim Öffnen geladen): `ugaLists/{CODE}`
+  (5 Zeichen aus `CODE_CHARS`, ohne B/8, S/5, O/0, I/1, Z/2) mit `owner` = anonyme UID; `ugaListOwners/{uid}.codes` = eigene Codes
+  (max. 10 pro Gerät, Regel prüft per `getAfter`, Anlegen = ein Batch). **Keine globale Liste:** man sieht eigene Listen und per Code
+  geladene („Liste laden“, Codes in `uga_listcodes_v1`). Ändern geht nicht; löschen darf das Gerät des Erstellers und der **Admin**
+  (Google-Login des Identify Studios im selben Browser, Firebase-Instanz „studio“, `isStudioAdmin`) – der sieht „Admin: alle Listen“.
+  × an fremden Listen entfernt sie nur vom Handy. Klappt Speichern nicht (Regeln nicht veröffentlicht, offline): „Nur für dieses Spiel“
+  (Liste nur in der Sitzung, Kachel „Nur für heute“). Regeln testen: Firestore-Emulator (Java vorhanden), `firebase emulators:exec`.
+- **Spielabend-Paket:** Spielstand wird nach jeder Aktion gespeichert (`uga_game_v1` + `uga_game_meta_v1` = Phase, Restzeit, Kartenzeit;
+  `restoreGame` prüft ihn) → beim Öffnen „Spiel fortsetzen?“, mitten im Zug geht es in der Pause mit der Restzeit weiter. Spielstart:
+  Karten-Misch-Animation, vor jedem Zug Countdown „3, 2, 1, UGA!“ (Uhr startet danach). „Spiel beenden“ mit Nachfrage.
+  Siegerehrung mit 4 Spaß-Statistiken (`funStats`: bester Zug, schnellster Treffer, längste Serie ohne X, meiste Buzzer; Daten in
+  `game.cur`/`game.log`). Regeln mit Abschnitt „Im Zweifel“ (Wortteile/Übersetzungen tabu, keine Gesten/Geräusche, Zahlen/Namen nur
+  einsilbig, Mehrheit der Gegner entscheidet, bei Gleichstand zählt der Buzzer).
 - Screens in `UgaUga.jsx`, Spiel in `Play.jsx` (Uhr gegen festen Endzeitpunkt, Wake Lock), Töne per WebAudio + Vibration in `sound.js`.
   Zusätzlich zum Design: „Team X ist dran“ vor jedem Zug (Uhr läuft erst nach „Los geht's“), Pause-Overlay, Blatt „So geht's“,
   Zurück-Knopf auf dem Start, Team 3/4 entfernen (×), Sieg-Zeile „hat das Stechen gewonnen“ bzw. meiste Buzzer.
