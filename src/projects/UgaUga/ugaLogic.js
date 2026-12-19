@@ -22,6 +22,12 @@ export const CODE_LEN = 5
 export const MAX_OWN_LISTS = 10
 /** Eingetippten Code säubern: Großbuchstaben, nur erlaubte Zeichen */
 export const cleanCode = (s) => String(s ?? '').toUpperCase().split('').filter((c) => CODE_CHARS.includes(c)).join('').slice(0, CODE_LEN)
+/** Was das Entfernen einer Liste bedeutet */
+export function dropKind(list, admin) {
+    if (!list.cloud) return 'session'                  // nur für heute → nur aus dieser Sitzung
+    if (list.mine || admin) return 'delete'            // eigene (oder Admin) → für alle löschen
+    return 'remove'                                    // fremde → nur von diesem Handy
+}
 /** Pack-ID einer gespeicherten Liste */
 export const cloudId = (code) => `code:${code}`
 const CLOUD_ID = new RegExp(`^code:[${CODE_CHARS}]{${CODE_LEN}}$`)

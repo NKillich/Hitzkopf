@@ -10,11 +10,11 @@ import './UgaUga.css'
 import Play from './Play'
 import {
     TEAM_COLORS, TEAM_NAMES, MAX_TEAMS, MIN_TEAMS, ROUNDS, TIMES, cleanName, sanitizeSetup, cardsOf,
-    buildDeck, rememberPlayed, newGame, rematch, ranking, estimateCards, estimateMinutes, funStats, restoreGame, shortName, cloudId,
+    buildDeck, rememberPlayed, newGame, rematch, ranking, estimateCards, estimateMinutes, funStats, restoreGame, shortName, cloudId, dropKind,
 } from './ugaLogic'
-import { ListSheet, CodeSheet, DeleteSheet, AdminSheet } from './Lists'
+import { ListSheet, CodeSheet, EditSheet, DeleteSheet, AdminSheet } from './Lists'
 import { unlockSound } from './sound'
-import { IconBack, IconCheck, IconX, ThemeBtn } from './icons'
+import { IconBack, IconCheck, IconPen, IconX, ThemeBtn } from './icons'
 
 const LOGO = `${import.meta.env.BASE_URL}uga-uga/logo.webp`           // für Hell
 const LOGO_DARK = `${import.meta.env.BASE_URL}uga-uga/logo-dark.webp` // für Dunkel (heller Rand)
@@ -95,7 +95,8 @@ export default function UgaUga({ onBack }) {
     const [custom, setCustom] = useState([])          // Listen nur für diese Sitzung (wenn Speichern nicht klappt)
     const [cloud, setCloud] = useState([])            // gespeicherte Listen (eigene + per Code geladene)
     const [admin, setAdmin] = useState(false)         // Google-Login des Identify Studios im selben Browser
-    const [toDelete, setToDelete] = useState(null)    // Liste, die nach Nachfrage gelöscht wird
+    const [editing, setEditing] = useState(null)      // Liste im Bearbeiten-Blatt
+    const [toDelete, setToDelete] = useState(null)    // { list, kind } – wird nach Nachfrage gelöscht/entfernt
     const [adminVersion, setAdminVersion] = useState(0)
     const cloudApi = useRef(null)
     const [setup, setSetup] = useState(() => store.json(K_SETUP, null))
@@ -241,9 +242,23 @@ export default function UgaUga({ onBack }) {
         setSheet(null)
         return found
     }
-    // × an einer Kachel: eigene gespeicherte Liste → nachfragen und löschen; fremde → nur von diesem Handy entfernen
-    const dropList = (p) => {
-        if (p.cloud && (p.mine || admin)) { setToDelete(p); return }
+    // Liste speichern (gespeicherte in Firestore, „Nur für heute“ nur hier)
+    const editList = async (p, data) => {
+        if (p.cloud) {
+            const saved = await (await api()).updateList(p.code, data)
+            setCloud((c) => c.map((x) => (x.code === p.code ? toPack(saved) : x)))
+        } else {
+            setCustom((c) => c.map((x) => (x.id === p.id ? { ...x, name: data.name, tag: data.name.toLocaleUpperCase('de'), words: data.words } : x)))
+        }
+        setEditing(null)
+    }
+    const askDrop = (p, kind = dropKind(p, admin)) => setToDelete({ list: p, kind })
+    // Nach der Nachfrage: für alle löschen, nur vom Handy entfernen oder Sitzungsliste entfernen
+    const dropList = async (p, kind) => {
+        if (kind === 'delete') {
+            await (await api()).deleteList(p.code, { admin: admin && !p.mine })
+            setAdminVersion((v) => v + 1)
+        }
         if (p.cloud) {
             const codes = store.json(K_CODES, [])
             store.set(K_CODES, JSON.stringify((Array.isArray(codes) ? codes : []).filter((c) => c !== p.code)))
@@ -252,13 +267,8 @@ export default function UgaUga({ onBack }) {
             setCustom((c) => c.filter((x) => x.id !== p.id))
         }
         unselect(p.id)
-    }
-    const deleteSaved = async (p) => {
-        await (await api()).deleteList(p.code, { admin: admin && !p.mine })
-        setCloud((c) => c.filter((x) => x.code !== p.code))
-        unselect(cloudId(p.code))
         setToDelete(null)
-        setAdminVersion((v) => v + 1)
+        setEditing(null)
     }
     const loadAll = useCallback(async () => (cloudApi.current || (cloudApi.current = await import('./listCloud'))).allLists(), [])
 
@@ -354,9 +364,9 @@ export default function UgaUga({ onBack }) {
                                     </button>
                                     {p.custom && (
                                         <>
-                                            <button type="button" className="ug-b ug-packdrop" onClick={() => dropList(p)}
-                                                aria-label={p.cloud && (p.mine || admin) ? `${p.name} löschen` : `${p.name} entfernen`}>
-                                                <IconX size={14} width={3} />
+                                            <button type="button" className="ug-b ug-packdrop" onClick={() => setEditing(p)}
+                                                aria-label={!p.cloud || p.mine ? `${p.name} bearbeiten` : `${p.name} ansehen`}>
+                                                <IconPen />
                                             </button>
                                         </>
                                     )}
@@ -396,8 +406,9 @@ export default function UgaUga({ onBack }) {
             {sheet === 'resume' && saved && <ResumeSheet saved={saved} onResume={resumeGame} onDrop={dropSaved} />}
             {sheet === 'list' && <ListSheet onSave={saveList} onSession={addSessionList} onClose={() => setSheet(null)} />}
             {sheet === 'code' && <CodeSheet onLoad={loadByCode} onClose={() => setSheet(null)} />}
-            {sheet === 'admin' && <AdminSheet loadAll={loadAll} version={adminVersion} onAsk={setToDelete} onClose={() => setSheet(null)} />}
-            {toDelete && <DeleteSheet list={toDelete} admin={admin} onDelete={deleteSaved} onClose={() => setToDelete(null)} />}
+            {sheet === 'admin' && <AdminSheet loadAll={loadAll} version={adminVersion} onAsk={(l) => setToDelete({ list: { ...l, cloud: true, id: cloudId(l.code) }, kind: 'delete' })} onClose={() => setSheet(null)} />}
+            {editing && !toDelete && <EditSheet list={editing} admin={admin} onSave={editList} onAskDrop={askDrop} onClose={() => setEditing(null)} />}
+            {toDelete && <DeleteSheet list={toDelete.list} kind={toDelete.kind} onDelete={dropList} onClose={() => setToDelete(null)} />}
         </div>
     )
 }

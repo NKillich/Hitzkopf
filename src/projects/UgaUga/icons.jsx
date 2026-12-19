@@ -12,6 +12,7 @@ export const IconBack = () => <S width={2.4}><path d="M15 18l-6-6 6-6" /></S>
 export const IconPause = () => <S size={18} width={2.6}><path d="M9 6v12M15 6v12" /></S>
 export const IconCheck = ({ size = 16, width = 3 }) => <S size={size} width={width}><path d="M5 12l5 5 9-10" /></S>
 export const IconX = ({ size = 48, width = 3 }) => <S size={size} width={width}><path d="M6 6l12 12M18 6L6 18" /></S>
+export const IconPen = ({ size = 14, width = 2.6 }) => <S size={size} width={width}><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></S>
 
 /** Hell/Dunkel-Schalter oben rechts (jeder Screen) */
 export function ThemeBtn({ light, onToggle, className = '' }) {
