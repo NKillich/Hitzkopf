@@ -16,7 +16,7 @@ export const IconX = ({ size = 48, width = 3 }) => <S size={size} width={width}>
 /** Hell/Dunkel-Schalter oben rechts (jeder Screen) */
 export function ThemeBtn({ light, onToggle, className = '' }) {
     return (
-        <button type="button" className={`ug-b ug-icon ${className}`} onClick={onToggle} aria-label={light ? 'Dunkel' : 'Hell'}>
+        <button type="button" className={`ug-b ug-icon ${className}`} onClick={onToggle} aria-label={light ? 'Dunklen Modus aktivieren' : 'Hellen Modus aktivieren'}>
             {light ? <IconMoon /> : <IconSun />}
         </button>
     )

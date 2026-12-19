@@ -1,6 +1,9 @@
 // UGA UGA – Spiellogik ohne React (ein Handy, Teams wechseln sich ab)
-// Ein Zug: das Team am Zug erklärt Begriffe mit Wörtern aus nur einer Silbe.
-// Häkchen = +1 Punkt, X = „Der Knopf traf“ (neutral, nur gezählt). Wer zuerst das Ziel hat, gewinnt sofort.
+// Ein Zug: das Team am Zug erklärt Begriffe nur mit einsilbigen Wörtern.
+// Häkchen = +1 Punkt, X = Buzzer (neutral, nur gezählt).
+// Runde = jedes Team ist einmal dran, immer in derselben Reihenfolge. Im Zug darf man über das Ziel hinaus spielen.
+// Das Spiel endet erst am Ende einer Runde: Sind Teams im Ziel, gewinnt die höchste Punktzahl.
+// Liegen mehrere Erste gleichauf, spielen nur diese eine weitere Runde (Stechen) – so lange, bis einer vorn liegt.
 
 export const TEAM_COLORS = ['#FB682A', '#FCA93D', '#7FC8A9', '#B9A4F0']
 export const TEAM_NAMES = ['Team Stein', 'Team Speer', 'Team Wolf', 'Team Bär']
@@ -9,18 +12,23 @@ export const MAX_TEAMS = 4
 export const GOALS = [15, 25, 40]
 export const TIMES = [45, 60, 90]
 export const NAME_MAX = 18
-/** Weniger neue Begriffe als das → gespielte der gewählten Packs wieder freigeben */
+export const LIST_NAME_MAX = 24
+export const TERM_MAX = 40
+export const LIST_MAX = 500
+/** Weniger neue Begriffe als das → gespielte der gewählten Kategorien wieder freigeben */
 export const MIN_FRESH = 30
 
 export const DEFAULT_SETUP = {
     teams: TEAM_NAMES.slice(0, 2),
     goal: 25,
     time: 60,
-    packs: ['haus', 'tier'],
+    packs: ['alltag', 'tiere'],
 }
 
 export const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').slice(0, NAME_MAX)
 const teamName = (s, i) => cleanName(s).trim() || TEAM_NAMES[i]
+/** Kurzname für die Punkteleiste: „Team Stein“ → „Stein“ */
+export const shortName = (name) => String(name).replace(/^team\s+/i, '') || name
 
 /** Gespeichertes Setup prüfen – alles Unbekannte fällt auf den Standard zurück */
 export function sanitizeSetup(raw, packIds) {
@@ -36,6 +44,25 @@ export function sanitizeSetup(raw, packIds) {
     }
 }
 
+/**
+ * Eingefügte Liste in Begriffe zerlegen: je Zeile oder mit Komma/Semikolon getrennt,
+ * Aufzählungszeichen weg, leere und doppelte (ohne Groß-/Kleinschreibung) raus, zu lange Einträge raus.
+ */
+export function parseList(text) {
+    const seen = new Set()
+    const out = []
+    for (const raw of String(text ?? '').split(/[\n\r,;]+/)) {
+        const w = raw.replace(/^\s*(?:[-–•*·]|\d+[.)])\s*/, '').replace(/\s+/g, ' ').trim()
+        if (!w || w.length > TERM_MAX) continue
+        const key = w.toLocaleLowerCase('de')
+        if (seen.has(key)) continue
+        seen.add(key)
+        out.push(w)
+        if (out.length >= LIST_MAX) break
+    }
+    return out
+}
+
 /** Fisher-Yates mit austauschbarem Zufall (Tests) */
 export function shuffle(list, rnd = Math.random) {
     const a = list.slice()
@@ -46,19 +73,26 @@ export function shuffle(list, rnd = Math.random) {
     return a
 }
 
-/** Alle Karten der gewählten Packs: { w, tag, pack } */
-export function cardsOf(packs, packIds) {
+/** Alle Karten der gewählten Kategorien: { w, tag, pack, custom } – gleiche Begriffe nur einmal */
+export function cardsOf(packs, chosenIds) {
     const out = []
+    const seen = new Set()
     for (const p of packs) {
-        if (!packIds.includes(p.id)) continue
-        for (const w of p.words) out.push({ w, tag: p.tag, pack: p.id })
+        if (!chosenIds.includes(p.id)) continue
+        for (const w of p.words) {
+            const key = w.toLocaleLowerCase('de')
+            if (seen.has(key)) continue
+            seen.add(key)
+            out.push({ w, tag: p.tag, pack: p.id, custom: !!p.custom })
+        }
     }
     return out
 }
 
 /**
  * Stapel bauen: erst die noch nicht gespielten Begriffe (gemischt), dahinter die gespielten.
- * Sind kaum noch neue übrig, gelten die gespielten dieser Packs wieder als neu (`cleared`).
+ * Gezogen wird ohne Zurücklegen → innerhalb eines Spiels kommt kein Begriff doppelt, solange der Stapel reicht.
+ * Sind kaum noch neue übrig, gelten die gespielten dieser Kategorien wieder als neu (`cleared`).
  */
 export function buildDeck(cards, played, rnd = Math.random) {
     const seen = new Set(played)
@@ -71,70 +105,137 @@ export function buildDeck(cards, played, rnd = Math.random) {
 }
 
 /** Gespielte Begriffe merken (Reihenfolge = alt → neu, begrenzt) */
-export function rememberPlayed(played, words, cleared = [], max = 3000) {
+export function rememberPlayed(played, words, cleared = [], max = 4000) {
     const drop = new Set([...cleared, ...words])
     const kept = played.filter((w) => !drop.has(w))
     return [...kept, ...words].slice(-max)
 }
 
+/**
+ * Grobe Schätzung, wie viele Karten ein Spiel braucht (Erratene + Übersprungene):
+ * pro Punkt ca. 1,4 Karten, dazu je Team ein Zug Überhang (ca. 9 Karten pro Minute).
+ */
+export function estimateCards({ teams, goal, time }) {
+    const n = Array.isArray(teams) ? teams.length : teams
+    return Math.round(n * goal * 1.4 + n * (time / 60) * 9)
+}
+
+const allTeams = (n) => Array.from({ length: n }, (_, i) => i)
+
 /** Neues Spiel aus Setup + Stapel */
 export function newGame(setup, deck) {
+    const teams = setup.teams.map((n, i) => ({ name: teamName(n, i), color: TEAM_COLORS[i], score: 0, bonks: 0 }))
     return {
-        teams: setup.teams.map((n, i) => ({ name: teamName(n, i), color: TEAM_COLORS[i], score: 0, bonks: 0 })),
+        teams,
         goal: setup.goal,
         time: setup.time,
-        turn: 0,
+        round: 1,
+        order: allTeams(teams.length), // wer in dieser Runde spielt (Stechen: nur die Gleichauf-Ersten)
+        slot: 0,                       // Stelle in `order`
+        turn: 0,                       // Team am Zug (= order[slot])
+        tiebreak: false,               // läuft gerade ein Stechen?
+        hadTiebreak: false,
+        roundStart: teams.map(() => 0), // Punkte zu Rundenbeginn (für „+X“ im Zwischenstand)
+        turnGain: 0,
         deck,
         pos: 0,         // aktuelle Karte im Stapel
         drawn: 1,       // Karten in diesem Spiel (Anzeige „Nr.“)
+        roundOver: false,
+        tied: [],       // Gleichauf-Erste nach der Runde → Stechen
         winner: null,
-        used: [],       // in diesem Spiel erledigte Begriffe (fürs Merken)
+        used: [],       // in diesem Spiel erledigte Begriffe aus festen Kategorien (fürs Merken)
     }
 }
 
 export const currentCard = (g) => g.deck.length ? g.deck[g.pos % g.deck.length] : null
 export const currentTeam = (g) => g.teams[g.turn]
-export const nextTeamIndex = (g) => (g.turn + 1) % g.teams.length
+export const isLastTurn = (g) => g.slot >= g.order.length - 1
+/** Team nach dem aktuellen in dieser Runde (null am Rundenende) */
+export const nextTeamIndex = (g) => (isLastTurn(g) ? null : g.order[g.slot + 1])
+const locked = (g) => g.roundOver || g.winner != null
 
-function advance(g, teams) {
+function advance(g, teams, gain) {
     const card = currentCard(g)
-    return { ...g, teams, pos: g.pos + 1, drawn: g.drawn + 1, used: card ? [...g.used, card.w] : g.used }
-}
-
-/** Häkchen: +1 für das Team am Zug, nächste Karte. Erreicht es das Ziel, ist das Spiel sofort aus. */
-export function hit(g) {
-    if (g.winner != null) return g
-    const teams = g.teams.map((t, i) => (i === g.turn ? { ...t, score: Math.min(g.goal, t.score + 1) } : t))
-    const next = advance(g, teams)
-    return teams[g.turn].score >= g.goal ? { ...next, winner: g.turn } : next
-}
-
-/** X: Der Knopf traf – kein Punktabzug, nur gezählt, nächste Karte */
-export function skip(g) {
-    if (g.winner != null) return g
-    const teams = g.teams.map((t, i) => (i === g.turn ? { ...t, bonks: t.bonks + 1 } : t))
-    return advance(g, teams)
-}
-
-/** Zeit um → das nächste Team ist dran (die offene Karte wird übersprungen, ohne zu zählen) */
-export function passTurn(g) {
-    if (g.winner != null) return g
-    return { ...g, turn: nextTeamIndex(g), pos: g.pos + 1, drawn: g.drawn + 1 }
-}
-
-/** Noch mal: gleiche Teams und Regeln, Stand auf 0, weiter im (neuen) Stapel */
-export function rematch(g, deck) {
     return {
-        ...newGame({ teams: g.teams.map((t) => t.name), goal: g.goal, time: g.time }, deck),
+        ...g, teams, pos: g.pos + 1, drawn: g.drawn + 1, turnGain: g.turnGain + gain,
+        used: card && !card.custom ? [...g.used, card.w] : g.used,
     }
 }
 
-/** Rangliste: Punkte absteigend, bei Gleichstand Reihenfolge der Teams */
-export const ranking = (g) => g.teams
-    .map((t, i) => ({ ...t, i }))
-    .sort((a, b) => b.score - a.score || a.i - b.i)
+/** Häkchen: +1 für das Team am Zug (auch über das Ziel hinaus), nächste Karte */
+export function hit(g) {
+    if (locked(g)) return g
+    const teams = g.teams.map((t, i) => (i === g.turn ? { ...t, score: t.score + 1 } : t))
+    return advance(g, teams, 1)
+}
 
-/** Team, das am öftesten vom Knopf getroffen wurde (null, wenn nie) */
+/** X: Buzzer – kein Punktabzug, nur gezählt, nächste Karte */
+export function skip(g) {
+    if (locked(g)) return g
+    const teams = g.teams.map((t, i) => (i === g.turn ? { ...t, bonks: t.bonks + 1 } : t))
+    return advance(g, teams, 0)
+}
+
+/** Ergebnis am Rundenende: Sieger oder Gleichauf-Erste (Stechen) oder weiter */
+export function roundOutcome(g) {
+    const pool = g.tiebreak ? g.order : g.teams.map((_, i) => i).filter((i) => g.teams[i].score >= g.goal)
+    if (!pool.length) return { winner: null, tied: [] }
+    const best = Math.max(...pool.map((i) => g.teams[i].score))
+    const top = pool.filter((i) => g.teams[i].score === best)
+    return top.length === 1 ? { winner: top[0], tied: [] } : { winner: null, tied: top }
+}
+
+/**
+ * Zeit um: nächstes Team dieser Runde ist dran (die offene Karte fällt weg, ohne zu zählen).
+ * Nach dem letzten Zug ist die Runde vorbei → Ergebnis steht in winner / tied.
+ */
+export function endTurn(g) {
+    if (locked(g)) return g
+    const base = { ...g, pos: g.pos + 1, drawn: g.drawn + 1 }
+    if (!isLastTurn(g)) {
+        const slot = g.slot + 1
+        return { ...base, slot, turn: g.order[slot], turnGain: 0 }
+    }
+    const { winner, tied } = roundOutcome(g)
+    return { ...base, roundOver: true, winner, tied }
+}
+
+/** Nächste Runde (oder Stechen der Gleichauf-Ersten) beginnen */
+export function nextRound(g) {
+    if (!g.roundOver || g.winner != null) return g
+    const tiebreak = g.tied.length > 1
+    const order = tiebreak ? g.tied.slice() : allTeams(g.teams.length)
+    return {
+        ...g,
+        round: g.round + 1,
+        order, slot: 0, turn: order[0],
+        tiebreak, hadTiebreak: g.hadTiebreak || tiebreak,
+        roundStart: g.teams.map((t) => t.score),
+        turnGain: 0, roundOver: false, tied: [],
+    }
+}
+
+/** Revanche: gleiche Teams und Regeln, Stand auf 0, neuer Stapel */
+export function rematch(g, deck) {
+    return newGame({ teams: g.teams.map((t) => t.name), goal: g.goal, time: g.time }, deck)
+}
+
+/** Rangliste nach Punkten (bei Gleichstand Reihenfolge der Teams); `scores` erlaubt einen älteren Stand */
+export function ranking(g, scores = g.teams.map((t) => t.score)) {
+    return g.teams
+        .map((t, i) => ({ ...t, i, score: scores[i] }))
+        .sort((a, b) => b.score - a.score || a.i - b.i)
+}
+
+/** Platz je Team (0 = Erster) für einen Punktestand */
+export function places(scores) {
+    const order = scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a] || a - b)
+    const out = []
+    order.forEach((t, pos) => { out[t] = pos })
+    return out
+}
+
+/** Team, das den Buzzer am öftesten ausgelöst hat (null, wenn nie) */
 export function mostBonked(g) {
     let best = null
     g.teams.forEach((t, i) => { if (t.bonks > 0 && (!best || t.bonks > best.bonks)) best = { ...t, i } })
