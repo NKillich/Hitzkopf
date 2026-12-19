@@ -160,6 +160,38 @@ service cloud.firestore {
       allow write: if isStudioAdmin() && docId == 'main';
     }
 
+    // UGA UGA: eigene Begriffslisten. Ohne Konto – Besitzer ist die anonyme Geräte-ID.
+    // Lesen per Code (Dokument-ID) darf jeder; alle auflisten nur der Admin (Studio-Login).
+    // Löschen: das Gerät, das die Liste erstellt hat, oder der Admin. Ändern geht nicht.
+    // Höchstens 10 Listen pro Gerät: Die Codes stehen im Besitzer-Dokument (ugaListOwners/{uid}).
+    match /ugaLists/{code} {
+      allow get: if true;
+      allow list: if isStudioAdmin();
+      allow create: if request.auth != null
+                    && code.matches('[ACDEFGHJKLMNPQRTUVWXY34679]{5}')
+                    && request.resource.data.keys().hasOnly(['name', 'creator', 'words', 'owner', 'createdAt'])
+                    && request.resource.data.owner == request.auth.uid
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24
+                    && request.resource.data.creator is string
+                    && request.resource.data.creator.size() > 0 && request.resource.data.creator.size() <= 18
+                    && request.resource.data.words is list
+                    && request.resource.data.words.size() > 0 && request.resource.data.words.size() <= 300
+                    && request.resource.data.createdAt == request.time
+                    && code in getAfter(/databases/$(database)/documents/ugaListOwners/$(request.auth.uid)).data.codes;
+      allow update: if false;
+      allow delete: if request.auth != null
+                    && (resource.data.owner == request.auth.uid || isStudioAdmin());
+    }
+    match /ugaListOwners/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+                            && request.resource.data.keys().hasOnly(['codes'])
+                            && request.resource.data.codes is list
+                            && request.resource.data.codes.size() <= 10;
+      allow delete: if false;
+    }
+
     // Song raten: Statistiken (anonymer Login; Dokument pro Spotify-Konto "sp_...")
     match /userStats/{deviceId} {
       function validId() {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
     hit, skip, endTurn, nextRound, currentCard, currentTeam, nextTeamIndex, isLastTurn, places, shortName,
     isFinalRound, nextIsFinal, secondsLeft, formatTime,
@@ -7,6 +7,9 @@ import { sfx, buzz, unlockSound } from './sound'
 import { IconCheck, IconPause, IconX, ThemeBtn } from './icons'
 
 const RAYS = [0, 45, 90, 135, 180, 225, 270, 315]
+const COUNT = ['3', '2', '1', 'UGA!']
+const COUNT_MS = 700
+const SHUFFLE_MS = 1500
 const WORD_PX = 50
 const ROW_H = 76
 
@@ -89,14 +92,71 @@ function RoundBoard({ game, onWin, onNext }) {
     )
 }
 
-// Phasen: ready (Team X ist dran) → run → pause / up (Zeit um) → ready … → round (Zwischenstand)
-export default function Play({ game, setGame, onWin, onQuit, light, onToggleTheme }) {
-    const [phase, setPhase] = useState('ready')
-    const [left, setLeft] = useState(game.time)
+// Karten mischen beim Spielstart (Antippen überspringt)
+function Shuffle({ onDone }) {
+    useEffect(() => {
+        sfx.shuffle()
+        const id = setTimeout(onDone, SHUFFLE_MS)
+        return () => clearTimeout(id)
+    }, [onDone])
+    return (
+        <div className="ug-over ug-shuffle" role="dialog" aria-modal="true" aria-label="Karten werden gemischt" onClick={onDone}>
+            <div className="ug-mix" aria-hidden="true">
+                {[0, 1, 2, 3, 4].map((i) => <div key={i} className={`ug-mixcard ug-mix${i}`}><span>UGA</span></div>)}
+            </div>
+            <p className="ug-overp">Karten werden gemischt …</p>
+        </div>
+    )
+}
+
+// 3, 2, 1, UGA! – danach startet die Uhr
+function Countdown({ onDone }) {
+    const [step, setStep] = useState(0)
+    useEffect(() => {
+        if (step >= COUNT.length) { onDone(); return undefined }
+        if (step === COUNT.length - 1) { sfx.go(); buzz(80) } else sfx.count()
+        const id = setTimeout(() => setStep((n) => n + 1), COUNT_MS)
+        return () => clearTimeout(id)
+    }, [step, onDone])
+    const txt = COUNT[Math.min(step, COUNT.length - 1)]
+    return (
+        <div className="ug-over" role="dialog" aria-modal="true" aria-label="Countdown">
+            <div key={step} className={`ug-count${step === COUNT.length - 1 ? ' ug-countgo' : ''}`} aria-live="assertive">{txt}</div>
+        </div>
+    )
+}
+
+/** Startphase nach dem Neuladen: mitten im Zug → Pause mit der gespeicherten Restzeit */
+function firstPhase(game, resume, fresh) {
+    if (resume) {
+        if (resume.phase === 'run' || resume.phase === 'pause') return 'pause'
+        if (resume.phase === 'up') return 'up'
+        if (resume.phase === 'round' && game.roundOver) return 'round'
+        return 'ready'
+    }
+    return fresh ? 'shuffle' : 'ready'
+}
+
+// Phasen: shuffle (nur beim Start) → ready (Team X ist dran) → count (3, 2, 1) → run → pause / up (Zeit um) → ready … → round
+export default function Play({ game, setGame, onWin, onQuit, onSave, resume, fresh, light, onToggleTheme }) {
+    const [phase, setPhase] = useState(() => firstPhase(game, resume, fresh))
+    const resumeLeft = resume && Number.isInteger(resume.left) ? Math.min(game.time, Math.max(0, resume.left)) : null
+    const [left, setLeft] = useState(resumeLeft ?? game.time)
     const [fx, setFx] = useState(null)          // letzte Aktion fürs Abspielen der Animationen
+    const [askQuit, setAskQuit] = useState(false)
+    const [resumed, setResumed] = useState(() => !!resume)   // nach dem Neuladen: Hinweis im Pause-Bildschirm
     const endsAt = useRef(0)
-    const pausedLeft = useRef(game.time)
+    const pausedLeft = useRef(resumeLeft ?? game.time)
+    const cardAt = useRef(0)                    // seit wann die aktuelle Karte offen liegt (Statistik)
+    const cardSpent = useRef(resume?.spent ?? 0) // Zeit der offenen Karte vor einer Pause
     const fxId = useRef(0)
+
+    // Stand fürs Neuladen merken: Phase + Restzeit (der Spielstand selbst wird im Hauptteil gespeichert)
+    const restLeft = () => (phase === 'run' ? secondsLeft(endsAt.current, Date.now()) : phase === 'pause' ? pausedLeft.current : left)
+    const spentNow = () => (phase === 'run' ? Date.now() - cardAt.current : cardSpent.current)
+    useEffect(() => {
+        onSave?.({ phase, left: restLeft(), spent: spentNow() })
+    }, [phase, game, left]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // Uhr: läuft gegen einen festen Endzeitpunkt (bleibt genau, auch wenn das Handy kurz drosselt)
     useEffect(() => {
@@ -129,28 +189,36 @@ export default function Play({ game, setGame, onWin, onQuit, light, onToggleThem
         return () => { gone = true; document.removeEventListener('visibilitychange', onVis); lock?.release().catch(() => {}) }
     }, [])
 
-    const startClock = (secs) => {
+    const startClock = (secs, spent = 0) => {
         unlockSound()
         endsAt.current = Date.now() + secs * 1000
+        cardAt.current = Date.now() - spent
         setLeft(secs)
         setFx(null)
         setPhase('run')
     }
+    const startCount = () => { unlockSound(); setPhase('count') }
+    const countDone = useCallback(() => startClock(game.time), [game.time])
+    const shuffleDone = useCallback(() => setPhase((p) => (p === 'shuffle' ? 'ready' : p)), [])
 
     const act = (kind) => {
         if (phase !== 'run') return
         const word = currentCard(game)?.w
+        const ms = Date.now() - cardAt.current
+        cardAt.current = Date.now()
         fxId.current += 1
         setFx({ kind, id: fxId.current, word })
-        setGame(kind === 'hit' ? hit(game) : skip(game))
+        setGame(kind === 'hit' ? hit(game, ms) : skip(game))
         if (kind === 'hit') { sfx.hit(); buzz(12) } else sfx.skip()
     }
 
     const pause = () => {
         if (phase !== 'run') return
         pausedLeft.current = secondsLeft(endsAt.current, Date.now())
+        cardSpent.current = Date.now() - cardAt.current
         setPhase('pause')
     }
+    const resumeClock = () => { setAskQuit(false); setResumed(false); startClock(pausedLeft.current, cardSpent.current) }
 
     // „Weiter“ nach „Zeit um“: nächstes Team bekommt erst „… ist dran“ (Uhr läuft nicht beim Weitergeben)
     const afterTurn = () => {
@@ -264,17 +332,29 @@ export default function Play({ game, setGame, onWin, onQuit, light, onToggleThem
                     <div className="ug-label">{roundLabel}</div>
                     <div className="ug-overname" style={{ color: team.color }}>{team.name}</div>
                     <p className="ug-overp ug-isdran">ist dran.</p>
-                    <p className="ug-overs">Die anderen Teams schauen mit aufs Handy und passen auf.</p>
-                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={() => startClock(game.time)}>Los geht&apos;s</button>
+                    <p className="ug-overs">Dein Team schaut weg. Der Rest schaut mit.</p>
+                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={startCount}>Los geht&apos;s</button>
                 </div>
             )}
 
-            {phase === 'pause' && (
+            {phase === 'shuffle' && <Shuffle onDone={shuffleDone} />}
+            {phase === 'count' && <Countdown onDone={countDone} />}
+
+            {phase === 'pause' && !askQuit && (
                 <div className="ug-over" role="dialog" aria-modal="true" aria-label="Pause">
                     <div className="ug-big">PAUSE</div>
-                    <p className="ug-overp">Die Zeit ist angehalten.</p>
-                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={() => startClock(pausedLeft.current)}>Weiter</button>
-                    <button type="button" className="ug-b ug-sec ug-overbtn2" onClick={onQuit}>Spiel beenden</button>
+                    <p className="ug-overp">{resumed ? 'Hier geht es weiter. Die Zeit ist angehalten.' : 'Die Zeit ist angehalten.'}</p>
+                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={resumeClock}>Weiter</button>
+                    <button type="button" className="ug-b ug-sec ug-overbtn2" onClick={() => setAskQuit(true)}>Spiel beenden</button>
+                </div>
+            )}
+
+            {phase === 'pause' && askQuit && (
+                <div className="ug-over" role="alertdialog" aria-modal="true" aria-labelledby="ug-quit-t" aria-describedby="ug-quit-d">
+                    <div id="ug-quit-t" className="ug-big ug-quitt">Wirklich beenden?</div>
+                    <p id="ug-quit-d" className="ug-overp">Der Spielstand geht verloren.</p>
+                    <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={resumeClock}>Weiterspielen</button>
+                    <button type="button" className="ug-b ug-sec ug-overbtn2" onClick={onQuit}>Ja, beenden</button>
                 </div>
             )}
 

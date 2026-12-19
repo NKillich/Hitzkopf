@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
     newGame, hit, skip, endTurn, nextRound, rematch, ranking, places, mostBonked, buildDeck, cardsOf, rememberPlayed,
     sanitizeSetup, secondsLeft, formatTime, currentCard, parseList, estimateCards, shortName, nextTeamIndex,
-    estimateMinutes, isFinalRound, nextIsFinal, DEFAULT_SETUP, MIN_FRESH, TERM_MAX,
+    estimateMinutes, isFinalRound, nextIsFinal, funStats, restoreGame, cleanCode, cloudId, DEFAULT_SETUP, MIN_FRESH, TERM_MAX,
 } from './ugaLogic'
 import { PACKS, PACK_IDS } from './words'
 
@@ -12,6 +12,50 @@ const seeded = (seed = 1) => () => { seed = (seed * 16807) % 2147483647; return 
 const deckOf = (n) => Array.from({ length: n }, (_, i) => ({ w: `W${i}`, tag: 'T', pack: 'x' }))
 const setup = { teams: ['A', 'B', 'C'], rounds: 2, time: 60 }
 const hits = (g, n) => { for (let i = 0; i < n; i++) g = hit(g); return g }
+
+describe('Spaß-Statistik', () => {
+    it('bester Zug, schnellster Treffer, längste Serie, meiste Buzzer', () => {
+        let g = newGame({ ...setup, rounds: 1 }, deckOf(40))
+        g = hit(g, 4000); g = hit(g, 2500); g = skip(g); g = hit(g, 3000)   // A: 3 Punkte, Serie 2, schnellst 2,5 s
+        g = endTurn(g)
+        g = hit(g, 1200); g = skip(g); g = skip(g)                         // B: 1 Punkt, schnellst 1,2 s, 2 Buzzer
+        g = endTurn(g)
+        g = endTurn(g)                                                     // C: nichts
+        expect(g.log.map((t) => [t.team, t.gain, t.best, t.bonks])).toEqual([[0, 3, 2, 1], [1, 1, 1, 2], [2, 0, 0, 0]])
+        const st = Object.fromEntries(funStats(g).map((x) => [x.key, x]))
+        expect([st.turn.value, st.turn.sub, st.turn.team]).toEqual(['3 Wörter', 'in Runde 1', 0])
+        expect([st.fast.value, st.fast.sub, st.fast.team]).toEqual(['1,2 s', 'W5', 1])
+        expect([st.streak.value, st.streak.team]).toEqual(['2 in Folge', 0])
+        expect([st.bonk.value, st.bonk.team]).toEqual(['2×', 1])
+    })
+
+    it('ohne Treffer und Buzzer gibt es Ersatztexte', () => {
+        let g = newGame(setup, deckOf(5))
+        g = endTurn(endTurn(endTurn(g)))
+        const st = Object.fromEntries(funStats(g).map((x) => [x.key, x]))
+        expect([st.turn.value, st.fast.value, st.bonk.value, st.bonk.sub]).toEqual(['–', '–', '0×', 'Alle sauber!'])
+    })
+})
+
+describe('Spielstand speichern', () => {
+    it('übersteht JSON hin und zurück', () => {
+        let g = hit(skip(newGame(setup, deckOf(10))), 900)
+        g = endTurn(g)
+        const back = restoreGame(JSON.parse(JSON.stringify(g)))
+        expect(back).toEqual(g)
+        expect(hit(back).teams[1].score).toBe(1)
+    })
+
+    it('kaputte oder fertige Stände werden verworfen', () => {
+        expect(restoreGame(null)).toBe(null)
+        expect(restoreGame({ teams: [] })).toBe(null)
+        const g = newGame(setup, deckOf(5))
+        expect(restoreGame({ ...g, deck: [] })).toBe(null)
+        expect(restoreGame({ ...g, rounds: 0 })).toBe(null)
+        expect(restoreGame({ ...g, turn: 2 })).toBe(null)
+        expect(restoreGame({ ...g, winner: 1 })).toBe(null)
+    })
+})
 
 describe('Begriffe', () => {
     it('kein Begriff doppelt (auch nicht in anderer Schreibweise), jede Kategorie hat 150', () => {
@@ -211,6 +255,13 @@ describe('Setup und Zeit', () => {
         expect(s.teams).toEqual(['X', 'Team Speer'])
         expect(s.rounds).toBe(5)
         expect(s.packs).toEqual(['tiere'])
+        expect(sanitizeSetup({ packs: ['tiere', cloudId('K7QMX'), 'code:abc', 'code:B8S5O'] }, PACK_IDS).packs).toEqual(['tiere', 'code:K7QMX'])
+    })
+
+    it('Listen-Code säubern', () => {
+        expect(cleanCode(' k7q-mx9 ')).toBe('K7QMX')
+        expect(cleanCode('b8s5o')).toBe('')
+        expect(cleanCode(null)).toBe('')
     })
 
     it('Restzeit rundet auf, nie unter 0', () => {
