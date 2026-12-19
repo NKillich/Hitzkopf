@@ -994,12 +994,13 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 
 ### UGA UGA (Kachel „Party & Quiz“, `#uga-uga`, `src/projects/UgaUga/`)
 - Partyspiel an **einem Handy**, 2–4 Teams reihum: Wer dran ist, erklärt den Begriff auf der Karte nur mit **einsilbigen Wörtern**;
-  die Gegner sehen mit und drücken bei Fehlern. Häkchen = +1, X = Buzzer (keine Strafe, nur gezählt). Ziel 15/25/40, Zeit 45/60/90 s.
-- **Punkte nach Runden:** Runde = jedes Team einmal, feste Reihenfolge. Über das Ziel hinaus weiterspielen ist erlaubt; Sieg erst am
-  Rundenende (höchste Punktzahl unter den Teams im Ziel). Liegen die **Ersten** gleichauf, spielen **nur sie** eine weitere Runde (Stechen),
-  bis einer vorn liegt. Nach jeder Runde Zwischenstand (Plätze rutschen animiert, +Punkte der Runde). Punkteleiste oben zeigt alle Teams.
+  die Gegner sehen mit und drücken bei Fehlern. Häkchen = +1, X = Buzzer (keine Strafe, nur gezählt). Runden 3/5/8, Zeit 45/60/90 s.
+- **Feste Rundenzahl, keine Zielpunkte:** Runde = jedes Team einmal, feste Reihenfolge. Nach der letzten Runde gewinnt die höchste
+  Punktzahl. Liegen die **Ersten** gleichauf, bekommen **nur sie** je einen Extra-Zug (Stechen), bis einer vorn liegt. Nach jeder Runde
+  Zwischenstand (Plätze rutschen animiert, +Punkte der Runde), vor der letzten „Letzte Runde!“, im Spiel „RUNDE x VON y“ + „LETZTE“.
+  Setup zeigt die Spieldauer (`estimateMinutes`: Runden × Teams × (Zeit + 20 s)). Punkteleiste oben zeigt alle Teams (ohne Balken).
 - Kein Firebase, alles auf dem Gerät. Design nach Design-Canvas „UGA UGA – App-Gestaltung“ („Steinzeit-Neon“, Lilita One + Rubik per Fontsource,
-  Logo `public/uga-uga/logo.webp`). **Text-Regel:** Die Oberfläche spricht normales, klares Deutsch – einsilbig ist nur die Spielregel.
+  Logo `public/uga-uga/logo.webp` für Hell, `logo-dark.webp` (heller Rand) für Dunkel). **Text-Regel:** Die Oberfläche spricht normales, klares Deutsch – einsilbig ist nur die Spielregel.
 - Logik ohne React in `ugaLogic.js` (Tests `ugaLogic.test.js`: Runden, Stechen, Liste einfügen, Stapel). Begriffe in `words.js`
   (**11 Kategorien wie bei Quizspielen à 150 Begriffe, nur Nomen**, bekannte Namen erlaubt, keine 18+-Kategorie, kein Begriff doppelt –
   Test prüft das), wird erst beim Öffnen geladen (eigener Bundle-Teil). Stapel = Ziehen ohne Zurücklegen → im Spiel keine Wiederholung,

@@ -1,15 +1,15 @@
 // UGA UGA – Spiellogik ohne React (ein Handy, Teams wechseln sich ab)
 // Ein Zug: das Team am Zug erklärt Begriffe nur mit einsilbigen Wörtern.
 // Häkchen = +1 Punkt, X = Buzzer (neutral, nur gezählt).
-// Runde = jedes Team ist einmal dran, immer in derselben Reihenfolge. Im Zug darf man über das Ziel hinaus spielen.
-// Das Spiel endet erst am Ende einer Runde: Sind Teams im Ziel, gewinnt die höchste Punktzahl.
-// Liegen mehrere Erste gleichauf, spielen nur diese eine weitere Runde (Stechen) – so lange, bis einer vorn liegt.
+// Vor dem Spiel wird die Zahl der Runden festgelegt. Runde = jedes Team ist einmal dran, immer in derselben Reihenfolge.
+// Nach der letzten Runde gewinnt die höchste Punktzahl. Liegen mehrere Erste gleichauf, spielen nur diese
+// eine weitere Runde (Stechen: je ein Extra-Zug) – so lange, bis einer vorn liegt.
 
 export const TEAM_COLORS = ['#FB682A', '#FCA93D', '#7FC8A9', '#B9A4F0']
 export const TEAM_NAMES = ['Team Stein', 'Team Speer', 'Team Wolf', 'Team Bär']
 export const MIN_TEAMS = 2
 export const MAX_TEAMS = 4
-export const GOALS = [15, 25, 40]
+export const ROUNDS = [3, 5, 8]
 export const TIMES = [45, 60, 90]
 export const NAME_MAX = 18
 export const LIST_NAME_MAX = 24
@@ -20,7 +20,7 @@ export const MIN_FRESH = 30
 
 export const DEFAULT_SETUP = {
     teams: TEAM_NAMES.slice(0, 2),
-    goal: 25,
+    rounds: 5,
     time: 60,
     packs: ['alltag', 'tiere'],
 }
@@ -38,7 +38,7 @@ export function sanitizeSetup(raw, packIds) {
     const packs = Array.isArray(s.packs) ? s.packs.filter((p) => packIds.includes(p)) : DEFAULT_SETUP.packs
     return {
         teams,
-        goal: GOALS.includes(s.goal) ? s.goal : DEFAULT_SETUP.goal,
+        rounds: ROUNDS.includes(s.rounds) ? s.rounds : DEFAULT_SETUP.rounds,
         time: TIMES.includes(s.time) ? s.time : DEFAULT_SETUP.time,
         packs: [...new Set(packs)],
     }
@@ -111,13 +111,16 @@ export function rememberPlayed(played, words, cleared = [], max = 4000) {
     return [...kept, ...words].slice(-max)
 }
 
-/**
- * Grobe Schätzung, wie viele Karten ein Spiel braucht (Erratene + Übersprungene):
- * pro Punkt ca. 1,4 Karten, dazu je Team ein Zug Überhang (ca. 9 Karten pro Minute).
- */
-export function estimateCards({ teams, goal, time }) {
-    const n = Array.isArray(teams) ? teams.length : teams
-    return Math.round(n * goal * 1.4 + n * (time / 60) * 9)
+const teamCount = (teams) => (Array.isArray(teams) ? teams.length : teams)
+
+/** Grobe Schätzung, wie viele Karten ein Spiel braucht (Erratene + Übersprungene): ca. 9 Karten pro Minute Spielzeit */
+export function estimateCards({ teams, rounds, time }) {
+    return Math.round(teamCount(teams) * rounds * (time / 60) * 9)
+}
+
+/** Ungefähre Spieldauer in Minuten (je Zug ca. 20 s für Übergabe und Zwischenstand) */
+export function estimateMinutes({ teams, rounds, time }) {
+    return Math.max(1, Math.round((rounds * teamCount(teams) * (time + 20)) / 60))
 }
 
 const allTeams = (n) => Array.from({ length: n }, (_, i) => i)
@@ -127,7 +130,7 @@ export function newGame(setup, deck) {
     const teams = setup.teams.map((n, i) => ({ name: teamName(n, i), color: TEAM_COLORS[i], score: 0, bonks: 0 }))
     return {
         teams,
-        goal: setup.goal,
+        rounds: setup.rounds,
         time: setup.time,
         round: 1,
         order: allTeams(teams.length), // wer in dieser Runde spielt (Stechen: nur die Gleichauf-Ersten)
@@ -162,7 +165,7 @@ function advance(g, teams, gain) {
     }
 }
 
-/** Häkchen: +1 für das Team am Zug (auch über das Ziel hinaus), nächste Karte */
+/** Häkchen: +1 für das Team am Zug, nächste Karte */
 export function hit(g) {
     if (locked(g)) return g
     const teams = g.teams.map((t, i) => (i === g.turn ? { ...t, score: t.score + 1 } : t))
@@ -176,10 +179,15 @@ export function skip(g) {
     return advance(g, teams, 0)
 }
 
+/** Letzte reguläre Runde (nicht im Stechen)? */
+export const isFinalRound = (g) => !g.tiebreak && g.round >= g.rounds
+/** Kommt nach dieser die letzte reguläre Runde? */
+export const nextIsFinal = (g) => !g.tiebreak && g.round + 1 === g.rounds
+
 /** Ergebnis am Rundenende: Sieger oder Gleichauf-Erste (Stechen) oder weiter */
 export function roundOutcome(g) {
-    const pool = g.tiebreak ? g.order : g.teams.map((_, i) => i).filter((i) => g.teams[i].score >= g.goal)
-    if (!pool.length) return { winner: null, tied: [] }
+    if (!g.tiebreak && g.round < g.rounds) return { winner: null, tied: [] }
+    const pool = g.tiebreak ? g.order : allTeams(g.teams.length)
     const best = Math.max(...pool.map((i) => g.teams[i].score))
     const top = pool.filter((i) => g.teams[i].score === best)
     return top.length === 1 ? { winner: top[0], tied: [] } : { winner: null, tied: top }
@@ -217,7 +225,7 @@ export function nextRound(g) {
 
 /** Revanche: gleiche Teams und Regeln, Stand auf 0, neuer Stapel */
 export function rematch(g, deck) {
-    return newGame({ teams: g.teams.map((t) => t.name), goal: g.goal, time: g.time }, deck)
+    return newGame({ teams: g.teams.map((t) => t.name), rounds: g.rounds, time: g.time }, deck)
 }
 
 /** Rangliste nach Punkten (bei Gleichstand Reihenfolge der Teams); `scores` erlaubt einen älteren Stand */

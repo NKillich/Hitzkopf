@@ -63,6 +63,7 @@
 
 /* ── 1 · Start ── */
 .uga .ug-start { padding: 72px 28px 40px; }
+.uga.uga .ug-start .ug-sec { height: 60px; } /* Vorlage: 56 px Inhalt + 2 px Rahmen oben/unten */
 .uga.uga .ug-b.ug-corner-l { position: absolute; top: 56px; left: 28px; z-index: 2; }
 .uga.uga .ug-b.ug-corner-r { position: absolute; top: 56px; right: 28px; z-index: 2; }
 .uga.uga .ug-win .ug-b.ug-corner-r { right: 24px; }
@@ -100,6 +101,8 @@
 .uga.uga .ug-pill.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .uga .ug-unit { font-family: Rubik, sans-serif; font-size: 14px; font-weight: 700; }
 .uga.uga .ug-small { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.uga.uga .ug-duration { margin-top: 14px; font-size: 14px; color: var(--muted); }
+.uga.uga .ug-duration strong { color: var(--fg); }
 
 /* ── 3 · Packs ── */
 .uga.uga .ug-sub { margin-top: 8px; font-size: 15px; color: var(--muted); }
@@ -143,6 +146,9 @@
 /* ── 4 · Spiel ── */
 .uga .ug-play { padding: 56px 20px 28px; height: 100%; min-height: 640px; }
 .uga .ug-topbtns { display: flex; gap: 8px; }
+.uga .ug-teamhead { min-width: 0; }
+.uga .ug-roundtag { font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--muted); margin-bottom: 4px; white-space: nowrap; }
+.uga .ug-lastbadge { margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--hot); color: #FFFFFF; letter-spacing: .06em; }
 .uga .ug-teamtag { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; min-width: 0; }
 .uga .ug-teamtxt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uga .ug-isup { font-weight: 500; color: var(--muted); }
@@ -158,15 +164,8 @@
 .uga .ug-chip.dim { opacity: .75; }
 .uga .ug-chipname { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; }
 .uga .ug-chipn { overflow: hidden; text-overflow: ellipsis; }
-.uga .ug-chipscore { font-family: 'Lilita One', sans-serif; font-size: 30px; line-height: 1.1; margin-top: 2px; }
+.uga .ug-chipscore { font-family: 'Lilita One', sans-serif; font-size: 34px; line-height: 1.05; margin-top: 2px; }
 .uga .ug-chipscore > span { display: inline-block; }
-.uga .ug-chipbar { height: 4px; border-radius: 999px; background: var(--line); margin-top: 6px; overflow: hidden; }
-.uga .ug-chipbar > div { height: 100%; transition: width .4s; }
-.uga .ug-goalbadge {
-    position: absolute; top: 8px; right: 8px; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
-    background: var(--amber); color: var(--ink); line-height: 1.2;
-}
-.uga .ug-goalbadge.ug-static { position: static; background: #FCA93D; }
 .uga .ug-pop {
     position: absolute; right: 10px; top: 26px; font-family: 'Lilita One', sans-serif; font-size: 24px; color: var(--orange);
     opacity: 0; animation: ug-pop .8s ease-out;
@@ -257,9 +256,6 @@
 .uga .ug-gain { margin-top: 28px; font-family: 'Lilita One', sans-serif; font-size: 64px; line-height: 1; color: var(--amber); }
 .uga .ug-gainin { animation: ug-gainIn .45s cubic-bezier(.2, .9, .3, 1.4) .15s backwards; }
 .uga.uga .ug-upscore { margin-top: 10px; font-size: 18px; font-weight: 500; }
-.uga.uga .ug-reached {
-    margin-top: 14px; font-size: 15px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: var(--amber); color: var(--ink);
-}
 .uga.uga .ug-upnext { margin-top: 22px; font-size: 20px; font-weight: 500; color: var(--muted); }
 .uga.uga .ug-upbtn { margin-top: 28px; }
 
@@ -283,6 +279,7 @@
 .uga .ug-rkarrow.up { color: var(--amber); }
 .uga .ug-rk.top .ug-rkarrow { color: var(--ink); }
 .uga.uga .ug-roundnote { margin-top: 16px; font-size: 14px; color: var(--muted); }
+.uga .ug-lastround { margin: 0 0 14px; text-align: center; font-family: 'Lilita One', sans-serif; font-size: 34px; color: var(--hot); }
 .uga.uga .ug-roundnext { margin: 0 0 12px; text-align: center; font-size: 15px; color: var(--muted); }
 
 /* ── 5 · Sieg (in beiden Modi orange) ── */
@@ -300,7 +297,6 @@
 .uga .ug-rowname { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 500; min-width: 0; }
 .uga .ug-row.top .ug-rowname { font-weight: 700; }
 .uga .ug-rowplace { font-family: 'Lilita One', sans-serif; font-size: 18px; width: 16px; opacity: .6; flex: none; }
-.uga .ug-rowright { display: flex; align-items: center; gap: 8px; flex: none; }
 .uga .ug-rowscore { font-family: 'Lilita One', sans-serif; font-size: 28px; }
 .uga.uga .ug-bonk { margin-top: 14px; font-size: 14px; font-weight: 500; position: relative; }
 .uga.uga .ug-dark {
@@ -309,7 +305,7 @@
 }
 .uga.uga .ug-dark:active { transform: translateY(3px); }
 .uga.uga .ug-outline {
-    display: flex; align-items: center; justify-content: center; width: 100%; height: 56px; border-radius: 18px;
+    display: flex; align-items: center; justify-content: center; width: 100%; height: 60px; border-radius: 18px;
     border: 2px solid var(--ink); color: var(--ink); font-size: 17px; font-weight: 700;
 }
 

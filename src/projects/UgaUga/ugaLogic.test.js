@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
     newGame, hit, skip, endTurn, nextRound, rematch, ranking, places, mostBonked, buildDeck, cardsOf, rememberPlayed,
     sanitizeSetup, secondsLeft, formatTime, currentCard, parseList, estimateCards, shortName, nextTeamIndex,
-    DEFAULT_SETUP, MIN_FRESH, TERM_MAX,
+    estimateMinutes, isFinalRound, nextIsFinal, DEFAULT_SETUP, MIN_FRESH, TERM_MAX,
 } from './ugaLogic'
 import { PACKS, PACK_IDS } from './words'
 
@@ -10,7 +10,7 @@ import { PACKS, PACK_IDS } from './words'
 const seeded = (seed = 1) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 
 const deckOf = (n) => Array.from({ length: n }, (_, i) => ({ w: `W${i}`, tag: 'T', pack: 'x' }))
-const setup = { teams: ['A', 'B', 'C'], goal: 3, time: 60 }
+const setup = { teams: ['A', 'B', 'C'], rounds: 2, time: 60 }
 const hits = (g, n) => { for (let i = 0; i < n; i++) g = hit(g); return g }
 
 describe('Begriffe', () => {
@@ -65,45 +65,42 @@ describe('Spielablauf', () => {
         expect([g.round, g.turn, g.roundOver]).toEqual([2, 0, false])
     })
 
-    it('über das Ziel hinaus weiterspielen, Sieg erst am Rundenende', () => {
-        let g = newGame(setup, deckOf(30))
-        g = hits(g, 5)
-        expect(g.teams[0].score).toBe(5)
-        expect(g.winner).toBe(null)
-        g = endTurn(g)
-        g = hits(g, 4)              // B auch im Ziel, aber weniger
-        g = endTurn(g)
-        g = hits(g, 2)              // C nicht im Ziel
-        g = endTurn(g)
-        expect(g.roundOver).toBe(true)
-        expect(g.winner).toBe(0)
+    it('vor der letzten Runde kein Sieger, egal wie viele Punkte', () => {
+        let g = newGame(setup, deckOf(40))
+        expect([isFinalRound(g), nextIsFinal(g)]).toEqual([false, true])
+        g = endTurn(hits(g, 9)); g = endTurn(hits(g, 1)); g = endTurn(g)
+        expect([g.roundOver, g.winner, g.tied]).toEqual([true, null, []])
         expect(hit(g)).toBe(g)
+        g = nextRound(g)
+        expect(g.order).toEqual([0, 1, 2])
+        expect(g.roundStart).toEqual([9, 1, 0])
+        expect(g.tiebreak).toBe(false)
+        expect([isFinalRound(g), nextIsFinal(g)]).toEqual([true, false])
+    })
+
+    it('nach der letzten Runde gewinnt die höchste Gesamtpunktzahl', () => {
+        let g = newGame(setup, deckOf(40))
+        g = endTurn(hits(g, 3)); g = endTurn(hits(g, 1)); g = endTurn(hits(g, 2))
+        g = nextRound(g)
+        g = endTurn(hits(g, 1)); g = endTurn(hits(g, 6)); g = endTurn(g)
+        expect([g.roundOver, g.winner]).toEqual([true, 1])
         expect(nextRound(g)).toBe(g)
     })
 
-    it('niemand im Ziel → nächste Runde mit allen, Punkte der Runde zählbar', () => {
-        let g = newGame(setup, deckOf(30))
-        g = endTurn(hits(g, 2)); g = endTurn(hits(g, 1)); g = endTurn(g)
-        expect(g.winner).toBe(null)
-        g = nextRound(g)
-        expect(g.order).toEqual([0, 1, 2])
-        expect(g.roundStart).toEqual([2, 1, 0])
-        expect(g.tiebreak).toBe(false)
-    })
-
-    it('Gleichstand nur zählt, wenn die Ersten gleichauf sind', () => {
-        let g = newGame(setup, deckOf(40))
+    it('Gleichstand zählt nur, wenn die Ersten gleichauf sind', () => {
+        let g = newGame({ ...setup, rounds: 1 }, deckOf(40))
         g = endTurn(hits(g, 4)); g = endTurn(hits(g, 3)); g = endTurn(hits(g, 3))
         expect(g.winner).toBe(0)    // B und C gleichauf, aber nicht vorn → kein Stechen
     })
 
-    it('Stechen: nur die Gleichauf-Ersten spielen eine weitere Runde, bis einer vorn liegt', () => {
-        let g = newGame(setup, deckOf(60))
+    it('Stechen: nur die Gleichauf-Ersten bekommen je einen Extra-Zug, bis einer vorn liegt', () => {
+        let g = newGame({ ...setup, rounds: 1 }, deckOf(60))
         g = endTurn(hits(g, 4)); g = endTurn(hits(g, 2)); g = endTurn(hits(g, 4))
         expect(g.winner).toBe(null)
         expect(g.tied).toEqual([0, 2])
         g = nextRound(g)
-        expect([g.tiebreak, g.order, g.turn]).toEqual([true, [0, 2], 0])
+        expect([g.tiebreak, g.order, g.turn, g.round]).toEqual([true, [0, 2], 0, 2])
+        expect([isFinalRound(g), nextIsFinal(g)]).toEqual([false, false])
         g = endTurn(hits(g, 1))
         expect(g.turn).toBe(2)
         g = endTurn(hits(g, 1))     // wieder gleichauf → noch ein Stechen
@@ -124,7 +121,7 @@ describe('Spielablauf', () => {
         let g = hit(skip(newGame(setup, deckOf(5))))
         g = rematch(g, deckOf(5))
         expect(g.teams.map((t) => [t.name, t.score, t.bonks])).toEqual([['A', 0, 0], ['B', 0, 0], ['C', 0, 0]])
-        expect([g.goal, g.winner, g.round]).toEqual([3, null, 1])
+        expect([g.rounds, g.winner, g.round]).toEqual([2, null, 1])
     })
 
     it('Rangliste, Plätze und meiste Buzzer', () => {
@@ -189,7 +186,12 @@ describe('Stapel', () => {
 
     it('Schätzung: eine Kategorie reicht fürs Standardspiel, das größte Spiel braucht mehr', () => {
         expect(estimateCards(DEFAULT_SETUP)).toBeLessThanOrEqual(150)
-        expect(estimateCards({ teams: 4, goal: 40, time: 90 })).toBeGreaterThan(150)
+        expect(estimateCards({ teams: 4, rounds: 8, time: 90 })).toBeGreaterThan(300)
+    })
+
+    it('Spieldauer wie im Design: Runden × Teams × (Zeit + 20 s)', () => {
+        expect(estimateMinutes(DEFAULT_SETUP)).toBe(13)
+        expect(estimateMinutes({ teams: 1, rounds: 1, time: 1 })).toBe(1)
     })
 })
 
@@ -205,9 +207,9 @@ describe('Eigene Liste einfügen', () => {
 describe('Setup und Zeit', () => {
     it('kaputtes Setup → Standard', () => {
         expect(sanitizeSetup(null, PACK_IDS)).toEqual(DEFAULT_SETUP)
-        const s = sanitizeSetup({ teams: ['X'], goal: 7, time: 60, packs: ['tiere', 'gibtsnicht', 'tiere'] }, PACK_IDS)
+        const s = sanitizeSetup({ teams: ['X'], rounds: 7, time: 60, packs: ['tiere', 'gibtsnicht', 'tiere'] }, PACK_IDS)
         expect(s.teams).toEqual(['X', 'Team Speer'])
-        expect(s.goal).toBe(25)
+        expect(s.rounds).toBe(5)
         expect(s.packs).toEqual(['tiere'])
     })
 
