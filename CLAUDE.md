@@ -991,3 +991,17 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Zeichnen: Werkzeugleiste ↶ ↷ 🗑 + Strg+Z/Strg+Y/Strg+Umschalt+Z, eigener Verlauf in `DrawPad.jsx` („Alles löschen“ ist rückgängig machbar).
 - Entwürfe/Szene nur im localStorage (`g3_designs_v1`, `g3_current_v1`, `g3_scene_v1`). Klassen nur `g3-…` unter `.g3`
   (Reset setzt u. a. `min-height` der globalen Buttons zurück). Tests: `core/generator3d.test.js`.
+
+### UGA UGA (Kachel „Party & Quiz“, `#uga-uga`, `src/projects/UgaUga/`)
+- Partyspiel an **einem Handy**, 2–4 Teams reihum: Wer dran ist, erklärt den Begriff auf der Karte nur mit Wörtern aus **einer Silbe**;
+  die Gegner sehen mit und drücken bei Fehlern. Häkchen = +1, X = „Der Knopf traf“ (keine Strafe, nur gezählt, steht im Sieg-Screen).
+  Ziel 15/25/40, Zeit 45/60/90 s; wer das Ziel erreicht, gewinnt **sofort** (Knöpfe sperren, Leiste „Ziel! Hier geht's zum Sieg“).
+  Kein Firebase, alles auf dem Gerät. Design nach Design-Canvas „UGA UGA – App-Gestaltung“ („Steinzeit-Neon“, Lilita One + Rubik per Fontsource,
+  Logo `public/uga-uga/logo.webp`). **Text-Regel:** jedes Wort der Oberfläche hat nur eine Silbe (Ausnahmen: Begriffe, Logo).
+- Logik ohne React in `ugaLogic.js` (Tests `ugaLogic.test.js`), Begriffe in `words.js` (6 Packs, Pack „Nacht“ = 18+: frech, nicht derb;
+  kein Begriff doppelt – Test prüft das). Screens in `UgaUga.jsx`, Spiel in `Play.jsx` (Uhr gegen festen Endzeitpunkt, Wake Lock),
+  Töne per WebAudio + Vibration in `sound.js`. Zusätzlich zum Design: Overlay „Jetzt dran“ vor dem ersten Zug, Pause-Overlay „Halt“,
+  Blatt „So geht's“, Zurück-Knopf auf dem Start, Team 3/4 entfernen (×).
+- localStorage: `uga-theme` (Hell/Dunkel, Start = Startseiten-Wahl `app_theme`), `uga_setup_v1`, `uga_played_v1` (gespielte Begriffe → neue zuerst;
+  sind weniger als 30 neue übrig, gelten die Packs wieder als neu). Klassen nur `ug-…` unter `.uga`, Knöpfe mit `.ug-b` (hebt globale Knopf-Stile auf,
+  eigene Regeln mit `.uga.uga …`).

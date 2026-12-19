@@ -1,0 +1,282 @@
+/* UGA UGA – „Steinzeit-Neon“ nach Design-Canvas „UGA UGA – App-Gestaltung“.
+   Alles unter .uga; Knöpfe/Felder mit .uga.uga + Klasse, damit die globalen button/input/h1-Stile aus App.css nicht greifen. */
+
+.uga {
+    --bg: #1E1611; --fg: #F6E8D2; --surface: #2E221B; --line: #4D3B30; --muted: #B09A88; --muted2: #93806F;
+    --amber: #FCA93D; --hot: #F04A33; --card: #F6E8D2; --cardshadow: #3B2A20; --stack1: #CDBFA6; --stack2: #8F8270;
+    --overlay: rgba(30, 22, 17, .985); --divider: #3B2A20;
+    --orange: #FB682A; --orange-dark: #B8431A; --ink: #1E1611;
+    position: fixed; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto;
+    background: var(--bg); color: var(--fg); font-family: Rubik, system-ui, sans-serif; font-size: 16px; line-height: 1.3;
+    text-align: left; transition: background-color .3s, color .3s;
+    -webkit-font-smoothing: antialiased;
+}
+.uga.light {
+    --bg: #F6E8D2; --fg: #1E1611; --surface: #EAD5B6; --line: #B89C7A; --muted: #6B5442; --muted2: #7E6550;
+    --amber: #B65A0C; --hot: #D0341F; --card: #FFFBF3; --cardshadow: #D9BF9C; --stack1: #EAD3B0; --stack2: #D5B992;
+    --overlay: rgba(246, 232, 210, .985); --divider: #E2CBAA;
+}
+.uga.ug-onwin { background: var(--orange); }
+.uga *, .uga *::before, .uga *::after { box-sizing: border-box; }
+.uga.uga h1, .uga.uga h2, .uga.uga p, .uga.uga ol { margin: 0; padding: 0; text-shadow: none; position: static; letter-spacing: normal; }
+
+/* Knopf-Grundform: hebt die globalen Knopf-Stile auf */
+.uga.uga .ug-b {
+    width: auto; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit;
+    font: inherit; letter-spacing: normal; text-transform: none; text-shadow: none; box-shadow: none; transform: none;
+    position: relative; overflow: visible; cursor: pointer; transition: none; text-align: center;
+}
+.uga.uga .ug-b::before { display: none; }
+.uga.uga .ug-b:disabled { cursor: default; }
+.uga.uga .ug-b:focus-visible, .uga.uga .ug-in:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.uga.uga .ug-press { transition: transform .08s, box-shadow .08s; }
+
+/* Screen: Spalte wie im Design (390 breit), auf dem PC mittig */
+.uga .ug-scr {
+    position: relative; width: 100%; max-width: 430px; min-height: 100%; margin: 0 auto;
+    display: flex; flex-direction: column; padding: 56px 24px 32px; overflow: hidden;
+}
+.uga .ug-grow { flex-grow: 1; min-height: 24px; }
+.uga .ug-col { display: flex; flex-direction: column; gap: 12px; }
+
+/* Kopfzeile */
+.uga .ug-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; }
+.uga.uga .ug-icon {
+    width: 44px; height: 44px; flex: none; border-radius: 14px; border: 2px solid var(--line); background: transparent; color: var(--fg);
+    display: flex; align-items: center; justify-content: center;
+}
+.uga .ug-label { font-size: 13px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+
+/* Haupt- und Nebenknopf */
+.uga.uga .ug-main {
+    display: flex; align-items: center; justify-content: center; width: 100%; height: 68px; border-radius: 20px;
+    background: var(--orange); color: var(--ink); font-family: 'Lilita One', sans-serif; font-size: 28px; line-height: 1;
+    box-shadow: 0 6px 0 var(--orange-dark);
+}
+.uga.uga .ug-main:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--orange-dark); }
+.uga.uga .ug-main:disabled { opacity: .4; }
+.uga.uga .ug-main26 { font-size: 26px; }
+.uga.uga .ug-sec {
+    display: flex; align-items: center; justify-content: center; width: 100%; height: 56px; border-radius: 18px;
+    border: 2px solid var(--line); color: var(--fg); font-size: 17px; font-weight: 700;
+}
+
+/* ── 1 · Start ── */
+.uga .ug-start { padding: 72px 28px 40px; }
+.uga.uga .ug-b.ug-corner-l { position: absolute; top: 56px; left: 28px; z-index: 2; }
+.uga.uga .ug-b.ug-corner-r { position: absolute; top: 56px; right: 28px; z-index: 2; }
+.uga.uga .ug-win .ug-b.ug-corner-r { right: 24px; }
+.uga .ug-logo-wrap { flex-grow: 1; display: flex; align-items: center; justify-content: center; min-height: 290px; }
+.uga.uga .ug-logo-h { line-height: 0; }
+.uga .ug-logo { width: 260px; height: 255px; object-fit: contain; display: block; animation: ug-logoIn .6s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes ug-logoIn { 0% { transform: translateY(-40px) scale(.85) rotate(-4deg); opacity: 0 } 60% { transform: translateY(6px) scale(1.04) } }
+.uga.uga .ug-note { margin-top: 20px; text-align: center; font-size: 14px; color: var(--muted); }
+
+/* ── 2 · Setup ── */
+.uga.uga .ug-h1 { margin-top: 24px; font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 44px; line-height: 1; color: var(--fg); }
+.uga .ug-teams { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+.uga .ug-team { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; border-radius: 18px; background: var(--surface); }
+.uga .ug-teamnr {
+    width: 32px; height: 32px; flex: none; border-radius: 10px; color: var(--ink);
+    display: flex; align-items: center; justify-content: center; font-family: 'Lilita One', sans-serif; font-size: 18px;
+}
+.uga.uga .ug-in {
+    flex-grow: 1; min-width: 0; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+    backdrop-filter: none; -webkit-backdrop-filter: none; transform: none; text-align: left;
+    color: var(--fg); font: 500 18px Rubik, sans-serif; outline: none;
+}
+.uga.uga .ug-in::placeholder { color: var(--muted2); }
+.uga.uga .ug-drop { width: 32px; height: 32px; flex: none; border-radius: 10px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.uga.uga .ug-add {
+    height: 52px; width: 100%; border-radius: 18px; border: 2px dashed var(--line); color: var(--muted); font-size: 16px; font-weight: 700;
+}
+.uga.uga .ug-sect { margin: 28px 0 10px; }
+.uga.uga .ug-sect2 { margin-top: 24px; }
+.uga .ug-pills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.uga.uga .ug-pill {
+    height: 64px; border-radius: 18px; border: 2px solid var(--line); background: transparent; color: var(--fg);
+    font-family: 'Lilita One', sans-serif; font-size: 28px; line-height: 1;
+}
+.uga.uga .ug-pill.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.uga .ug-unit { font-family: Rubik, sans-serif; font-size: 14px; font-weight: 700; }
+.uga.uga .ug-small { margin-top: 8px; font-size: 13px; color: var(--muted); }
+
+/* ── 3 · Packs ── */
+.uga.uga .ug-sub { margin-top: 8px; font-size: 15px; color: var(--muted); }
+.uga .ug-packs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
+.uga.uga .ug-pack {
+    height: 132px; border-radius: 22px; border: 2px solid var(--surface); background: var(--surface); color: var(--fg);
+    text-align: left; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+}
+.uga.uga .ug-pack.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.uga .ug-packname { font-family: 'Lilita One', sans-serif; font-size: 22px; line-height: 1.05; }
+.uga .ug-packcount { font-size: 13px; font-weight: 500; opacity: .75; }
+.uga .ug-adult {
+    position: absolute; top: 12px; right: 12px; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    background: var(--orange); color: var(--ink);
+}
+.uga .ug-packcheck {
+    position: absolute; bottom: 14px; right: 14px; width: 28px; height: 28px; border-radius: 999px; background: var(--bg); color: var(--fg);
+    display: flex; align-items: center; justify-content: center;
+}
+.uga.uga .ug-summary { margin: 0 0 12px; }
+
+/* ── 4 · Spiel ── */
+.uga .ug-play { padding: 56px 20px 28px; height: 100%; min-height: 640px; }
+.uga .ug-topbtns { display: flex; gap: 8px; }
+.uga .ug-teamtag { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; }
+.uga .ug-dot { width: 12px; height: 12px; flex: none; border-radius: 999px; display: inline-block; }
+.uga .ug-hud { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 16px; position: relative; }
+.uga .ug-hud .ug-label { font-size: 12px; }
+.uga .ug-stand { position: relative; }
+.uga .ug-num { font-family: 'Lilita One', sans-serif; font-size: 44px; line-height: 1; }
+.uga .ug-num > span { display: inline-block; }
+.uga .ug-goal { font-size: 22px; color: var(--muted2); }
+.uga .ug-time { text-align: right; }
+.uga .ug-time .ug-num { transition: color .4s; transform-origin: right bottom; }
+.uga .ug-pop {
+    position: absolute; left: 64px; top: 4px; font-family: 'Lilita One', sans-serif; font-size: 30px; color: var(--orange);
+    opacity: 0; animation: ug-pop .8s ease-out;
+}
+.uga .ug-bump { animation: ug-bump .45s ease-out; }
+.uga .ug-tick { animation: ug-tick 1s ease-out; }
+.uga .ug-tickbig { animation: ug-tickBig 1s ease-out; }
+.uga .ug-bar { height: 10px; border-radius: 999px; background: var(--surface); margin-top: 12px; overflow: hidden; position: relative; }
+.uga .ug-bar > div { height: 100%; border-radius: 999px; transition: width 1s linear, background .4s; }
+
+.uga .ug-deck { flex-grow: 1; margin-top: 24px; position: relative; min-height: 240px; }
+.uga .ug-stack { position: absolute; border-radius: 32px; }
+.uga .ug-stack2 { inset: 10px 6px -6px; background: var(--stack2); transform: rotate(4deg); }
+.uga .ug-stack1 { inset: 4px 2px -2px; background: var(--stack1); transform: rotate(1.5deg); }
+.uga .ug-card {
+    position: absolute; inset: 0; border-radius: 32px; background: var(--card); color: var(--ink);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
+    transform: rotate(-1.5deg); box-shadow: 0 10px 0 var(--cardshadow); transition: box-shadow .4s; z-index: 2;
+}
+.uga .ug-card.hot { box-shadow: 0 10px 0 var(--cardshadow), 0 0 0 4px var(--hot); }
+.uga .ug-deal { animation: ug-deal .38s cubic-bezier(.2, .9, .3, 1.25); }
+.uga .ug-ghost { z-index: 3; pointer-events: none; animation-fill-mode: forwards; }
+.uga .ug-flyR { animation: ug-flyR .45s ease-in forwards; }
+.uga .ug-flyL { animation: ug-flyL .42s ease-in forwards; }
+.uga .ug-cardtag {
+    position: absolute; top: 20px; left: 20px; font-size: 13px; font-weight: 700; letter-spacing: .1em; padding: 5px 10px;
+    border-radius: 999px; background: #1E1611; color: #F6E8D2;
+}
+.uga .ug-cardnr { position: absolute; top: 22px; right: 22px; font-size: 13px; font-weight: 500; color: #6B5F55; }
+.uga .ug-word {
+    width: 100%; font-family: 'Lilita One', sans-serif; font-size: 50px; line-height: 1; text-align: center; text-transform: uppercase;
+    white-space: normal; overflow-wrap: normal; hyphens: manual;
+}
+.uga .ug-cardhint { margin-top: 16px; font-size: 15px; font-weight: 500; color: #6B5F55; text-align: center; }
+
+.uga.uga .ug-goalbar {
+    margin-top: 20px; display: flex; align-items: center; justify-content: center; width: 100%; height: 52px; border-radius: 16px;
+    background: #FCA93D; color: var(--ink); font-weight: 700; font-size: 16px; z-index: 4;
+}
+.uga .ug-acts { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; margin-top: 24px; position: relative; }
+.uga.uga .ug-skip {
+    width: 100%; height: 120px; border-radius: 26px; border: 2px solid var(--line); background: var(--surface); color: var(--fg);
+    display: flex; align-items: center; justify-content: center;
+}
+.uga.uga .ug-skip:active:not(:disabled) { transform: translateY(5px); }
+.uga .ug-hitwrap { position: relative; }
+.uga.uga .ug-hit {
+    width: 100%; height: 120px; border-radius: 26px; background: var(--orange); color: var(--ink);
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 0 var(--orange-dark);
+}
+.uga.uga .ug-hit:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--orange-dark); }
+.uga.uga .ug-skip:disabled, .uga.uga .ug-hit:disabled { opacity: 1; }
+.uga .ug-rays { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.uga .ug-rays > div { position: absolute; }
+.uga .ug-spark {
+    width: 18px; height: 4px; margin-top: -2px; border-radius: 4px; background: #FCA93D; opacity: 0;
+    animation: ug-spark .5s ease-out;
+}
+.uga.uga .ug-foot { margin-top: 14px; text-align: center; font-size: 13px; color: var(--muted); position: relative; }
+
+/* Glut im Hintergrund + Rand-Glühen in den letzten 10 s */
+.uga .ug-embers { position: absolute; inset: 0; pointer-events: none; }
+.uga .ug-embers span {
+    position: absolute; bottom: -10px; width: 4px; height: 4px; border-radius: 999px; background: var(--orange); opacity: .2;
+    animation: ug-rise 11s linear infinite;
+}
+.uga .ug-vig {
+    position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px rgba(240, 74, 51, .45);
+    opacity: 0; transition: opacity .6s; z-index: 5;
+}
+.uga .ug-vig.on { opacity: 1; animation: ug-breathe 1s ease-in-out infinite; }
+
+/* Overlays: Wer ist dran / Halt / Zeit um */
+.uga .ug-over {
+    position: absolute; inset: 0; z-index: 10; background: var(--overlay);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px; text-align: center;
+}
+.uga .ug-big { font-family: 'Lilita One', sans-serif; font-size: 92px; line-height: .9; color: var(--fg); }
+.uga .ug-slam { color: var(--hot); animation: ug-slam .4s cubic-bezier(.2, .9, .3, 1.3); }
+.uga .ug-overname { margin-top: 12px; font-family: 'Lilita One', sans-serif; font-size: 56px; line-height: 1; overflow-wrap: anywhere; }
+.uga.uga .ug-overp { margin-top: 28px; font-size: 22px; font-weight: 500; }
+.uga.uga .ug-overs { margin-top: 8px; font-size: 15px; color: var(--muted); }
+.uga.uga .ug-overbtn { margin-top: 36px; }
+.uga.uga .ug-overbtn2 { margin-top: 12px; }
+
+/* ── 5 · Sieg (in beiden Modi orange) ── */
+.uga .ug-win { padding: 116px 24px 32px; background: var(--orange); color: var(--ink); }
+.uga .ug-winrays { position: absolute; left: -85px; top: -60px; opacity: .14; pointer-events: none; }
+.uga.uga .ug-onorange { border-color: var(--ink); color: var(--ink); }
+.uga.uga .ug-sieg {
+    margin-top: 12px; font-size: 120px; line-height: .9; color: var(--ink); transform: rotate(-4deg); transform-origin: left top; position: relative;
+}
+.uga.uga .ug-champ { margin-top: 28px; font-family: 'Lilita One', sans-serif; font-size: 36px; line-height: 1.05; position: relative; overflow-wrap: anywhere; }
+.uga .ug-board { margin-top: 32px; border-radius: 26px; background: var(--bg); color: var(--fg); padding: 8px 20px; position: relative; }
+.uga .ug-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; border-bottom: 1px solid var(--divider); color: var(--muted); }
+.uga .ug-row:last-child { border-bottom: 0; }
+.uga .ug-row.top { color: var(--fg); }
+.uga .ug-rowname { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 500; min-width: 0; }
+.uga .ug-row.top .ug-rowname { font-weight: 700; }
+.uga .ug-rowscore { font-family: 'Lilita One', sans-serif; font-size: 28px; }
+.uga.uga .ug-bonk { margin-top: 14px; font-size: 14px; font-weight: 500; position: relative; }
+.uga.uga .ug-dark {
+    display: flex; align-items: center; justify-content: center; width: 100%; height: 68px; border-radius: 20px;
+    background: var(--ink); color: #F6E8D2; font-family: 'Lilita One', sans-serif; font-size: 28px; line-height: 1;
+}
+.uga.uga .ug-dark:active { transform: translateY(3px); }
+.uga.uga .ug-outline {
+    display: flex; align-items: center; justify-content: center; width: 100%; height: 56px; border-radius: 18px;
+    border: 2px solid var(--ink); color: var(--ink); font-size: 17px; font-weight: 700;
+}
+
+/* „Wie geht's?“ – Blatt von unten */
+.uga .ug-sheetbg {
+    position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; justify-content: center;
+    animation: ug-fade .2s ease-out;
+}
+.uga .ug-sheet {
+    width: 100%; max-width: 430px; max-height: 90%; overflow-y: auto; background: var(--bg); color: var(--fg);
+    border-radius: 28px 28px 0 0; padding: 8px 24px 32px; animation: ug-up .3s cubic-bezier(.2, .9, .3, 1);
+}
+.uga.uga .ug-sheet-t { font-size: 36px; }
+.uga.uga .ug-rules { margin: 16px 0 24px; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.4; }
+.uga .ug-rules li::marker { font-family: 'Lilita One', sans-serif; color: var(--orange); }
+.uga .ug-rules b { font-weight: 700; }
+
+/* Animationen (alle unter 0,5 s außer Glut/Atmen) */
+@keyframes ug-deal { from { transform: translateY(48px) scale(.9) rotate(3deg); opacity: 0 } }
+@keyframes ug-flyR { from { transform: rotate(-1.5deg); opacity: 1 } to { transform: translate(430px, -140px) rotate(26deg); opacity: 0 } }
+@keyframes ug-flyL { from { transform: rotate(-1.5deg); opacity: 1 } to { transform: translate(-400px, 90px) rotate(-20deg); opacity: 0 } }
+@keyframes ug-pop { 0% { opacity: 0; transform: translateY(10px) scale(.5) } 20% { opacity: 1; transform: scale(1.2) } 100% { opacity: 0; transform: translateY(-40px) } }
+@keyframes ug-bump { 30% { transform: scale(1.35); color: #FB682A } }
+@keyframes ug-spark { from { opacity: 1; transform: translateX(70px) scaleX(1) } to { opacity: 0; transform: translateX(130px) scaleX(.2) } }
+@keyframes ug-tick { 0% { transform: scale(1.2) } 35% { transform: scale(1) } }
+@keyframes ug-tickBig { 0% { transform: scale(1.35) } 15% { transform: translateX(-4px) } 30% { transform: translateX(4px) } 45% { transform: none } }
+@keyframes ug-breathe { 50% { opacity: .45 } }
+@keyframes ug-slam { from { transform: scale(1.6) rotate(-6deg); opacity: 0 } }
+@keyframes ug-rise { 0% { transform: translateY(0); opacity: 0 } 25% { opacity: .35 } 100% { transform: translateY(-760px); opacity: 0 } }
+@keyframes ug-fade { from { opacity: 0 } }
+@keyframes ug-up { from { transform: translateY(100%) } }
+
+/* „Bewegung reduzieren“ schaltet alles ab */
+@media (prefers-reduced-motion: reduce) {
+    .uga *, .uga { animation: none !important; transition: none !important; }
+    .uga .ug-embers { display: none; }
+    .uga .ug-ghost, .uga .ug-pop { display: none; }
+}
