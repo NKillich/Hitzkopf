@@ -1010,6 +1010,6 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Screens in `UgaUga.jsx`, Spiel in `Play.jsx` (Uhr gegen festen Endzeitpunkt, Wake Lock), Töne per WebAudio + Vibration in `sound.js`.
   Zusätzlich zum Design: „Team X ist dran“ vor jedem Zug (Uhr läuft erst nach „Los geht's“), Pause-Overlay, Blatt „So geht's“,
   Zurück-Knopf auf dem Start, Team 3/4 entfernen (×), Sieg-Zeile „hat das Stechen gewonnen“ bzw. meiste Buzzer.
-- localStorage: `uga-theme` (Hell/Dunkel, Start = Startseiten-Wahl `app_theme`), `uga_setup_v1`, `uga_played_v1` (gespielte Begriffe → neue zuerst;
+- localStorage: `uga-theme` (Hell/Dunkel, nur beim Umschalten gespeichert; ohne eigene Wahl startet UGA UGA **hell**), `uga_setup_v1`, `uga_played_v1` (gespielte Begriffe → neue zuerst;
   sind weniger als 30 neue übrig, gelten die Kategorien wieder als neu). Klassen nur `ug-…` unter `.uga`, Knöpfe mit `.ug-b` (hebt globale Knopf-Stile auf,
   eigene Regeln mit `.uga.uga …`).

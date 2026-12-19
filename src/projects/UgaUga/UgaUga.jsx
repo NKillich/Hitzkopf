@@ -26,8 +26,8 @@ const store = {
     json(k, fallback) { try { return JSON.parse(localStorage.getItem(k)) ?? fallback } catch { return fallback } },
 }
 
-// Startwert: eigene Wahl, sonst Hell/Dunkel der Startseite
-const readTheme = () => store.get(K_THEME) || (store.get('app_theme') === 'light' ? 'light' : 'dark')
+// Startwert: eigene Wahl (wird nur beim Umschalten gespeichert), sonst Hell
+const readTheme = () => (store.get(K_THEME) === 'dark' ? 'dark' : 'light')
 
 function freshDeck(packs, chosen) {
     const played = store.json(K_PLAYED, [])
