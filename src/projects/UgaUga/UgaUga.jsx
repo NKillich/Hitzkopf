@@ -9,12 +9,13 @@ import '@fontsource/rubik/700.css'
 import './UgaUga.css'
 import Play from './Play'
 import {
-    TEAM_COLORS, TEAM_NAMES, MAX_TEAMS, MIN_TEAMS, GOALS, TIMES, LIST_NAME_MAX, cleanName, sanitizeSetup, cardsOf,
-    buildDeck, rememberPlayed, newGame, rematch, ranking, mostBonked, parseList, estimateCards,
+    TEAM_COLORS, TEAM_NAMES, MAX_TEAMS, MIN_TEAMS, ROUNDS, TIMES, LIST_NAME_MAX, cleanName, sanitizeSetup, cardsOf,
+    buildDeck, rememberPlayed, newGame, rematch, ranking, parseList, estimateCards, estimateMinutes,
 } from './ugaLogic'
 import { IconBack, IconCheck, IconX, ThemeBtn } from './icons'
 
-const LOGO = `${import.meta.env.BASE_URL}uga-uga/logo.webp`
+const LOGO = `${import.meta.env.BASE_URL}uga-uga/logo.webp`           // für Hell
+const LOGO_DARK = `${import.meta.env.BASE_URL}uga-uga/logo-dark.webp` // für Dunkel (heller Rand)
 const K_THEME = 'uga-theme'
 const K_SETUP = 'uga_setup_v1'
 const K_PLAYED = 'uga_played_v1'
@@ -51,7 +52,7 @@ function Rules({ onClose }) {
                     <li>Erraten? Rechts auf das Häkchen tippen – ein Punkt.</li>
                     <li>Die anderen Teams passen auf: Fällt ein Wort mit mehr als einer Silbe, ruft »UGA!«. Dann links tippen, die Karte ist weg.</li>
                     <li>Ist die Zeit um, geht das Handy an das nächste Team. Eine Runde ist vorbei, wenn jedes Team einmal dran war.</li>
-                    <li>Erreicht ein Team das Ziel, wird die Runde zu Ende gespielt. Dann gewinnt die höchste Punktzahl. Liegen die Ersten gleichauf, spielen nur sie noch eine Runde (Stechen).</li>
+                    <li>Vor dem Spiel legt ihr die Zahl der Runden fest. Nach der letzten Runde gewinnt das Team mit den meisten Punkten. Liegen die Ersten gleichauf, bekommen nur sie je einen Extra-Zug (Stechen).</li>
                 </ol>
                 <button type="button" className="ug-b ug-main ug-press" onClick={onClose}>Alles klar</button>
             </div>
@@ -195,13 +196,12 @@ export default function UgaUga({ onBack }) {
                     <button type="button" className="ug-b ug-icon ug-corner-l" onClick={onBack} aria-label="Zurück"><IconBack /></button>
                     <ThemeBtn light={light} onToggle={toggleTheme} className="ug-corner-r" />
                     <div className="ug-logo-wrap">
-                        <h1 className="ug-logo-h"><img className="ug-logo" src={LOGO} alt="UGA UGA" width="260" height="255" /></h1>
+                        <h1 className="ug-logo-h"><img className="ug-logo" src={light ? LOGO : LOGO_DARK} alt="UGA UGA" width="260" height="255" /></h1>
                     </div>
                     <div className="ug-col">
-                        <button type="button" className="ug-b ug-main ug-press" onClick={() => go('setup')}>Los geht&apos;s</button>
-                        <button type="button" className="ug-b ug-sec" onClick={() => setSheet('rules')}>Wie geht&apos;s?</button>
+                        <button type="button" className="ug-b ug-main ug-press" onClick={() => go('setup')}>Spiel starten</button>
+                        <button type="button" className="ug-b ug-sec" onClick={() => setSheet('rules')}>Anleitung</button>
                     </div>
-                    <p className="ug-note">Denk dran: Nur ein Wort!</p>
                 </div>
             )}
 
@@ -225,14 +225,13 @@ export default function UgaUga({ onBack }) {
                         )}
                     </div>
 
-                    <h2 className="ug-label ug-sect">ZIELPUNKTE</h2>
+                    <h2 className="ug-label ug-sect">RUNDEN</h2>
                     <div className="ug-pills">
-                        {GOALS.map((v) => (
-                            <button key={v} type="button" className={`ug-b ug-pill${setup.goal === v ? ' on' : ''}`} aria-pressed={setup.goal === v}
-                                onClick={() => setSetup((s) => ({ ...s, goal: v }))}>{v}</button>
+                        {ROUNDS.map((v) => (
+                            <button key={v} type="button" className={`ug-b ug-pill${setup.rounds === v ? ' on' : ''}`} aria-pressed={setup.rounds === v}
+                                onClick={() => setSetup((s) => ({ ...s, rounds: v }))}>{v}</button>
                         ))}
                     </div>
-                    <p className="ug-small">15 = kurze Runde · 40 = ganzer Abend</p>
 
                     <h2 className="ug-label ug-sect ug-sect2">ZEIT PRO TEAM-ZUG</h2>
                     <div className="ug-pills">
@@ -241,9 +240,12 @@ export default function UgaUga({ onBack }) {
                                 onClick={() => setSetup((s) => ({ ...s, time: v }))}>{v}<span className="ug-unit"> s</span></button>
                         ))}
                     </div>
+                    <p className="ug-duration">
+                        Jedes Team ist pro Runde einmal dran. Spieldauer: <strong>ca. {estimateMinutes(setup)} Minuten</strong>
+                    </p>
 
                     <div className="ug-grow" />
-                    <button type="button" className="ug-b ug-main ug-press ug-main26" onClick={() => go('packs')}>Los geht&apos;s!</button>
+                    <button type="button" className="ug-b ug-main ug-press ug-main26" onClick={() => go('packs')}>Weiter</button>
                 </div>
             )}
 
@@ -284,7 +286,7 @@ export default function UgaUga({ onBack }) {
                             <p className="ug-warn">Für dieses Spiel könnten die Begriffe knapp werden – nimm noch eine Kategorie dazu.</p>
                         )}
                         <p className="ug-note ug-summary">
-                            {chosen.length ? `${count(chosen.length, 'Pack', 'Packs')} · ${total} Begriffe im Stapel` : 'Wähle mindestens eine Kategorie.'}
+                            {chosen.length ? `${count(chosen.length, 'Kategorie', 'Kategorien')} · ${total} Begriffe im Stapel` : 'Wähle mindestens eine Kategorie.'}
                         </p>
                         <button type="button" className="ug-b ug-main ug-press" onClick={start} disabled={!chosen.length}>Los geht&apos;s!</button>
                     </div>
@@ -305,14 +307,7 @@ export default function UgaUga({ onBack }) {
 
 function winLine(game, champ) {
     if (game.hadTiebreak) return `${champ.name} hat das Stechen gewonnen.`
-    const others = game.teams.filter((t, i) => i !== game.winner && t.score >= game.goal).map((t) => t.name)
-    if (others.length) {
-        const names = others.length === 1 ? others[0] : `${others.slice(0, -1).join(', ')} und ${others.at(-1)}`
-        return `${names} ${others.length === 1 ? 'hat' : 'haben'} das Ziel auch erreicht – ${champ.name} hat mehr Punkte.`
-    }
-    const bonked = mostBonked(game)
-    if (!bonked) return 'Niemand hat den Buzzer ausgelöst.'
-    return `${bonked.name} hat den Buzzer ${bonked.bonks === 1 ? 'einmal' : `${bonked.bonks}-mal`} ausgelöst.`
+    return `Endstand nach ${game.rounds} Runden.`
 }
 
 function Win({ game, light, onToggle, onAgain, onSetup }) {
@@ -324,8 +319,8 @@ function Win({ game, light, onToggle, onAgain, onSetup }) {
                 <path d="M280 20v80M280 460v80M20 280h80M460 280h80M96 96l57 57M407 407l57 57M96 464l57-57M407 153l57-57" />
             </svg>
             <ThemeBtn light={light} onToggle={onToggle} className="ug-corner-r ug-onorange" />
-            <h1 className="ug-h1 ug-sieg">SIEG!</h1>
-            <p className="ug-champ">{champ.name}<br />ist Chef im Clan.</p>
+            <h1 className="ug-h1 ug-sieg">UGA!</h1>
+            <p className="ug-champ">{champ.name}<br />hat gewonnen.</p>
             <div className="ug-board">
                 {rows.map((t, k) => (
                     <div key={t.i} className={`ug-row${t.i === game.winner ? ' top' : ''}`}>
@@ -333,10 +328,7 @@ function Win({ game, light, onToggle, onAgain, onSetup }) {
                             <span className="ug-rowplace">{k + 1}</span>
                             <span className="ug-dot" style={{ background: t.color }} />{t.name}
                         </span>
-                        <span className="ug-rowright">
-                            {t.score >= game.goal && <span className="ug-goalbadge ug-static">Ziel</span>}
-                            <span className="ug-rowscore">{t.score}</span>
-                        </span>
+                        <span className="ug-rowscore">{t.score}</span>
                     </div>
                 ))}
             </div>
