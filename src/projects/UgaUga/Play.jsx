@@ -9,7 +9,6 @@ import { IconCheck, IconPause, IconX, ThemeBtn } from './icons'
 const RAYS = [0, 45, 90, 135, 180, 225, 270, 315]
 const COUNT = ['3', '2', '1', 'UGA!']
 const COUNT_MS = 700
-const SHUFFLE_MS = 1500
 const WORD_PX = 50
 const ROW_H = 76
 
@@ -92,25 +91,8 @@ function RoundBoard({ game, onWin, onNext }) {
     )
 }
 
-// Karten mischen beim Spielstart (Antippen überspringt)
-function Shuffle({ onDone }) {
-    useEffect(() => {
-        sfx.shuffle()
-        const id = setTimeout(onDone, SHUFFLE_MS)
-        return () => clearTimeout(id)
-    }, [onDone])
-    return (
-        <div className="ug-over ug-shuffle" role="dialog" aria-modal="true" aria-label="Karten werden gemischt" onClick={onDone}>
-            <div className="ug-mix" aria-hidden="true">
-                {[0, 1, 2, 3, 4].map((i) => <div key={i} className={`ug-mixcard ug-mix${i}`}><span>UGA</span></div>)}
-            </div>
-            <p className="ug-overp">Karten werden gemischt …</p>
-        </div>
-    )
-}
-
 // 3, 2, 1, UGA! – danach startet die Uhr
-function Countdown({ onDone }) {
+function Countdown({ team, verb, onDone }) {
     const [step, setStep] = useState(0)
     useEffect(() => {
         if (step >= COUNT.length) { onDone(); return undefined }
@@ -120,7 +102,8 @@ function Countdown({ onDone }) {
     }, [step, onDone])
     const txt = COUNT[Math.min(step, COUNT.length - 1)]
     return (
-        <div className="ug-over" role="dialog" aria-modal="true" aria-label="Countdown">
+        <div className="ug-over" role="dialog" aria-modal="true" aria-label={`${team.name} ${verb}`}>
+            <div className="ug-countteam"><span style={{ color: team.color }}>{team.name}</span> {verb}</div>
             <div key={step} className={`ug-count${step === COUNT.length - 1 ? ' ug-countgo' : ''}`} aria-live="assertive">{txt}</div>
         </div>
     )
@@ -134,10 +117,10 @@ function firstPhase(game, resume, fresh) {
         if (resume.phase === 'round' && game.roundOver) return 'round'
         return 'ready'
     }
-    return fresh ? 'shuffle' : 'ready'
+    return fresh ? 'count' : 'ready'   // Spielstart: „Los geht's!“ wurde schon gedrückt → gleich der Countdown
 }
 
-// Phasen: shuffle (nur beim Start) → ready (Team X ist dran) → count (3, 2, 1) → run → pause / up (Zeit um) → ready … → round
+// Phasen: count (beim Start direkt) / ready (Team X ist dran) → count (3, 2, 1) → run → pause / up (Zeit um) → ready … → round
 export default function Play({ game, setGame, onWin, onQuit, onSave, resume, fresh, light, onToggleTheme }) {
     const [phase, setPhase] = useState(() => firstPhase(game, resume, fresh))
     const resumeLeft = resume && Number.isInteger(resume.left) ? Math.min(game.time, Math.max(0, resume.left)) : null
@@ -199,7 +182,6 @@ export default function Play({ game, setGame, onWin, onQuit, onSave, resume, fre
     }
     const startCount = () => { unlockSound(); setPhase('count') }
     const countDone = useCallback(() => startClock(game.time), [game.time])
-    const shuffleDone = useCallback(() => setPhase((p) => (p === 'shuffle' ? 'ready' : p)), [])
 
     const act = (kind) => {
         if (phase !== 'run') return
@@ -236,6 +218,8 @@ export default function Play({ game, setGame, onWin, onQuit, onSave, resume, fre
     }
 
     const team = currentTeam(game)
+    // Allererster Zug: „Team X beginnt“, danach immer „ist dran“
+    const verb = game.round === 1 && game.slot === 0 && !game.tiebreak ? 'beginnt' : 'ist dran'
     const card = currentCard(game)
     const running = phase === 'run'
     const hot = (running || phase === 'pause') && left > 0 && left <= 10
@@ -260,7 +244,7 @@ export default function Play({ game, setGame, onWin, onQuit, onSave, resume, fre
                     <div className="ug-roundtag">{roundLabel}{final && <span className="ug-lastbadge">LETZTE</span>}</div>
                     <div className="ug-teamtag">
                         <span className="ug-dot" style={{ background: team.color }} />
-                        <span className="ug-teamtxt">{team.name} <span className="ug-isup">ist dran</span></span>
+                        <span className="ug-teamtxt">{team.name} <span className="ug-isup">{verb}</span></span>
                     </div>
                 </div>
                 <div className="ug-topbtns">
@@ -307,7 +291,6 @@ export default function Play({ game, setGame, onWin, onQuit, onSave, resume, fre
                         <span className="ug-cardtag">{card.tag}</span>
                         <span className="ug-cardnr">Nr. {game.drawn}</span>
                         <FitWord text={card.w} className="ug-word" />
-                        <div className="ug-cardhint">Nur einsilbige Wörter!</div>
                     </div>
                 )}
             </div>
@@ -328,17 +311,15 @@ export default function Play({ game, setGame, onWin, onQuit, onSave, resume, fre
             <p className="ug-foot">Buzzer ertönt? Links tippen und weiter.</p>
 
             {phase === 'ready' && (
-                <div className="ug-over" role="dialog" aria-modal="true" aria-label={`${team.name} ist dran`}>
+                <div className="ug-over" role="dialog" aria-modal="true" aria-label={`${team.name} ${verb}`}>
                     <div className="ug-label">{roundLabel}</div>
                     <div className="ug-overname" style={{ color: team.color }}>{team.name}</div>
-                    <p className="ug-overp ug-isdran">ist dran.</p>
-                    <p className="ug-overs">Dein Team schaut weg. Der Rest schaut mit.</p>
+                    <p className="ug-overp ug-isdran">{verb}.</p>
                     <button type="button" className="ug-b ug-main ug-press ug-overbtn" onClick={startCount}>Los geht&apos;s</button>
                 </div>
             )}
 
-            {phase === 'shuffle' && <Shuffle onDone={shuffleDone} />}
-            {phase === 'count' && <Countdown onDone={countDone} />}
+            {phase === 'count' && <Countdown team={team} verb={verb} onDone={countDone} />}
 
             {phase === 'pause' && !askQuit && (
                 <div className="ug-over" role="dialog" aria-modal="true" aria-label="Pause">
