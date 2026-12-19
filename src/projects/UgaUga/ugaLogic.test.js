@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
     newGame, hit, skip, endTurn, nextRound, rematch, ranking, places, mostBonked, buildDeck, cardsOf, rememberPlayed,
     sanitizeSetup, secondsLeft, formatTime, currentCard, parseList, estimateCards, shortName, nextTeamIndex,
-    estimateMinutes, isFinalRound, nextIsFinal, funStats, restoreGame, cleanCode, cloudId, DEFAULT_SETUP, MIN_FRESH, TERM_MAX,
+    estimateMinutes, isFinalRound, nextIsFinal, funStats, restoreGame, cleanCode, cloudId, dropKind, DEFAULT_SETUP, MIN_FRESH, TERM_MAX,
 } from './ugaLogic'
 import { PACKS, PACK_IDS } from './words'
 
@@ -256,6 +256,13 @@ describe('Setup und Zeit', () => {
         expect(s.rounds).toBe(5)
         expect(s.packs).toEqual(['tiere'])
         expect(sanitizeSetup({ packs: ['tiere', cloudId('K7QMX'), 'code:abc', 'code:B8S5O'] }, PACK_IDS).packs).toEqual(['tiere', 'code:K7QMX'])
+    })
+
+    it('Liste entfernen: löschen, nur vom Handy oder nur heute', () => {
+        expect(dropKind({ cloud: true, mine: true }, false)).toBe('delete')
+        expect(dropKind({ cloud: true, mine: false }, false)).toBe('remove')
+        expect(dropKind({ cloud: true, mine: false }, true)).toBe('delete')
+        expect(dropKind({ cloud: false }, true)).toBe('session')
     })
 
     it('Listen-Code säubern', () => {

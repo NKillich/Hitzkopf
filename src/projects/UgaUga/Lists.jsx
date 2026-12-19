@@ -1,6 +1,6 @@
-// UGA UGA – Blätter für eigene Listen: anlegen (gespeichert, mit Code), per Code laden, löschen, Admin-Übersicht
+// UGA UGA – Blätter für eigene Listen: anlegen (gespeichert, mit Code), bearbeiten, per Code laden, löschen, Admin-Übersicht
 import { useEffect, useState } from 'react'
-import { LIST_NAME_MAX, CREATOR_MAX, CODE_LEN, MAX_OWN_LISTS, cleanCode, parseList } from './ugaLogic'
+import { LIST_NAME_MAX, CREATOR_MAX, CODE_LEN, MAX_OWN_LISTS, cleanCode, parseList, dropKind } from './ugaLogic'
 import { IconX } from './icons'
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
@@ -137,24 +137,109 @@ export function CodeSheet({ onLoad, onClose }) {
     )
 }
 
-/** Nachfrage vor dem Löschen einer gespeicherten Liste */
-export function DeleteSheet({ list, admin, onDelete, onClose }) {
+/** Liste bearbeiten (eigene, auch „Nur für heute“) oder ansehen (fremde, per Code geladen) */
+export function EditSheet({ list, admin, onSave, onAskDrop, onClose }) {
+    const editable = !list.cloud || list.mine
+    const [name, setName] = useState(list.name)
+    const [creator, setCreator] = useState(list.creator || '')
+    const [text, setText] = useState(list.words.join('\n'))
+    const [busy, setBusy] = useState(false)
+    const [err, setErr] = useState('')
+    const words = parseList(text)
+    const listName = tidy(name)
+    const who = tidy(creator)
+    const ok = words.length > 0 && listName && (!list.cloud || who)
+    const kind = dropKind(list, admin)
+
+    const save = async () => {
+        if (!ok || busy) return
+        setBusy(true); setErr('')
+        try {
+            if (list.cloud) saveCreator(who)
+            await onSave(list, { name: listName, creator: who, words })
+        } catch (e) {
+            setErr(errText(e))
+            setBusy(false)
+        }
+    }
+
+    const dropBtn = (
+        <button type="button" className="ug-b ug-danger" onClick={() => onAskDrop(list)}>
+            {kind === 'delete' ? 'Liste löschen' : kind === 'remove' ? 'Von diesem Handy entfernen' : 'Liste entfernen'}
+        </button>
+    )
+
+    if (!editable) {
+        return (
+            <Sheet id="ug-edit-t" title={list.name} onClose={onClose}>
+                <p className="ug-sub">von {list.creator} · Code {list.code} · {count(list.words.length, 'Begriff', 'Begriffe')}</p>
+                <p className="ug-small">Nur wer die Liste erstellt hat, kann sie ändern.</p>
+                <div className="ug-wordview">{list.words.join(' · ')}</div>
+                <div className="ug-col ug-sheetbtns">
+                    <button type="button" className="ug-b ug-main ug-press" onClick={onClose}>Schließen</button>
+                    {dropBtn}
+                    {admin && <button type="button" className="ug-b ug-danger" onClick={() => onAskDrop(list, 'delete')}>Als Admin für alle löschen</button>}
+                </div>
+            </Sheet>
+        )
+    }
+
+    return (
+        <Sheet id="ug-edit-t" title="Liste bearbeiten" onClose={onClose}>
+            <p className="ug-sub">
+                {list.cloud ? `Code ${list.code} – wer die Liste geladen hat, bekommt die Änderung beim nächsten Öffnen.` : 'Diese Liste gilt nur für heute.'}
+            </p>
+            <label className="ug-field">
+                <span className="ug-label">NAME DER KATEGORIE</span>
+                <input className="ug-in ug-box" value={name} maxLength={LIST_NAME_MAX} onChange={(e) => setName(e.target.value)} />
+            </label>
+            {list.cloud && (
+                <label className="ug-field">
+                    <span className="ug-label">DEIN NAME</span>
+                    <input className="ug-in ug-box" value={creator} maxLength={CREATOR_MAX} autoComplete="given-name"
+                        onChange={(e) => setCreator(e.target.value)} />
+                </label>
+            )}
+            <label className="ug-field">
+                <span className="ug-label">BEGRIFFE</span>
+                <textarea className="ug-in ug-box ug-area" value={text} rows={8} onChange={(e) => setText(e.target.value)} />
+            </label>
+            <p className="ug-small">{words.length ? `${count(words.length, 'Begriff', 'Begriffe')} erkannt` : 'Noch keine Begriffe erkannt.'}</p>
+            {err && <p className="ug-warn ug-sheetwarn" role="alert">{err}</p>}
+            <div className="ug-col ug-sheetbtns">
+                <button type="button" className="ug-b ug-main ug-press" onClick={save} disabled={!ok || busy}>
+                    {busy ? 'Wird gespeichert …' : 'Speichern'}
+                </button>
+                <button type="button" className="ug-b ug-sec" onClick={onClose}>Abbrechen</button>
+                {dropBtn}
+            </div>
+        </Sheet>
+    )
+}
+
+/** Nachfrage vor dem Löschen/Entfernen einer Liste */
+export function DeleteSheet({ list, kind, onDelete, onClose }) {
     const [busy, setBusy] = useState(false)
     const [err, setErr] = useState('')
     const del = async () => {
         setBusy(true); setErr('')
-        try { await onDelete(list) } catch (e) { setErr(errText(e)); setBusy(false) }
+        try { await onDelete(list, kind) } catch (e) { setErr(errText(e)); setBusy(false) }
     }
+    const text = {
+        delete: <>„{list.name}“ {list.creator ? `von ${list.creator} ` : ''}wird {list.mine ? '' : 'als Admin '}für alle gelöscht – auch auf Handys,
+            die sie per Code geladen haben. Das lässt sich nicht rückgängig machen.</>,
+        remove: <>„{list.name}“ verschwindet von diesem Handy. Mit dem Code {list.code} kannst du sie wieder laden.</>,
+        session: <>„{list.name}“ wird entfernt. Die Liste war nicht gespeichert und ist danach weg.</>,
+    }[kind]
     return (
-        <Sheet id="ug-del-t" title="Liste löschen?" onClose={onClose}>
-            <p className="ug-sub">
-                „{list.name}“ {list.creator ? `von ${list.creator} ` : ''}wird {admin && !list.mine ? 'als Admin ' : ''}für alle gelöscht.
-                Das lässt sich nicht rückgängig machen.
-            </p>
+        <Sheet id="ug-del-t" title={kind === 'delete' ? 'Liste löschen?' : 'Liste entfernen?'} onClose={onClose}>
+            <p className="ug-sub">{text}</p>
             {err && <p className="ug-warn ug-sheetwarn" role="alert">{err}</p>}
             <div className="ug-col ug-sheetbtns">
                 <button type="button" className="ug-b ug-main ug-press" onClick={onClose}>Behalten</button>
-                <button type="button" className="ug-b ug-sec" onClick={del} disabled={busy}>{busy ? 'Wird gelöscht …' : 'Endgültig löschen'}</button>
+                <button type="button" className="ug-b ug-danger" onClick={del} disabled={busy}>
+                    {busy ? 'Einen Moment …' : kind === 'delete' ? 'Endgültig löschen' : 'Entfernen'}
+                </button>
             </div>
         </Sheet>
     )

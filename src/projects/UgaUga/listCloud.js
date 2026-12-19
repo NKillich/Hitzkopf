@@ -1,11 +1,11 @@
 // UGA UGA – eigene Listen in Firestore (wird erst bei Bedarf geladen).
 // Ohne Konto: Besitzer ist die anonyme Geräte-ID. Jede Liste hat einen Code, mit dem man sie auf
 // anderen Handys lädt – fremde Listen erscheinen nie von selbst, damit niemand die Kategorien zumüllt.
-// Löschen darf nur das Gerät, das die Liste erstellt hat, und der Admin (Google-Login des Identify Studios).
+// Ändern darf nur das Gerät, das die Liste erstellt hat; löschen außerdem der Admin (Google-Login des Identify Studios).
 import { getApps, initializeApp } from 'firebase/app'
 import { getAuth, signInAnonymously } from 'firebase/auth'
 import {
-    getFirestore, doc, getDoc, getDocs, collection, query, orderBy, limit, writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteDoc,
+    getFirestore, doc, getDoc, getDocs, collection, query, orderBy, limit, writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteDoc, updateDoc,
 } from 'firebase/firestore'
 import { app, firebaseConfig } from '../../firebase.js'
 import { CODE_CHARS, CODE_LEN, MAX_OWN_LISTS, cleanCode } from './ugaLogic'
@@ -89,6 +89,13 @@ export async function createList({ name, creator, words }) {
     b.set(doc(db, LISTS, code), { name, creator, words, owner: me, createdAt: serverTimestamp() })
     b.set(doc(db, OWNERS, me), { codes: arrayUnion(code) }, { merge: true })
     await b.commit()
+    return { code, name, creator, words, mine: true }
+}
+
+/** Eigene Liste ändern (Code und Besitzer bleiben) */
+export async function updateList(code, { name, creator, words }) {
+    await uid()
+    await updateDoc(doc(db, LISTS, code), { name, creator, words, updatedAt: serverTimestamp() })
     return { code, name, creator, words, mine: true }
 }
 

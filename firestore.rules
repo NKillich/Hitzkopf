@@ -162,24 +162,31 @@ service cloud.firestore {
 
     // UGA UGA: eigene Begriffslisten. Ohne Konto – Besitzer ist die anonyme Geräte-ID.
     // Lesen per Code (Dokument-ID) darf jeder; alle auflisten nur der Admin (Studio-Login).
-    // Löschen: das Gerät, das die Liste erstellt hat, oder der Admin. Ändern geht nicht.
+    // Ändern: das Gerät, das die Liste erstellt hat. Löschen: dieses Gerät oder der Admin.
     // Höchstens 10 Listen pro Gerät: Die Codes stehen im Besitzer-Dokument (ugaListOwners/{uid}).
     match /ugaLists/{code} {
+      function validList(d) {
+        return d.name is string && d.name.size() > 0 && d.name.size() <= 24
+               && d.creator is string && d.creator.size() > 0 && d.creator.size() <= 18
+               && d.words is list && d.words.size() > 0 && d.words.size() <= 300;
+      }
       allow get: if true;
       allow list: if isStudioAdmin();
       allow create: if request.auth != null
                     && code.matches('[ACDEFGHJKLMNPQRTUVWXY34679]{5}')
                     && request.resource.data.keys().hasOnly(['name', 'creator', 'words', 'owner', 'createdAt'])
                     && request.resource.data.owner == request.auth.uid
-                    && request.resource.data.name is string
-                    && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24
-                    && request.resource.data.creator is string
-                    && request.resource.data.creator.size() > 0 && request.resource.data.creator.size() <= 18
-                    && request.resource.data.words is list
-                    && request.resource.data.words.size() > 0 && request.resource.data.words.size() <= 300
+                    && validList(request.resource.data)
                     && request.resource.data.createdAt == request.time
                     && code in getAfter(/databases/$(database)/documents/ugaListOwners/$(request.auth.uid)).data.codes;
-      allow update: if false;
+      // Ändern nur durch das Gerät des Erstellers: Besitzer und Erstellzeit bleiben
+      allow update: if request.auth != null
+                    && resource.data.owner == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['name', 'creator', 'words', 'owner', 'createdAt', 'updatedAt'])
+                    && request.resource.data.owner == resource.data.owner
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && request.resource.data.updatedAt == request.time
+                    && validList(request.resource.data);
       allow delete: if request.auth != null
                     && (resource.data.owner == request.auth.uid || isStudioAdmin());
     }

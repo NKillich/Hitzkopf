@@ -1009,9 +1009,11 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
   `parseList`, max. 300). Gespeichert in Firestore **ohne Konto** (`listCloud.js`, erst beim Öffnen geladen): `ugaLists/{CODE}`
   (5 Zeichen aus `CODE_CHARS`, ohne B/8, S/5, O/0, I/1, Z/2) mit `owner` = anonyme UID; `ugaListOwners/{uid}.codes` = eigene Codes
   (max. 10 pro Gerät, Regel prüft per `getAfter`, Anlegen = ein Batch). **Keine globale Liste:** man sieht eigene Listen und per Code
-  geladene („Liste laden“, Codes in `uga_listcodes_v1`). Ändern geht nicht; löschen darf das Gerät des Erstellers und der **Admin**
+  geladene („Liste laden“, Codes in `uga_listcodes_v1`). **Stift** auf jeder eigenen Kachel → „Liste bearbeiten“ (Name, Ersteller,
+  Begriffe; Code bleibt, `updateList`), unten „Liste löschen“ mit Nachfrage (`dropKind`: delete/remove/session); fremde Listen nur ansehen +
+  „Von diesem Handy entfernen“. Ändern darf nur das Gerät des Erstellers; löschen außerdem der **Admin**
   (Google-Login des Identify Studios im selben Browser, Firebase-Instanz „studio“, `isStudioAdmin`) – der sieht „Admin: alle Listen“.
-  × an fremden Listen entfernt sie nur vom Handy. Klappt Speichern nicht (Regeln nicht veröffentlicht, offline): „Nur für dieses Spiel“
+  Klappt Speichern nicht (Regeln nicht veröffentlicht, offline): „Nur für dieses Spiel“
   (Liste nur in der Sitzung, Kachel „Nur für heute“). Regeln testen: Firestore-Emulator (Java vorhanden), `firebase emulators:exec`.
 - **Spielabend-Paket:** Spielstand wird nach jeder Aktion gespeichert (`uga_game_v1` + `uga_game_meta_v1` = Phase, Restzeit, Kartenzeit;
   `restoreGame` prüft ihn) → beim Öffnen „Spiel fortsetzen?“, mitten im Zug geht es in der Pause mit der Restzeit weiter. Spielstart:
