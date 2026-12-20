@@ -992,15 +992,18 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Entwürfe/Szene nur im localStorage (`g3_designs_v1`, `g3_current_v1`, `g3_scene_v1`). Klassen nur `g3-…` unter `.g3`
   (Reset setzt u. a. `min-height` der globalen Buttons zurück). Tests: `core/generator3d.test.js`.
 
-### UGA UGA (Kachel „Party & Quiz“, `#uga-uga`, `src/projects/UgaUga/`)
+### Kurz & Knapp (früher UGA UGA; Kachel „Party & Quiz“, `#kurz-knapp`, alter Link `#uga-uga` geht weiter, `src/projects/UgaUga/`)
+- **Rebranding Dez. 2026:** Name „Kurz & Knapp“, Ordner/Code-Namen (`UgaUga`, `ug-…`, `.uga`), localStorage-Schlüssel (`uga_…`) und Firestore (`ugaLists`) bleiben.
+  Teams Blitz/Turbo/Rakete/Komet (alte Standardnamen Stein/Speer/Wolf/Bär im gespeicherten Setup werden ersetzt). Ruf beim Buzzer: „Stopp!“, Countdown „3, 2, 1, LOS!“.
 - Partyspiel an **einem Handy**, 2–4 Teams reihum: Wer dran ist, erklärt den Begriff auf der Karte nur mit **einsilbigen Wörtern**;
   die Gegner sehen mit und drücken bei Fehlern. Häkchen = +1, X = Buzzer (keine Strafe, nur gezählt). Runden 3/5/8, Zeit 45/60/90 s.
 - **Feste Rundenzahl, keine Zielpunkte:** Runde = jedes Team einmal, feste Reihenfolge. Nach der letzten Runde gewinnt die höchste
   Punktzahl. Liegen die **Ersten** gleichauf, bekommen **nur sie** je einen Extra-Zug (Stechen), bis einer vorn liegt. Nach jeder Runde
   Zwischenstand (Plätze rutschen animiert, +Punkte der Runde), vor der letzten „Letzte Runde!“, im Spiel „RUNDE x VON y“ + „LETZTE“.
   Setup zeigt die Spieldauer (`estimateMinutes`: Runden × Teams × (Zeit + 20 s)). Punkteleiste oben zeigt alle Teams (ohne Balken).
-- Kein Firebase, alles auf dem Gerät. Design nach Design-Canvas „UGA UGA – App-Gestaltung“ („Steinzeit-Neon“, Lilita One + Rubik per Fontsource,
-  Logo `public/uga-uga/logo.webp` für Hell, `logo-dark.webp` (heller Rand) für Dunkel). **Text-Regel:** Die Oberfläche spricht normales, klares Deutsch – einsilbig ist nur die Spielregel.
+- Kein Firebase, alles auf dem Gerät. Design nach Design-Canvas „UGA UGA – App-Gestaltung“, **Seite „Kurz & Knapp“** (Grund #11140F, Limette #B3D32B = Hauptaktion/Häkchen/Sieg,
+  Gelb #E9EB30 = Timer, Rot #F73132 = Druck; Barlow Condensed ExtraBold Italic in Großbuchstaben + Barlow per Fontsource;
+  ein Logo `public/kurz-knapp/logo.webp` für Hell und Dunkel, fährt schräg von links herein). **Text-Regel:** Die Oberfläche spricht normales, klares Deutsch – einsilbig ist nur die Spielregel.
 - Logik ohne React in `ugaLogic.js` (Tests `ugaLogic.test.js`: Runden, Stechen, Liste einfügen, Stapel). Begriffe in `words.js`
   (**11 Kategorien wie bei Quizspielen à 150 Begriffe, nur Nomen, leicht zu erraten – nichts Spezielles/Fachsprache**, bekannte Namen erlaubt, keine 18+-Kategorie, kein Begriff doppelt –
   Test prüft das), wird erst beim Öffnen geladen (eigener Bundle-Teil). Stapel = Ziehen ohne Zurücklegen → im Spiel keine Wiederholung,
@@ -1025,6 +1028,6 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - Screens in `UgaUga.jsx`, Spiel in `Play.jsx` (Uhr gegen festen Endzeitpunkt, Wake Lock), Töne per WebAudio + Vibration in `sound.js`.
   Zusätzlich zum Design: „Team X ist dran“ vor jedem Zug (Uhr läuft erst nach „Los geht's“), Pause-Overlay, Blatt „So geht's“,
   Zurück-Knopf auf dem Start, Team 3/4 entfernen (×), Sieg-Zeile „hat das Stechen gewonnen“ bzw. meiste Buzzer.
-- localStorage: `uga-theme` (Hell/Dunkel, nur beim Umschalten gespeichert; ohne eigene Wahl startet UGA UGA **hell**), `uga_setup_v1`, `uga_played_v1` (gespielte Begriffe → neue zuerst;
+- localStorage: `uga-theme` (Hell/Dunkel, nur beim Umschalten gespeichert; ohne eigene Wahl startet Kurz & Knapp **hell**), `uga_setup_v1`, `uga_played_v1` (gespielte Begriffe → neue zuerst;
   sind weniger als 30 neue übrig, gelten die Kategorien wieder als neu). Klassen nur `ug-…` unter `.uga`, Knöpfe mit `.ug-b` (hebt globale Knopf-Stile auf,
   eigene Regeln mit `.uga.uga …`).

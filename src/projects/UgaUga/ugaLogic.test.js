@@ -182,8 +182,8 @@ describe('Spielablauf', () => {
 
     it('leere Namen bekommen den Standardnamen, Kurzname ohne „Team“', () => {
         const g = newGame({ ...setup, teams: ['  ', 'B'] }, deckOf(3))
-        expect(g.teams[0].name).toBe('Team Stein')
-        expect(shortName('Team Stein')).toBe('Stein')
+        expect(g.teams[0].name).toBe('Team Blitz')
+        expect(shortName('Team Blitz')).toBe('Blitz')
         expect(shortName('Die Füchse')).toBe('Die Füchse')
     })
 })
@@ -252,10 +252,15 @@ describe('Setup und Zeit', () => {
     it('kaputtes Setup → Standard', () => {
         expect(sanitizeSetup(null, PACK_IDS)).toEqual(DEFAULT_SETUP)
         const s = sanitizeSetup({ teams: ['X'], rounds: 7, time: 60, packs: ['tiere', 'gibtsnicht', 'tiere'] }, PACK_IDS)
-        expect(s.teams).toEqual(['X', 'Team Speer'])
+        expect(s.teams).toEqual(['X', 'Team Turbo'])
         expect(s.rounds).toBe(5)
         expect(s.packs).toEqual(['tiere'])
         expect(sanitizeSetup({ packs: ['tiere', cloudId('K7QMX'), 'code:abc', 'code:B8S5O'] }, PACK_IDS).packs).toEqual(['tiere', 'code:K7QMX'])
+    })
+
+    it('alte Standardnamen (UGA UGA) werden zu den neuen, eigene bleiben', () => {
+        const s = sanitizeSetup({ teams: ['Team Stein', 'Die Profis', 'Team Wolf'] }, PACK_IDS)
+        expect(s.teams).toEqual(['Team Blitz', 'Die Profis', 'Team Rakete'])
     })
 
     it('Liste entfernen: löschen, nur vom Handy oder nur heute', () => {

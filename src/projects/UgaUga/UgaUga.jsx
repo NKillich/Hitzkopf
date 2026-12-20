@@ -1,11 +1,11 @@
-// UGA UGA – Partyspiel an einem Handy: Begriffe nur mit einsilbigen Wörtern erklären.
-// Design nach Design-Canvas „UGA UGA – App-Gestaltung“. Die Oberfläche spricht normales Deutsch –
+// Kurz & Knapp (früher UGA UGA) – Partyspiel an einem Handy: Begriffe nur mit einsilbigen Wörtern erklären.
+// Design nach Design-Canvas „UGA UGA – App-Gestaltung“, Seite „Kurz & Knapp“. Die Oberfläche spricht normales Deutsch –
 // einsilbig ist nur die Spielregel für die Erklärer.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import '@fontsource/lilita-one/400.css'
-import '@fontsource/rubik/400.css'
-import '@fontsource/rubik/500.css'
-import '@fontsource/rubik/700.css'
+import '@fontsource/barlow-condensed/800-italic.css'
+import '@fontsource/barlow/400.css'
+import '@fontsource/barlow/500.css'
+import '@fontsource/barlow/700.css'
 import './UgaUga.css'
 import Play from './Play'
 import {
@@ -16,8 +16,7 @@ import { ListSheet, CodeSheet, EditSheet, DeleteSheet, AdminSheet } from './List
 import { unlockSound } from './sound'
 import { IconBack, IconCheck, IconPen, IconX, ThemeBtn } from './icons'
 
-const LOGO = `${import.meta.env.BASE_URL}uga-uga/logo.webp`           // für Hell
-const LOGO_DARK = `${import.meta.env.BASE_URL}uga-uga/logo-dark.webp` // für Dunkel (heller Rand)
+const LOGO = `${import.meta.env.BASE_URL}kurz-knapp/logo.webp`        // eine Variante für Hell und Dunkel
 const K_THEME = 'uga-theme'
 const K_SETUP = 'uga_setup_v1'
 const K_PLAYED = 'uga_played_v1'
@@ -71,7 +70,7 @@ function Rules({ onClose }) {
                     <li>Wer dran ist, erklärt dem eigenen Team den Begriff auf der Karte.</li>
                     <li><b>Erlaubt sind nur einsilbige Wörter!</b> Für »Mammut«: »Groß, Tier, Fell, kalt, Zahn.«</li>
                     <li>Erraten? Rechts auf das Häkchen tippen – ein Punkt.</li>
-                    <li>Die anderen Teams passen auf: Fällt ein Wort mit mehr als einer Silbe, ruft »UGA!«. Dann links tippen, die Karte ist weg.</li>
+                    <li>Die anderen Teams passen auf: Fällt ein Wort mit mehr als einer Silbe, ruft »Stopp!«. Dann links tippen, die Karte ist weg.</li>
                     <li>Ist die Zeit um, geht das Handy an das nächste Team. Eine Runde ist vorbei, wenn jedes Team einmal dran war.</li>
                     <li>Vor dem Spiel legt ihr die Zahl der Runden fest. Nach der letzten Runde gewinnt das Team mit den meisten Punkten. Liegen die Ersten gleichauf, bekommen nur sie je einen Extra-Zug (Stechen).</li>
                 </ol>
@@ -293,7 +292,7 @@ export default function UgaUga({ onBack }) {
                     <button type="button" className="ug-b ug-icon ug-corner-l" onClick={onBack} aria-label="Zurück"><IconBack /></button>
                     <ThemeBtn light={light} onToggle={toggleTheme} className="ug-corner-r" />
                     <div className="ug-logo-wrap">
-                        <h1 className="ug-logo-h"><img className="ug-logo" src={light ? LOGO : LOGO_DARK} alt="UGA UGA" width="260" height="255" /></h1>
+                        <h1 className="ug-logo-h"><img className="ug-logo" src={LOGO} alt="Kurz & Knapp" width="320" height="255" /></h1>
                     </div>
                     <div className="ug-col">
                         <button type="button" className="ug-b ug-main ug-press" onClick={() => go('setup')}>Spiel starten</button>
@@ -423,11 +422,11 @@ function Win({ game, light, onToggle, onAgain, onSetup }) {
     const champ = game.teams[game.winner] ?? rows[0]
     return (
         <div className="ug-scr ug-win">
-            <svg className="ug-winrays" aria-hidden="true" width="560" height="560" viewBox="0 0 560 560" fill="none" stroke="#1E1611" strokeWidth="10" strokeLinecap="round">
-                <path d="M280 20v80M280 460v80M20 280h80M460 280h80M96 96l57 57M407 407l57 57M96 464l57-57M407 153l57-57" />
+            <svg className="ug-winrays" aria-hidden="true" width="560" height="560" viewBox="0 0 560 560" fill="none" stroke="#11140F" strokeWidth="10" strokeLinecap="round">
+                <path d="M300 60h220M360 110h160M260 160h260M380 470h140M300 520h220M340 420h180" />
             </svg>
-            <ThemeBtn light={light} onToggle={onToggle} className="ug-corner-r ug-onorange" />
-            <h1 className="ug-h1 ug-sieg">UGA!</h1>
+            <ThemeBtn light={light} onToggle={onToggle} className="ug-corner-r ug-onlime" />
+            <h1 className="ug-h1 ug-sieg">SIEG!</h1>
             <p className="ug-champ">{champ.name}<br />hat gewonnen.</p>
             <div className="ug-board">
                 {rows.map((t, k) => (

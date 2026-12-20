@@ -1,12 +1,14 @@
-// UGA UGA – Spiellogik ohne React (ein Handy, Teams wechseln sich ab)
+// Kurz & Knapp (früher UGA UGA) – Spiellogik ohne React (ein Handy, Teams wechseln sich ab)
 // Ein Zug: das Team am Zug erklärt Begriffe nur mit einsilbigen Wörtern.
 // Häkchen = +1 Punkt, X = Buzzer (neutral, nur gezählt).
 // Vor dem Spiel wird die Zahl der Runden festgelegt. Runde = jedes Team ist einmal dran, immer in derselben Reihenfolge.
 // Nach der letzten Runde gewinnt die höchste Punktzahl. Liegen mehrere Erste gleichauf, spielen nur diese
 // eine weitere Runde (Stechen: je ein Extra-Zug) – so lange, bis einer vorn liegt.
 
-export const TEAM_COLORS = ['#FB682A', '#FCA93D', '#7FC8A9', '#B9A4F0']
-export const TEAM_NAMES = ['Team Stein', 'Team Speer', 'Team Wolf', 'Team Bär']
+export const TEAM_COLORS = ['#B3D32B', '#4FC3F7', '#FF8A3D', '#B9A4F0']
+export const TEAM_NAMES = ['Team Blitz', 'Team Turbo', 'Team Rakete', 'Team Komet']
+/** Standardnamen von UGA UGA – stehen sie noch im gespeicherten Setup, gibt es die neuen */
+const OLD_TEAM_NAMES = ['Team Stein', 'Team Speer', 'Team Wolf', 'Team Bär']
 export const MIN_TEAMS = 2
 export const MAX_TEAMS = 4
 export const ROUNDS = [3, 5, 8]
@@ -43,13 +45,13 @@ export const DEFAULT_SETUP = {
 
 export const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').slice(0, NAME_MAX)
 const teamName = (s, i) => cleanName(s).trim() || TEAM_NAMES[i]
-/** Kurzname für die Punkteleiste: „Team Stein“ → „Stein“ */
+/** Kurzname für die Punkteleiste: „Team Blitz“ → „Blitz“ */
 export const shortName = (name) => String(name).replace(/^team\s+/i, '') || name
 
 /** Gespeichertes Setup prüfen – alles Unbekannte fällt auf den Standard zurück */
 export function sanitizeSetup(raw, packIds) {
     const s = raw && typeof raw === 'object' ? raw : {}
-    let teams = Array.isArray(s.teams) ? s.teams.slice(0, MAX_TEAMS).map((t) => cleanName(t)) : DEFAULT_SETUP.teams
+    let teams = Array.isArray(s.teams) ? s.teams.slice(0, MAX_TEAMS).map((t) => cleanName(t)).map((t) => (OLD_TEAM_NAMES.includes(t) ? TEAM_NAMES[OLD_TEAM_NAMES.indexOf(t)] : t)) : DEFAULT_SETUP.teams
     while (teams.length < MIN_TEAMS) teams = [...teams, TEAM_NAMES[teams.length]]
     const packs = Array.isArray(s.packs) ? s.packs.filter((p) => packIds.includes(p) || CLOUD_ID.test(p)) : DEFAULT_SETUP.packs
     return {
@@ -279,7 +281,7 @@ export function funStats(g) {
         : { key: 'streak', label: 'Längste Serie', value: '–', sub: 'ohne Buzzer', team: null })
     const bonk = mostBonked(g)
     out.push(bonk
-        ? { key: 'bonk', label: 'Meiste Buzzer', value: `${bonk.bonks}×`, sub: 'UGA!', team: bonk.i }
+        ? { key: 'bonk', label: 'Meiste Buzzer', value: `${bonk.bonks}×`, sub: 'Zu viele Silben', team: bonk.i }
         : { key: 'bonk', label: 'Meiste Buzzer', value: '0×', sub: 'Alle sauber!', team: null })
     return out
 }

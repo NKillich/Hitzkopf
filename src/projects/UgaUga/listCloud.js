@@ -1,4 +1,4 @@
-// UGA UGA – eigene Listen in Firestore (wird erst bei Bedarf geladen).
+// Kurz & Knapp – eigene Listen in Firestore (wird erst bei Bedarf geladen).
 // Ohne Konto: Besitzer ist die anonyme Geräte-ID. Jede Liste hat einen Code, mit dem man sie auf
 // anderen Handys lädt – fremde Listen erscheinen nie von selbst, damit niemand die Kategorien zumüllt.
 // Ändern darf nur das Gerät, das die Liste erstellt hat; löschen außerdem der Admin (Google-Login des Identify Studios).

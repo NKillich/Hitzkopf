@@ -1,22 +1,22 @@
-/* UGA UGA – „Steinzeit-Neon“ nach Design-Canvas „UGA UGA – App-Gestaltung“.
+/* Kurz & Knapp (früher UGA UGA) – Look „Kurz & Knapp“ nach Design-Canvas „UGA UGA – App-Gestaltung“, Seite „Kurz & Knapp“.
    Alles unter .uga; Knöpfe/Felder mit .uga.uga + Klasse, damit die globalen button/input/h1-Stile aus App.css nicht greifen. */
 
 .uga {
-    --bg: #1E1611; --fg: #F6E8D2; --surface: #2E221B; --line: #4D3B30; --muted: #B09A88; --muted2: #93806F;
-    --amber: #FCA93D; --hot: #F04A33; --card: #F6E8D2; --cardshadow: #3B2A20; --stack1: #CDBFA6; --stack2: #8F8270;
-    --overlay: rgba(30, 22, 17, .985); --divider: #3B2A20;
-    --orange: #FB682A; --orange-dark: #B8431A; --ink: #1E1611;
+    --bg: #11140F; --fg: #F3F4EA; --surface: #1E2419; --line: #384230; --muted: #A4AD98; --muted2: #879079;
+    --amber: #E9EB30; --hot: #F73132; --card: #F3F4EA; --cardshadow: #2A3222; --stack1: #C9CEB5; --stack2: #8A917A;
+    --overlay: rgba(17, 20, 15, .985); --divider: #2A3222;
+    --lime: #B3D32B; --lime-dark: #6A8414; --ink: #11140F; --limetxt: #B3D32B;
     position: fixed; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto;
-    background: var(--bg); color: var(--fg); font-family: Rubik, system-ui, sans-serif; font-size: 16px; line-height: 1.3;
+    background: var(--bg); color: var(--fg); font-family: Barlow, system-ui, sans-serif; font-size: 16px; line-height: 1.3;
     text-align: left; transition: background-color .3s, color .3s;
     -webkit-font-smoothing: antialiased;
 }
 .uga.light {
-    --bg: #F6E8D2; --fg: #1E1611; --surface: #EAD5B6; --line: #B89C7A; --muted: #6B5442; --muted2: #7E6550;
-    --amber: #B65A0C; --hot: #D0341F; --card: #FFFBF3; --cardshadow: #D9BF9C; --stack1: #EAD3B0; --stack2: #D5B992;
-    --overlay: rgba(246, 232, 210, .985); --divider: #E2CBAA;
+    --bg: #F1F3E8; --fg: #11140F; --surface: #E1E6D0; --line: #A3AC8E; --muted: #4E5743; --muted2: #626B56;
+    --amber: #6E6C00; --hot: #C8221F; --card: #FFFFFF; --cardshadow: #CDD4B8; --stack1: #E2E7D2; --stack2: #CBD2B5;
+    --overlay: rgba(241, 243, 232, .985); --divider: #D3D9C2; --limetxt: #4F680B;
 }
-.uga.ug-onwin { background: var(--orange); }
+.uga.ug-onwin { background: var(--lime); }
 .uga *, .uga *::before, .uga *::after { box-sizing: border-box; }
 .uga.uga h1, .uga.uga h2, .uga.uga p, .uga.uga ol { margin: 0; padding: 0; text-shadow: none; position: static; letter-spacing: normal; }
 
@@ -34,7 +34,7 @@
 /* Screen: Spalte wie im Design (390 breit), auf dem PC mittig */
 .uga .ug-scr {
     position: relative; width: 100%; max-width: 430px; min-height: 100%; margin: 0 auto;
-    display: flex; flex-direction: column; padding: 56px 24px 32px; overflow: hidden;
+    display: flex; flex-direction: column; padding: 56px 24px 32px; overflow: hidden; overflow: clip; /* clip: Deko (Speed-Lines) lässt sich nie seitlich verschieben */
 }
 .uga .ug-grow { flex-grow: 1; min-height: 24px; }
 .uga .ug-col { display: flex; flex-direction: column; gap: 12px; }
@@ -50,10 +50,10 @@
 /* Haupt- und Nebenknopf */
 .uga.uga .ug-main {
     display: flex; align-items: center; justify-content: center; width: 100%; height: 68px; border-radius: 20px;
-    background: var(--orange); color: var(--ink); font-family: 'Lilita One', sans-serif; font-size: 28px; line-height: 1;
-    box-shadow: 0 6px 0 var(--orange-dark);
+    background: var(--lime); color: var(--ink); font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 28px; line-height: 1;
+    box-shadow: 0 6px 0 var(--lime-dark);
 }
-.uga.uga .ug-main:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--orange-dark); }
+.uga.uga .ug-main:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--lime-dark); }
 .uga.uga .ug-main:disabled { opacity: .4; }
 .uga.uga .ug-main26 { font-size: 26px; }
 .uga.uga .ug-sec {
@@ -69,22 +69,22 @@
 .uga.uga .ug-win .ug-b.ug-corner-r { right: 24px; }
 .uga .ug-logo-wrap { flex-grow: 1; display: flex; align-items: center; justify-content: center; min-height: 290px; }
 .uga.uga .ug-logo-h { line-height: 0; }
-.uga .ug-logo { width: 260px; height: 255px; object-fit: contain; display: block; animation: ug-logoIn .6s cubic-bezier(.2, .9, .3, 1.2); }
-@keyframes ug-logoIn { 0% { transform: translateY(-40px) scale(.85) rotate(-4deg); opacity: 0 } 60% { transform: translateY(6px) scale(1.04) } }
+.uga .ug-logo { width: 320px; height: 255px; object-fit: contain; display: block; animation: ug-logoIn .6s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes ug-logoIn { 0% { transform: translateX(-80px) skewX(-12deg); opacity: 0 } 60% { transform: translateX(8px) skewX(3deg); opacity: 1 } }
 .uga.uga .ug-note { margin-top: 20px; text-align: center; font-size: 14px; color: var(--muted); }
 
 /* ── 2 · Setup ── */
-.uga.uga .ug-h1 { margin-top: 24px; font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 44px; line-height: 1; color: var(--fg); }
+.uga.uga .ug-h1 { margin-top: 24px; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 44px; line-height: 1; color: var(--fg); }
 .uga .ug-teams { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
 .uga .ug-team { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; border-radius: 18px; background: var(--surface); }
 .uga .ug-teamnr {
     width: 32px; height: 32px; flex: none; border-radius: 10px; color: var(--ink);
-    display: flex; align-items: center; justify-content: center; font-family: 'Lilita One', sans-serif; font-size: 18px;
+    display: flex; align-items: center; justify-content: center; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 18px;
 }
 .uga.uga .ug-in {
     flex-grow: 1; min-width: 0; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
     backdrop-filter: none; -webkit-backdrop-filter: none; transform: none; text-align: left;
-    color: var(--fg); font: 500 18px Rubik, sans-serif; outline: none;
+    color: var(--fg); font: 500 18px Barlow, sans-serif; outline: none;
 }
 .uga.uga .ug-in::placeholder { color: var(--muted2); }
 .uga.uga .ug-drop { width: 32px; height: 32px; flex: none; border-radius: 10px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
@@ -96,10 +96,10 @@
 .uga .ug-pills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .uga.uga .ug-pill {
     height: 64px; border-radius: 18px; border: 2px solid var(--line); background: transparent; color: var(--fg);
-    font-family: 'Lilita One', sans-serif; font-size: 28px; line-height: 1;
+    font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 28px; line-height: 1;
 }
 .uga.uga .ug-pill.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.uga .ug-unit { font-family: Rubik, sans-serif; font-size: 14px; font-weight: 700; }
+.uga .ug-unit { font-family: Barlow, sans-serif; font-style: normal; text-transform: none; font-size: 14px; font-weight: 700; }
 .uga.uga .ug-small { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .uga.uga .ug-duration { margin-top: 14px; font-size: 14px; color: var(--muted); }
 .uga.uga .ug-duration strong { color: var(--fg); }
@@ -112,13 +112,13 @@
     text-align: left; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
 }
 .uga.uga .ug-pack.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.uga .ug-packname { font-family: 'Lilita One', sans-serif; font-size: 22px; line-height: 1.05; }
+.uga .ug-packname { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 22px; line-height: 1.05; }
 .uga .ug-packcount { font-size: 13px; font-weight: 500; opacity: .75; }
 .uga .ug-scr.ug-packscr { overflow: visible; }
 .uga .ug-packwrap { position: relative; }
 .uga.uga .ug-packwrap .ug-pack { width: 100%; }
 .uga .ug-packby {
-    margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--orange);
+    margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--limetxt);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
 }
 .uga.uga .ug-packdrop {
@@ -130,7 +130,7 @@
 .uga.uga .ug-packwrap:has(.ug-packby) .ug-packname { overflow-wrap: anywhere; }
 .uga.uga .ug-pack:has(.ug-packby) { justify-content: flex-start; }
 .uga.uga .ug-pack:has(.ug-packby) .ug-packcount { margin-top: auto; }
-.uga.uga .ug-pack.on .ug-packby { color: var(--orange); }
+.uga.uga .ug-pack.on .ug-packby { color: var(--bg); opacity: .75; }
 .uga.uga .ug-adminbtn { margin-top: 12px; }
 .uga.uga .ug-pack.ug-packadd { border: 2px dashed var(--line); background: transparent; color: var(--muted); }
 .uga .ug-packfoot {
@@ -164,19 +164,19 @@
     position: relative; border-radius: 16px; background: var(--surface); border: 2px solid transparent; padding: 8px 10px 10px;
     transition: border-color .3s, opacity .3s; min-width: 0;
 }
-.uga .ug-chip.on { border-color: var(--orange); }
+.uga .ug-chip.on { border-color: var(--lime); }
 .uga .ug-chip.dim { opacity: .75; }
 .uga .ug-chipname { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; }
 .uga .ug-chipn { overflow: hidden; text-overflow: ellipsis; }
-.uga .ug-chipscore { font-family: 'Lilita One', sans-serif; font-size: 34px; line-height: 1.05; margin-top: 2px; }
+.uga .ug-chipscore { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 34px; line-height: 1.05; margin-top: 2px; }
 .uga .ug-chipscore > span { display: inline-block; }
 .uga .ug-pop {
-    position: absolute; right: 10px; top: 26px; font-family: 'Lilita One', sans-serif; font-size: 24px; color: var(--orange);
+    position: absolute; right: 10px; top: 26px; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 24px; color: var(--lime);
     opacity: 0; animation: ug-pop .8s ease-out;
 }
 .uga .ug-timerow { display: flex; align-items: center; gap: 14px; margin-top: 14px; position: relative; }
 .uga .ug-timenum {
-    font-family: 'Lilita One', sans-serif; font-size: 40px; line-height: 1; min-width: 84px;
+    font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 40px; line-height: 1; min-width: 84px;
     transition: color .4s; transform-origin: left center;
 }
 .uga .ug-bump { animation: ug-bump .45s ease-out; }
@@ -201,11 +201,11 @@
 .uga .ug-flyL { animation: ug-flyL .42s ease-in forwards; }
 .uga .ug-cardtag {
     position: absolute; top: 20px; left: 20px; font-size: 13px; font-weight: 700; letter-spacing: .1em; padding: 5px 10px;
-    border-radius: 999px; background: #1E1611; color: #F6E8D2;
+    border-radius: 999px; background: #11140F; color: #F3F4EA;
 }
-.uga .ug-cardnr { position: absolute; top: 22px; right: 22px; font-size: 13px; font-weight: 500; color: #6B5F55; }
+.uga .ug-cardnr { position: absolute; top: 22px; right: 22px; font-size: 13px; font-weight: 500; color: #5B6152; }
 .uga .ug-word {
-    width: 100%; font-family: 'Lilita One', sans-serif; font-size: 50px; line-height: 1; text-align: center; text-transform: uppercase;
+    width: 100%; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 50px; line-height: 1; text-align: center; text-transform: uppercase;
     white-space: normal; overflow-wrap: normal; hyphens: manual;
 }
 
@@ -217,15 +217,15 @@
 .uga.uga .ug-skip:active:not(:disabled) { transform: translateY(5px); }
 .uga .ug-hitwrap { position: relative; }
 .uga.uga .ug-hit {
-    width: 100%; height: 120px; border-radius: 26px; background: var(--orange); color: var(--ink);
-    display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 0 var(--orange-dark);
+    width: 100%; height: 120px; border-radius: 26px; background: var(--lime); color: var(--ink);
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 0 var(--lime-dark);
 }
-.uga.uga .ug-hit:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--orange-dark); }
+.uga.uga .ug-hit:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 1px 0 var(--lime-dark); }
 .uga.uga .ug-skip:disabled, .uga.uga .ug-hit:disabled { opacity: 1; }
 .uga .ug-rays { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 .uga .ug-rays > div { position: absolute; }
 .uga .ug-spark {
-    width: 18px; height: 4px; margin-top: -2px; border-radius: 4px; background: #FCA93D; opacity: 0;
+    width: 18px; height: 4px; margin-top: -2px; border-radius: 4px; background: #E9EB30; opacity: 0;
     animation: ug-spark .5s ease-out;
 }
 .uga.uga .ug-foot { margin-top: 14px; text-align: center; font-size: 13px; color: var(--muted); position: relative; }
@@ -233,11 +233,11 @@
 /* Glut im Hintergrund + Rand-Glühen in den letzten 10 s */
 .uga .ug-embers { position: absolute; inset: 0; pointer-events: none; }
 .uga .ug-embers span {
-    position: absolute; bottom: -10px; width: 4px; height: 4px; border-radius: 999px; background: var(--orange); opacity: .2;
+    position: absolute; bottom: -10px; width: 4px; height: 4px; border-radius: 999px; background: var(--lime); opacity: .2;
     animation: ug-rise 11s linear infinite;
 }
 .uga .ug-vig {
-    position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px rgba(240, 74, 51, .45);
+    position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 140px rgba(247, 49, 50, .45);
     opacity: 0; transition: opacity .6s; z-index: 5;
 }
 .uga .ug-vig.on { opacity: 1; animation: ug-breathe 1s ease-in-out infinite; }
@@ -247,70 +247,70 @@
     position: absolute; inset: 0; z-index: 10; background: var(--overlay);
     display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px; text-align: center;
 }
-.uga .ug-big { font-family: 'Lilita One', sans-serif; font-size: 92px; line-height: .9; color: var(--fg); }
+.uga .ug-big { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 92px; line-height: .9; color: var(--fg); }
 .uga .ug-slam { color: var(--hot); animation: ug-slam .4s cubic-bezier(.2, .9, .3, 1.3); }
-.uga .ug-overname { margin-top: 12px; font-family: 'Lilita One', sans-serif; font-size: 56px; line-height: 1; overflow-wrap: anywhere; }
+.uga .ug-overname { margin-top: 12px; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 56px; line-height: 1; overflow-wrap: anywhere; }
 .uga.uga .ug-overp { margin-top: 28px; font-size: 22px; font-weight: 500; }
 .uga.uga .ug-overbtn { margin-top: 36px; }
 .uga.uga .ug-overbtn2 { margin-top: 12px; }
 .uga.uga .ug-overp.ug-isdran { margin-top: 10px; }
 .uga .ug-big.ug-up { font-size: 80px; }
-.uga .ug-gain { margin-top: 28px; font-family: 'Lilita One', sans-serif; font-size: 64px; line-height: 1; color: var(--amber); }
+.uga .ug-gain { margin-top: 28px; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 64px; line-height: 1; color: var(--amber); }
 .uga .ug-gainin { animation: ug-gainIn .45s cubic-bezier(.2, .9, .3, 1.4) .15s backwards; }
 .uga.uga .ug-upscore { margin-top: 10px; font-size: 18px; font-weight: 500; }
 .uga.uga .ug-upnext { margin-top: 22px; font-size: 20px; font-weight: 500; color: var(--muted); }
 .uga.uga .ug-upbtn { margin-top: 28px; }
 
 .uga .ug-over.ug-round { z-index: 11; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 72px 24px 32px; text-align: left; overflow-y: auto; }
-.uga.uga .ug-roundt { margin-top: 8px; font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 52px; line-height: 1; overflow-wrap: anywhere; }
+.uga.uga .ug-roundt { margin-top: 8px; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 52px; line-height: 1; overflow-wrap: anywhere; }
 .uga .ug-ranks { position: relative; margin-top: 28px; flex: none; }
 .uga .ug-rk {
     position: absolute; left: 0; right: 0; height: 66px; border-radius: 18px; background: var(--surface); border: 2px solid transparent;
     color: var(--fg); display: flex; align-items: center; gap: 12px; padding: 0 14px;
     transition: top .7s cubic-bezier(.3, 1.35, .5, 1), background-color .4s;
 }
-.uga .ug-rk.top { background: #FCA93D; border-color: var(--amber); color: var(--ink); }
-.uga .ug-rkplace { font-family: 'Lilita One', sans-serif; font-size: 24px; width: 22px; opacity: .7; }
+.uga .ug-rk.top { background: #E9EB30; border-color: var(--amber); color: var(--ink); }
+.uga .ug-rkplace { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 24px; width: 22px; opacity: .7; }
 .uga .ug-rkname { flex-grow: 1; min-width: 0; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uga .ug-rkgain {
     font-size: 14px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--surface); color: var(--amber);
     animation: ug-gainIn .45s cubic-bezier(.2, .9, .3, 1.4) .15s backwards;
 }
-.uga .ug-rkscore { font-family: 'Lilita One', sans-serif; font-size: 28px; min-width: 36px; text-align: right; }
+.uga .ug-rkscore { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 28px; min-width: 36px; text-align: right; }
 .uga .ug-rkarrow { width: 18px; display: flex; justify-content: center; color: var(--muted); transition: opacity .3s .5s; }
 .uga .ug-rkarrow.up { color: var(--amber); }
 .uga .ug-rk.top .ug-rkarrow { color: var(--ink); }
 .uga.uga .ug-roundnote { margin-top: 16px; font-size: 14px; color: var(--muted); }
-.uga .ug-lastround { margin: 0 0 14px; text-align: center; font-family: 'Lilita One', sans-serif; font-size: 34px; color: var(--hot); }
+.uga .ug-lastround { margin: 0 0 14px; text-align: center; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 34px; color: var(--hot); }
 .uga.uga .ug-roundnext { margin: 0 0 12px; text-align: center; font-size: 15px; color: var(--muted); }
 
-/* ── 5 · Sieg (in beiden Modi orange) ── */
-.uga .ug-win { padding: 116px 24px 32px; background: var(--orange); color: var(--ink); }
+/* ── 5 · Sieg (in beiden Modi Limette) ── */
+.uga .ug-win { padding: 116px 24px 32px; background: var(--lime); color: var(--ink); }
 .uga .ug-winrays { position: absolute; left: -85px; top: -60px; opacity: .14; pointer-events: none; }
-.uga.uga .ug-onorange { border-color: var(--ink); color: var(--ink); }
+.uga.uga .ug-onlime { border-color: var(--ink); color: var(--ink); }
 .uga.uga .ug-sieg {
     margin-top: 12px; font-size: 120px; line-height: .9; color: var(--ink); transform: rotate(-4deg); transform-origin: left top; position: relative;
 }
-.uga.uga .ug-champ { margin-top: 28px; font-family: 'Lilita One', sans-serif; font-size: 36px; line-height: 1.05; position: relative; overflow-wrap: anywhere; }
+.uga.uga .ug-champ { margin-top: 28px; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 36px; line-height: 1.05; position: relative; overflow-wrap: anywhere; }
 .uga .ug-board { margin-top: 28px; border-radius: 26px; background: var(--bg); color: var(--fg); padding: 6px 20px; position: relative; }
 .uga .ug-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 54px; border-bottom: 1px solid var(--divider); color: var(--muted); }
 .uga .ug-row:last-child { border-bottom: 0; }
 .uga .ug-row.top { color: var(--fg); }
 .uga .ug-rowname { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 500; min-width: 0; }
 .uga .ug-row.top .ug-rowname { font-weight: 700; }
-.uga .ug-rowplace { font-family: 'Lilita One', sans-serif; font-size: 18px; width: 16px; opacity: .6; flex: none; }
-.uga .ug-rowscore { font-family: 'Lilita One', sans-serif; font-size: 28px; }
+.uga .ug-rowplace { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 18px; width: 16px; opacity: .6; flex: none; }
+.uga .ug-rowscore { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 28px; }
 .uga.uga .ug-bonk { margin-top: 14px; font-size: 14px; font-weight: 500; position: relative; }
 /* Spaß-Statistik (2 × 2 Kacheln im Stil der Rangliste) */
 .uga .ug-stats { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; position: relative; }
 .uga .ug-stat { border-radius: 18px; background: var(--bg); color: var(--fg); padding: 10px 12px 11px; min-width: 0; }
 .uga .ug-statl { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-.uga .ug-statv { font-family: 'Lilita One', sans-serif; font-size: 24px; line-height: 1.1; margin-top: 2px; }
+.uga .ug-statv { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; /* klein: „1,7 s“ */ font-size: 24px; line-height: 1.1; margin-top: 2px; }
 .uga .ug-stats2 { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; }
 .uga .ug-statsub { font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .uga.uga .ug-dark {
     display: flex; align-items: center; justify-content: center; width: 100%; height: 68px; border-radius: 20px;
-    background: var(--ink); color: #F6E8D2; font-family: 'Lilita One', sans-serif; font-size: 28px; line-height: 1;
+    background: var(--ink); color: #F3F4EA; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 28px; line-height: 1;
 }
 .uga.uga .ug-dark:active { transform: translateY(3px); }
 .uga.uga .ug-outline {
@@ -339,8 +339,8 @@
 }
 .uga.uga .ug-sheetwarn { margin: 12px 0 0; text-align: left; color: var(--hot); }
 .uga .ug-codebox { margin: 18px 0 10px; padding: 16px; border-radius: 20px; background: var(--surface); display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.uga .ug-code { font-family: 'Lilita One', sans-serif; font-size: 52px; letter-spacing: .12em; color: var(--orange); line-height: 1.1; user-select: all; }
-.uga.uga .ug-codein { font-family: 'Lilita One', sans-serif; font-size: 28px; letter-spacing: .2em; text-transform: uppercase; }
+.uga .ug-code { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 52px; letter-spacing: .12em; color: var(--limetxt); line-height: 1.1; user-select: all; }
+.uga.uga .ug-codein { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 28px; letter-spacing: .2em; text-transform: uppercase; }
 .uga .ug-adminlist { margin: 14px 0 18px; display: flex; flex-direction: column; gap: 6px; }
 .uga .ug-adminrow { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface); }
 .uga .ug-admintxt { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -348,7 +348,7 @@
 .uga.uga .ug-admintxt .ug-small { margin-top: 2px; }
 .uga.uga .ug-packdrop.ug-admindel { position: static; flex: none; }
 .uga.uga .ug-rules { margin: 16px 0 24px; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.4; }
-.uga .ug-rules li::marker { font-family: 'Lilita One', sans-serif; color: var(--orange); }
+.uga .ug-rules li::marker { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; color: var(--limetxt); }
 .uga .ug-rules b { font-weight: 700; }
 .uga.uga .ug-rulesh { margin: -8px 0 0; }
 .uga.uga .ug-rules2 { margin-top: 10px; list-style: disc; }
@@ -356,13 +356,13 @@
 .uga .ug-resumelist { margin: 16px 0 20px; display: flex; flex-direction: column; gap: 6px; }
 .uga .ug-resumerow { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-radius: 14px; background: var(--surface); }
 .uga .ug-resumename { flex-grow: 1; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.uga .ug-resumescore { font-family: 'Lilita One', sans-serif; font-size: 22px; }
+.uga .ug-resumescore { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 22px; }
 .uga .ug-field { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
 .uga.uga .ug-box {
     width: 100%; flex-grow: 0; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 2px solid var(--surface);
 }
 .uga.uga .ug-box:focus { border-color: var(--amber); }
-.uga.uga .ug-area { resize: vertical; min-height: 150px; line-height: 1.4; font: 500 16px/1.4 Rubik, sans-serif; }
+.uga.uga .ug-area { resize: vertical; min-height: 150px; line-height: 1.4; font: 500 16px/1.4 Barlow, sans-serif; }
 .uga.uga .ug-sheetbtns { margin-top: 18px; }
 
 /* Animationen (alle unter 0,5 s außer Glut/Atmen) */
@@ -370,7 +370,7 @@
 @keyframes ug-flyR { from { transform: rotate(-1.5deg); opacity: 1 } to { transform: translate(430px, -140px) rotate(26deg); opacity: 0 } }
 @keyframes ug-flyL { from { transform: rotate(-1.5deg); opacity: 1 } to { transform: translate(-400px, 90px) rotate(-20deg); opacity: 0 } }
 @keyframes ug-pop { 0% { opacity: 0; transform: translateY(10px) scale(.5) } 20% { opacity: 1; transform: scale(1.2) } 100% { opacity: 0; transform: translateY(-40px) } }
-@keyframes ug-bump { 30% { transform: scale(1.35); color: #FB682A } }
+@keyframes ug-bump { 30% { transform: scale(1.35); color: #B3D32B } }
 @keyframes ug-spark { from { opacity: 1; transform: translateX(70px) scaleX(1) } to { opacity: 0; transform: translateX(130px) scaleX(.2) } }
 @keyframes ug-tick { 0% { transform: scale(1.2) } 35% { transform: scale(1) } }
 @keyframes ug-tickBig { 0% { transform: scale(1.35) } 15% { transform: translateX(-4px) } 30% { transform: translateX(4px) } 45% { transform: none } }
@@ -384,12 +384,10 @@
 /* Nachfrage „Wirklich beenden?“ */
 .uga .ug-big.ug-quitt { font-size: 52px; line-height: 1; }
 
-/* Karten mischen beim Spielstart */
-
-/* Countdown 3, 2, 1, UGA! */
-.uga .ug-countteam { position: absolute; top: 22%; left: 24px; right: 24px; font-family: 'Lilita One', sans-serif; font-size: 28px; color: var(--fg); }
-.uga .ug-count { font-family: 'Lilita One', sans-serif; font-size: 180px; line-height: 1; color: var(--amber); animation: ug-countIn .7s cubic-bezier(.2, .9, .3, 1.3) both; }
-.uga .ug-count.ug-countgo { font-size: 120px; color: #FB682A; transform: rotate(-4deg); }
+/* Countdown 3, 2, 1, LOS! */
+.uga .ug-countteam { position: absolute; top: 22%; left: 24px; right: 24px; font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 28px; color: var(--fg); }
+.uga .ug-count { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase; font-size: 180px; line-height: 1; color: var(--amber); animation: ug-countIn .7s cubic-bezier(.2, .9, .3, 1.3) both; }
+.uga .ug-count.ug-countgo { font-size: 120px; color: #B3D32B; transform: rotate(-4deg); }
 @keyframes ug-countIn { 0% { transform: scale(1.8); opacity: 0 } 30% { transform: scale(1); opacity: 1 } 85% { opacity: 1 } 100% { transform: scale(.85); opacity: 0 } }
 
 /* „Bewegung reduzieren“ schaltet alles ab */
