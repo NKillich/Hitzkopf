@@ -39,7 +39,7 @@ const PROJECT_META = {
     bbregie: { title: 'Beamer Brawlers – Regie', emoji: '🎬' },
     bbcheck: { title: 'Beamer Brawlers – Beamer-Test', emoji: '🔧' },
     generator3d: { title: '3D-Generator', emoji: '🪞' },
-    ugauga: { title: 'UGA UGA', emoji: '🦴' },
+    ugauga: { title: 'Kurz & Knapp', emoji: '⚡' },
 }
 
 const setPageMeta = (projectId) => {
@@ -82,7 +82,8 @@ const HASH_MAP = {
     'bb-check':  'bbcheck',    // #bb-check – Beamer-Test (Browser, WebRTC, Bildrate, Ton)
     brawler:   'brawler',      // #brawler/RAUMCODE – Handy-Controller für Beamer Brawlers
     '3d-generator': 'generator3d', // #3d-generator – halbe Objekte für den Spiegel als Druckdatei (Kachel „Tools“)
-    'uga-uga': 'ugauga',       // #uga-uga – UGA UGA (Begriffe in Ein-Silben-Wörtern erklären, ein Handy)
+    'uga-uga': 'ugauga',       // alter Link #uga-uga (früherer Name UGA UGA) geht weiter
+    'kurz-knapp': 'ugauga',    // #kurz-knapp – Kurz & Knapp (Begriffe in Ein-Silben-Wörtern erklären, ein Handy); steht nach #uga-uga, damit die Adresse so lautet
     identify:  'secondsound',  // Identify (früher „Song raten“) – steht zuletzt, damit die Adresse #identify lautet
 }
 const ID_TO_HASH = Object.fromEntries(Object.entries(HASH_MAP).map(([h, id]) => [id, h]))

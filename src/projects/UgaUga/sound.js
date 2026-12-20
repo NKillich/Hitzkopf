@@ -1,4 +1,4 @@
-// UGA UGA – Töne per WebAudio (keine Dateien) und Vibration
+// Kurz & Knapp – Töne per WebAudio (keine Dateien) und Vibration
 let ctx = null
 
 function audio() {
@@ -42,7 +42,7 @@ export const sfx = {
     /** Karten mischen: schnelles Rattern */
     /** Countdown 3, 2, 1 */
     count: () => tone({ freq: 520, dur: 0.12, type: 'square', vol: 0.1 }),
-    /** „UGA!“ – los geht's */
+    /** „LOS!“ – los geht's */
     go: () => { tone({ freq: 520, to: 1040, dur: 0.18, type: 'square', vol: 0.12 }); tone({ freq: 1040, dur: 0.25, type: 'triangle', vol: 0.08, delay: 0.12 }) },
     /** Zeit um: Gong */
     gong: () => {

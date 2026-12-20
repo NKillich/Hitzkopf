@@ -1,4 +1,4 @@
-// UGA UGA – Blätter für eigene Listen: anlegen (gespeichert, mit Code), bearbeiten, per Code laden, löschen, Admin-Übersicht
+// Kurz & Knapp – Blätter für eigene Listen: anlegen (gespeichert, mit Code), bearbeiten, per Code laden, löschen, Admin-Übersicht
 import { useEffect, useState } from 'react'
 import { LIST_NAME_MAX, CREATOR_MAX, CODE_LEN, MAX_OWN_LISTS, cleanCode, parseList, dropKind } from './ugaLogic'
 import { IconX } from './icons'

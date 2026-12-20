@@ -7,7 +7,7 @@ import { sfx, buzz, unlockSound } from './sound'
 import { IconCheck, IconPause, IconX, ThemeBtn } from './icons'
 
 const RAYS = [0, 45, 90, 135, 180, 225, 270, 315]
-const COUNT = ['3', '2', '1', 'UGA!']
+const COUNT = ['3', '2', '1', 'LOS!']
 const COUNT_MS = 700
 const WORD_PX = 50
 const ROW_H = 76
@@ -24,7 +24,7 @@ function FitWord({ text, className }) {
         }
         fit()
         let alive = true
-        document.fonts?.ready.then(() => { if (alive) fit() })   // erst mit Lilita One messen
+        document.fonts?.ready.then(() => { if (alive) fit() })   // erst mit Barlow Condensed messen
         return () => { alive = false }
     }, [text])
     return <div ref={ref} className={className}>{text}</div>
@@ -91,7 +91,7 @@ function RoundBoard({ game, onWin, onNext }) {
     )
 }
 
-// 3, 2, 1, UGA! – danach startet die Uhr
+// 3, 2, 1, LOS! – danach startet die Uhr
 function Countdown({ team, verb, onDone }) {
     const [step, setStep] = useState(0)
     useEffect(() => {
