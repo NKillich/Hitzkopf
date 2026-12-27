@@ -199,6 +199,27 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Wochenküche: gemeinsamer Plan und Einkaufsliste. Ohne Konto – der 10-stellige Code ist der Schlüssel.
+    // Lesen nur per Code (kein Auflisten), ändern darf jeder mit Code, löschen niemand.
+    match /wkHouseholds/{code} {
+      function validHousehold(d) {
+        return d.keys().hasOnly(['v', 'updatedAt', 'plans', 'okd', 'pins', 'skip', 'done', 'free', 'guests', 'bf', 'portions', 'extras',
+                 'checked', 'empty', 'low', 'stockOk', 'orders', 'cooked', 'cfg', 'snap'])
+               && d.v == 1
+               && d.updatedAt == request.time
+               && d.plans is map && d.plans.size() <= 600
+               && d.checked is map && d.checked.size() <= 1000
+               && d.extras is map && d.extras.size() <= 300
+               && d.cfg is map && d.cfg.people is list && d.cfg.people.size() <= 20;
+      }
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+                    && code.matches('[ACDEFGHJKLMNPQRTUVWXY34679]{10}')
+                    && validHousehold(request.resource.data);
+      allow update: if request.auth != null && validHousehold(request.resource.data);
+      allow delete: if false;
+    }
+
     // Song raten: Statistiken (anonymer Login; Dokument pro Spotify-Konto "sp_...")
     match /userStats/{deviceId} {
       function validId() {

@@ -37,7 +37,8 @@ const GROUPS = [
     {
         label: 'Tools',
         games: [
-            { id: 'generator3d', name: '3D-Generator', emoji: '🪞', tint: '#2EC4B6', description: 'Halbe Figuren für den Spiegel gestalten – der Spiegel macht sie ganz. Export als Druckdatei.' }
+            { id: 'generator3d', name: '3D-Generator', emoji: '🪞', tint: '#2EC4B6', description: 'Halbe Figuren für den Spiegel gestalten – der Spiegel macht sie ganz. Export als Druckdatei.' },
+            { id: 'wochenkueche', name: 'Wochenküche', emoji: '🍲', tint: '#F4C443', description: 'Wochenplan, Einkaufsliste und Rezepte – vegetarisch, gemeinsam auf mehreren Handys.' }
         ]
     },
     {

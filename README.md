@@ -10,6 +10,7 @@ Live: [nkillich.github.io/Hitzkopf](https://nkillich.github.io/Hitzkopf)
 | 🎵 **Amplify** | `#amplify` | Gemeinsam eine Playlist erstellen: Songs/Alben per Spotify-Suche oder manuell hinzufügen, per +1/-1 abstimmen, der Host spielt sie ab. |
 | 🧠 **Quiz Royale** | `#quizroyale` | Rundenbasiertes Quiz mit Charakteren und Upgrades. |
 | 🎧 **Song raten** | `#songraten` | Songs aus eigenen Spotify-Playlists erraten, mit Statistiken pro Gerät. Spotify Premium nötig. |
+| 🍲 **Wochenküche** | `#wochenkueche` | Vegetarischer Wochenplan mit Einkaufsliste, Rezepten und Kochmodus, auf mehreren Handys gemeinsam nutzbar. |
 | 🔥 **Hitzkopf** | `#hitzkopf` | Partyspiel mit Temperatur-System, Fragen und Attacken. *Aktuell pausiert.* |
 
 ## 🚀 Quick Start
