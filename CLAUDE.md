@@ -1042,7 +1042,10 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - **Rhythmus:** Mo–Fr abends frisch = Abendessen + Mittagessen am nächsten Tag; Sa/So mittags = mittags + abends, deftiger; Sonntag reicht bis Montagmittag;
   Sonntagsbrot unabhängig davon. Frühstück schnell (Joghurt/Skyr/Brot). Alles immer vegetarisch. Neue Rezepte kommen in `data.js`, nicht über die App.
 - Vorschlag (`rate`/`optimize`) bewertet die ganze Woche zusammen: Abwechslung (erst nach 3 Wochen wieder), Balance, Saison, wenig Produkte und Reste, nichts Ähnliches
-  nacheinander. Vergangene Wochen ohne „Passt, einkaufen“ zählen nicht (`counts`). `rollover` hält den Vorrat der Vorwoche in `snap` fest.
+  nacheinander. Vergangene Wochen zählen nur mit Einkauf (`counts`: „Einkauf erledigt“ oder halbe Liste abgehakt). `rollover` hält den Vorrat der Vorwoche in `snap` fest.
+- **Tage einzeln einlocken statt Woche bestätigen:** Schloss je Tag und fürs Brot (`pins`); Würfeln und Anpassen ändern nur offene Tage, von Hand tauschen geht immer.
+  Die Einkaufsliste ist immer live. „Einkauf erledigt“ (`Planner.close`, rückgängig `reopen`) legt `okd[Woche] = { got, low, pins }` an: Abgehaktes = gekauft, Rest bleibt auf der Liste, alle Tage fest.
+- Scrollende Spalten brauchen die Klasse `wk-col` (sonst drückt Flexbox die Knöpfe zusammen).
 - **Gemeinsame Küche:** ohne Konto, der 10-stellige Code ist der Schlüssel (`wkHouseholds/{CODE}`, kein Auflisten, kein Löschen). Eigene Firebase-Instanz
   „kueche“ mit Offline-Speicher. Es werden nur Unterschiede geschrieben (`diff` → `FieldPath`, Schlüssel enthalten Punkte und Kommas), damit zwei Handys
   gleichzeitig abhaken können; Vorschläge erst nach dem ersten Serverstand erzeugen. Neue geteilte Felder in `SHARED` **und** in `firestore.rules` eintragen.

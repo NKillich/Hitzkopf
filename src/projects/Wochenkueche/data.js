@@ -170,7 +170,7 @@ const shelf = (n, a) => a === 'k' ? (/sahne|joghurt|skyr|quark|butter|eier|milch
 // Heute als Tag ab Samstag, 2.1.2027 (Tag 0). Woche = Samstag bis Freitag.
 const todayNo = (now = new Date()) => Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2027, 0, 2)) / 864e5);
 const weekNo = (now) => Math.max(0, Math.floor(todayNo(now) / 7));
-const ICONS = { cup: 'M5 8h12v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM17 9h2a2 2 0 0 1 0 5h-2M9 3v2M13 3v2', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', moon: 'M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z', plan: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4', shop: 'M4 9h16l-2 11H6zM8 9l3-5M16 9l-3-5', set: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', book: 'M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14' };
+const ICONS = { locked: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', unlocked: 'M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2', cup: 'M5 8h12v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM17 9h2a2 2 0 0 1 0 5h-2M9 3v2M13 3v2', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600L19 19M19 5l-1.400 1.400M6.400 17.600L5 19', moon: 'M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z', plan: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4', shop: 'M4 9h16l-2 11H6zM8 9l3-5M16 9l-3-5', set: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', book: 'M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14' };
 const fmt = (q, u) => {
   if (u === 'g' || u === 'ml') {
     const v = q >= 50 ? Math.round(q / 10) * 10 : Math.round(q);
