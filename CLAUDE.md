@@ -1031,3 +1031,19 @@ Identify hat zwei Modi (Seite „Spiel einrichten“): **Quick** (nur Schnipsel 
 - localStorage: `uga-theme` (Hell/Dunkel, nur beim Umschalten gespeichert; ohne eigene Wahl startet Kurz & Knapp **hell**), `uga_setup_v1`, `uga_played_v1` (gespielte Begriffe → neue zuerst;
   sind weniger als 30 neue übrig, gelten die Kategorien wieder als neu). Klassen nur `ug-…` unter `.uga`, Knöpfe mit `.ug-b` (hebt globale Knopf-Stile auf,
   eigene Regeln mit `.uga.uga …`).
+
+### Wochenküche (Kachel-Gruppe „Tools“, `#wochenkueche`, gemeinsame Küche `#wochenkueche/CODE`, `src/projects/Wochenkueche/`)
+- Kein Spiel: vegetarischer Wochenplan (Woche = **Samstag bis Freitag**, Tag 0 = 2.1.2027), Einkaufsliste nach Laufweg, Rezepte, Kochmodus mit Timer.
+  Hülle `Wochenkueche.jsx` lädt `Kitchen.jsx` erst beim Öffnen. Oberfläche `View.jsx` nach Design-Canvas „Wochenküche: App-Entwurf“ (Inline-Styles,
+  Farben Grund #F1F4F2, Tinte #16261F, Gelb #F4C443; Bricolage Grotesque + Figtree per Fontsource). **Keine Fotos, keine selbst gezeichneten Grafiken** –
+  Icons je Gericht (`PIC`) aus Tabler Icons (MIT) und Lucide (ISC). Übersicht minimalistisch halten, keine Zusatzinfos.
+- Aufteilung: `data.js` (Rezepte `R`, Packungen `PACK`, Saison, Nährwerte, Märkte), `planner.js` (Klasse `Planner(state, cur)`: Kochtermine, Portionen,
+  Wochenvorschlag, Einkaufsliste, Vorrat – ohne React), `viewModel.js` (Zustand → Anzeige + Aktionen), `store.js` (Speichern, `diff`), `cloud.js` (Firestore).
+- **Rhythmus:** Mo–Fr abends frisch = Abendessen + Mittagessen am nächsten Tag; Sa/So mittags = mittags + abends, deftiger; Sonntag reicht bis Montagmittag;
+  Sonntagsbrot unabhängig davon. Frühstück schnell (Joghurt/Skyr/Brot). Alles immer vegetarisch. Neue Rezepte kommen in `data.js`, nicht über die App.
+- Vorschlag (`rate`/`optimize`) bewertet die ganze Woche zusammen: Abwechslung (erst nach 3 Wochen wieder), Balance, Saison, wenig Produkte und Reste, nichts Ähnliches
+  nacheinander. Vergangene Wochen ohne „Passt, einkaufen“ zählen nicht (`counts`). `rollover` hält den Vorrat der Vorwoche in `snap` fest.
+- **Gemeinsame Küche:** ohne Konto, der 10-stellige Code ist der Schlüssel (`wkHouseholds/{CODE}`, kein Auflisten, kein Löschen). Eigene Firebase-Instanz
+  „kueche“ mit Offline-Speicher. Es werden nur Unterschiede geschrieben (`diff` → `FieldPath`, Schlüssel enthalten Punkte und Kommas), damit zwei Handys
+  gleichzeitig abhaken können; Vorschläge erst nach dem ersten Serverstand erzeugen. Neue geteilte Felder in `SHARED` **und** in `firestore.rules` eintragen.
+- localStorage: `wk_data_v1` (Plan), `wk_ui_v1` (Bildschirm, Kochschritt, Timer; 6 h), `wk_code_v1`. Klassen nur unter `.wk-app`. Tests: `wochenkueche.test.js`.

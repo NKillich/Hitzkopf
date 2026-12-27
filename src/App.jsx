@@ -15,6 +15,7 @@ import NiederrheinMoto from './projects/NiederrheinMoto/NiederrheinMoto'
 import BeamerBrawlers from './projects/BeamerBrawlers/BeamerBrawlers'
 import Generator3D from './projects/Generator3D/Generator3D'
 import UgaUga from './projects/UgaUga/UgaUga'
+import Wochenkueche from './projects/Wochenkueche/Wochenkueche'
 import { lobbyCollection as testifyCollection } from './projects/Testify/store'
 import { getApp } from 'firebase/app'
 import { getAuth, signInAnonymously } from 'firebase/auth'
@@ -40,6 +41,7 @@ const PROJECT_META = {
     bbcheck: { title: 'Beamer Brawlers – Beamer-Test', emoji: '🔧' },
     generator3d: { title: '3D-Generator', emoji: '🪞' },
     ugauga: { title: 'Kurz & Knapp', emoji: '⚡' },
+    wochenkueche: { title: 'Wochenküche', emoji: '🍲' },
 }
 
 const setPageMeta = (projectId) => {
@@ -82,6 +84,7 @@ const HASH_MAP = {
     'bb-check':  'bbcheck',    // #bb-check – Beamer-Test (Browser, WebRTC, Bildrate, Ton)
     brawler:   'brawler',      // #brawler/RAUMCODE – Handy-Controller für Beamer Brawlers
     '3d-generator': 'generator3d', // #3d-generator – halbe Objekte für den Spiegel als Druckdatei (Kachel „Tools“)
+    wochenkueche: 'wochenkueche', // #wochenkueche – Wochenplan, Einkaufsliste, Rezepte (Kachel „Tools“); #wochenkueche/CODE = gemeinsame Küche
     'uga-uga': 'ugauga',       // alter Link #uga-uga (früherer Name UGA UGA) geht weiter
     'kurz-knapp': 'ugauga',    // #kurz-knapp – Kurz & Knapp (Begriffe in Ein-Silben-Wörtern erklären, ein Handy); steht nach #uga-uga, damit die Adresse so lautet
     identify:  'secondsound',  // Identify (früher „Song raten“) – steht zuletzt, damit die Adresse #identify lautet
@@ -201,6 +204,10 @@ function App() {
 
             {currentProject === 'ugauga' && (
                 <UgaUga onBack={handleBackToHub} />
+            )}
+
+            {currentProject === 'wochenkueche' && (
+                <Wochenkueche onBack={handleBackToHub} joinCode={hashParam} />
             )}
 
             {currentProject === 'niederrheinmoto' && (

@@ -1,0 +1,15 @@
+/* Wochenküche – Rahmen und Neutralisierung der globalen Stile aus App.css (button, input, select, h1). Aussehen steht in View.jsx. */
+body.wk-body { background: #F1F4F2; overflow: hidden; }
+.wk-app { position: fixed; inset: 0; margin: 0 auto; width: 100%; max-width: 480px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: #F1F4F2; color: #16261F; font-family: Figtree, system-ui, sans-serif; font-size: 17px; line-height: 1.4; text-align: left; }
+.wk-app h1, .wk-app h2 { color: inherit; text-shadow: none; letter-spacing: normal; }
+.wk-app button { width: auto; min-height: 0; margin: 0; padding: 1px 6px; font-size: inherit; letter-spacing: normal; text-align: center; transition: none; box-shadow: none; touch-action: manipulation; }
+.wk-app button::before { content: none; }
+.wk-app.wk-app button:hover:not(:disabled) { transform: none; box-shadow: none; }
+.wk-app.wk-app button:active:not(:disabled) { transform: scale(.98); }
+.wk-app button:disabled { opacity: .4; cursor: default; }
+.wk-app input, .wk-app select { margin: 0; text-align: left; transition: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.wk-app.wk-app input:focus, .wk-app.wk-app select:focus { transform: none; box-shadow: none; }
+.wk-app.wk-app :focus-visible { outline: 3px solid #1F6B4A; outline-offset: 2px; }
+.wk-app input::placeholder { color: #5E6F67; }
+@media (min-width: 520px) { body.wk-body { background: #DDE4E0; } }
+@media (prefers-reduced-motion: reduce) { .wk-app.wk-app button:active:not(:disabled) { transform: none; } }
