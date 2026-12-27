@@ -1,4 +1,4 @@
-import"./index-CMlMk3Rz.js";import{r as G,q as ne,a as re,G as z,F as se,u as ae,s as ie,h as j}from"./screens-CJXu1byG.js";import{f as oe,L as ce,r as de,h as le,l as me,c as fe,P as ue,k as K,G as he,e as pe,F as ke,O as _}from"./icons-D3AFgd-i.js";import{j as R,k as we}from"./boxes-CmD2ZNQ5.js";function xe(u,U){u.innerHTML=`
+import"./index-C40ZH9_W.js";import{r as G,q as ne,a as re,G as z,F as se,u as ae,s as ie,h as j}from"./screens-CAH-GO5d.js";import{f as oe,L as ce,r as de,h as le,l as me,c as fe,P as ue,k as K,G as he,e as pe,F as ke,O as _}from"./icons-M-RnGt94.js";import{j as R,k as we}from"./boxes-FEUrZcmX.js";function xe(u,U){u.innerHTML=`
     <div class="bb-display-wrap">
       <div id="stage">
         <canvas id="game" width="1920" height="1080"></canvas>
