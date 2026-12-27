@@ -3,6 +3,9 @@ body.wk-body { background: #F1F4F2; overflow: hidden; }
 .wk-app { position: fixed; inset: 0; margin: 0 auto; width: 100%; max-width: 480px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: #F1F4F2; color: #16261F; font-family: Figtree, system-ui, sans-serif; font-size: 17px; line-height: 1.4; text-align: left; }
 .wk-app h1, .wk-app h2 { color: inherit; text-shadow: none; letter-spacing: normal; }
 .wk-app button { width: auto; min-height: 0; margin: 0; padding: 1px 6px; font-size: inherit; letter-spacing: normal; text-align: center; transition: none; box-shadow: none; touch-action: manipulation; }
+/* Kinder scrollender Spalten nie zusammendrücken (App.css setzt overflow: hidden auf Knöpfe, dadurch schrumpfen sie sonst) */
+.wk-app .wk-col > * { flex-shrink: 0; }
+.wk-app button { overflow: visible; }
 .wk-app button::before { content: none; }
 .wk-app.wk-app button:hover:not(:disabled) { transform: none; box-shadow: none; }
 .wk-app.wk-app button:active:not(:disabled) { transform: scale(.98); }

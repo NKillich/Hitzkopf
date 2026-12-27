@@ -3,6 +3,7 @@ import { BF, IDS, INFO, NUT, PACK, PIC, R, TAGS, shelf, todayNo, weekNo } from '
 import { Planner } from './planner.js'
 import { CODE_CHARS, cleanCode, diff, fresh, newCode, pack, rollover, unpack } from './store.js'
 
+const DONE = { got: {}, low: [], pins: [] }
 const make = (o = {}, cur = 0, upto = cur + 2) => { const s = { ...fresh(), week: cur, ...o }; return { ...s, plans: new Planner(s, cur).fill(upto) } }
 const apply = (base, changes) => { const b = structuredClone(base); changes.forEach(([[k, x], v]) => { if (x === undefined) b[k] = v; else if (v === undefined) delete b[k][x]; else b[k][x] = v }); return b }
 
@@ -59,24 +60,64 @@ describe('Wochenplan', () => {
         let s = { ...fresh(), week: 0 }
         for (let w = 0; w < 52; w++) {
             const k = () => new Planner({ ...s, week: w }, w)
-            Object.assign(s, rollover(s, w, (x) => k().stockAt(x)))
+            Object.assign(s, rollover(s, w, (x) => k().stockAt(x), (x) => k().counts(x)))
             s.plans = k().fill(w)
             const list = k().shopping()
             expect(list.buy.length).toBeGreaterThan(15)
             list.buy.forEach((e) => expect(e.qty, e.n).not.toMatch(/NaN|undefined|^0/))
-            s.okd = { ...s.okd, [w]: true }
+            Object.assign(s, new Planner({ ...s, week: w }, w).close())
         }
     })
     it('nicht bestätigte vergangene Wochen zählen weder als gekocht noch als gekauft', () => {
         const s = make(), id = s.plans[0].d3
         expect(new Planner(s, 1).last(id, 7).d).toBe(-999)
-        expect(new Planner({ ...s, okd: { 0: true } }, 1).last(id, 7).d).toBe(3)
+        expect(new Planner({ ...s, okd: { 0: DONE } }, 1).last(id, 7).d).toBe(3)
         expect(new Planner(s, 1).stockAt(1)).not.toHaveProperty('Reis')
-        expect(new Planner({ ...s, okd: { 0: true } }, 1).stockAt(1).Reis.q).toBeGreaterThan(0)
+        expect(new Planner({ ...s, okd: { 0: DONE } }, 1).stockAt(1).Reis.q).toBeGreaterThan(0)
     })
     it('ausgefallenes Gericht bleibt als Vorrat', () => {
-        const s = make({ okd: { 0: true } }), a = new Planner(s, 1).stockAt(1), b = new Planner({ ...s, skip: { '0|d2': true } }, 1).stockAt(1)
+        const s = make({ okd: { 0: DONE } }), a = new Planner(s, 1).stockAt(1), b = new Planner({ ...s, skip: { '0|d2': true } }, 1).stockAt(1)
         expect(b['Rote Linsen'].q).toBeGreaterThan(a['Rote Linsen']?.q ?? 0)
+    })
+})
+
+describe('Einkauf erledigt', () => {
+    const tick = (s, list) => ({ ...s, checked: Object.fromEntries(list.map((e) => ['0|' + e.n, true])) })
+    it('Abgehaktes ist gekauft, der Rest bleibt auf der Liste, alle Tage sind fest', () => {
+        const s = make({ pins: { '0|d2': true } }), buy = new Planner(s, 0).shopping().buy, half = buy.slice(0, 20)
+        const t = tick(s, half), d = { ...t, ...new Planner(t, 0).close() }
+        expect(new Planner(d, 0).shopping().buy.map((e) => e.n)).toEqual(buy.slice(20).map((e) => e.n))
+        expect([...IDS, 'brot'].every((id) => d.pins['0|' + id])).toBe(true)
+        const back = { ...d, ...new Planner(d, 0).reopen() }
+        expect(back.okd).toEqual({})
+        expect(IDS.filter((id) => back.pins['0|' + id])).toEqual(['d2'])
+        expect(new Planner(back, 0).shopping().buy).toEqual(buy)
+    })
+    it('ohne Häkchen gilt alles als gekauft, eigene Artikel und Grundvorrat auch', () => {
+        const s = make({ extras: [{ n: 'Kaffee', w: 0 }], low: { Rapsöl: true } }), d = { ...s, ...new Planner(s, 0).close() }
+        expect(new Planner(d, 0).shopping().buy).toEqual([])
+        expect(d.low.Rapsöl).toBe(false)
+        expect(new Planner(d, 0).reopen().low.Rapsöl).toBe(true)
+    })
+    it('nach dem Einkauf getauscht: nur Fehlendes kommt dazu, Übriges bleibt im Vorrat', () => {
+        const s = make(), d = { ...s, ...new Planner(s, 0).close() }, other = Object.keys(R).find((id) => R[id].g === 'huelse' && !Object.values(s.plans[0]).includes(id))
+        d.plans = { ...d.plans, 0: { ...d.plans[0], d2: other } }
+        const miss = new Planner(d, 0).shopping().buy
+        expect(miss.length).toBeGreaterThan(0); expect(miss.length).toBeLessThan(12)
+        expect(new Planner(d, 1).stockAt(1)['Rote Linsen'].q).toBeGreaterThanOrEqual(200)
+    })
+    it('vergessen: ab der halben Liste zählt die Woche trotzdem', () => {
+        const s = make(), buy = new Planner(s, 0).shopping().buy, n = buy.length
+        expect(new Planner(tick(s, buy.slice(0, Math.floor(n / 2) - 1)), 1).counts(0)).toBe(false)
+        const t = tick(s, buy.slice(0, Math.ceil(n / 2)))
+        expect(new Planner(t, 1).counts(0)).toBe(true)
+        const k = new Planner({ ...t, week: 3 }, 3), r = rollover({ ...t, week: 3 }, 3, (w) => k.stockAt(w), (w) => k.counts(w))
+        expect(r.okd[0]).toBeTruthy(); expect(r.okd[1]).toBeUndefined()
+    })
+    it('alte Wochen-Bestätigung wird wieder geöffnet', () => expect(unpack({ okd: { 0: true, 1: DONE } }).okd).toEqual({ 1: DONE }))
+    it('feste Tage bleiben beim Würfeln', () => {
+        const s = make(), free = IDS.filter((d) => d !== 'd2' && d !== 'd4'), p = new Planner(s, 0).optimize(0, s.plans[0], free, { avoid: Object.fromEntries(free.map((d) => [d, [s.plans[0][d]]])) })
+        expect([p.d2, p.d4]).toEqual([s.plans[0].d2, s.plans[0].d4]); expect(p.d3).not.toBe(s.plans[0].d3)
     })
 })
 

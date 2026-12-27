@@ -36,6 +36,8 @@ export const pack = (s) => {
 export const unpack = (o) => {
     const f = fresh(), s = {}, d = isObj(o) ? o : {}
     SHARED.forEach((k) => { s[k] = k === 'extras' ? Object.values(isObj(d.extras) ? d.extras : {}).filter((x) => x && typeof x.n === 'string') : isObj(d[k]) ? d[k] : f[k] })
+    // Früher „Passt, einkaufen“ (true) sperrte die ganze Woche vor dem Einkauf → wieder offen
+    s.okd = Object.fromEntries(Object.entries(s.okd).filter(([, x]) => isObj(x)).map(([w, x]) => [w, { got: x.got || {}, low: x.low || [], pins: x.pins || [] }]))
     const c = s.cfg
     s.cfg = {
         ...f.cfg, ...c, w: { ...f.cfg.w, ...c.w },
@@ -57,10 +59,13 @@ export const diff = (a, b) => {
 }
 
 /** Neue Woche: Vorrat der Vorwoche festhalten und alte Häkchen wegwerfen, damit nichts endlos wächst */
-export const rollover = (s, cur, stockAt) => {
+export const rollover = (s, cur, stockAt, counts) => {
     if (cur < 2 || (s.snap && s.snap.w >= cur - 1)) return {}
-    const old = (m) => Object.fromEntries(Object.entries(m).filter(([k]) => Number(k.split('|')[0]) >= cur - 3))
-    return { snap: { w: cur - 1, stock: stockAt(cur - 1) }, checked: old(s.checked), empty: old(s.empty), extras: s.extras.filter((x) => x.w >= cur - 3), stockOk: old(s.stockOk) }
+    const old = (m) => Object.fromEntries(Object.entries(m).filter(([k]) => parseInt(k, 10) >= cur - 3))
+    // Ohne „Einkauf erledigt“ vergessene Wochen festschreiben, solange die Häkchen noch da sind
+    const okd = { ...s.okd }
+    Object.keys(s.plans).map(Number).forEach((w) => { if (w < cur - 1 && !okd[w] && counts(w)) okd[w] = { got: {}, low: [], pins: [] } })
+    return { okd, snap: { w: cur - 1, stock: stockAt(cur - 1) }, checked: old(s.checked), empty: old(s.empty), extras: s.extras.filter((x) => x.w >= cur - 3), stockOk: old(s.stockOk) }
 }
 
 export const cleanCode = (t) => String(t || '').toUpperCase().replace(/^.*WOCHENKUECHE\//, '').split('').filter((c) => CODE_CHARS.includes(c)).join('').slice(0, CODE_LEN)

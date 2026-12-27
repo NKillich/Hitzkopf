@@ -42,7 +42,7 @@ export default class Kitchen extends Component {
 
     /** Woche wechseln und fehlende Vorschläge ergänzen. Bei gemeinsamer Küche erst, wenn der Serverstand da ist. */
     prepared(s) {
-        const cur = weekNo(), roll = rollover(s, cur, (w) => new Planner(s, cur).stockAt(w)), n = { ...s, ...roll }
+        const cur = weekNo(), k = new Planner(s, cur), roll = rollover(s, cur, (w) => k.stockAt(w), (w) => k.counts(w)), n = { ...s, ...roll }
         return { ...roll, plans: new Planner(n, cur).fill(Math.max(n.week, cur)) }
     }
 
@@ -117,7 +117,7 @@ export default class Kitchen extends Component {
     }
     // Bildschirm bleibt beim Kochen und im Laden an
     onVisible = () => {
-        const want = document.visibilityState === 'visible' && (this.state.screen === 'cook' || (this.state.screen === 'shop' && this.state.okd[this.state.week]))
+        const want = document.visibilityState === 'visible' && (this.state.screen === 'cook' || (this.state.screen === 'shop' && !this.state.okd[this.state.week]))
         if (!want) { this.lock?.release?.().catch(() => {}); this.lock = null; return }
         if (!this.lock || this.lock.released) navigator.wakeLock?.request('screen').then((l) => { this.lock = l }).catch(() => {})
     }
